@@ -39,7 +39,7 @@ in §4 confirms it.**
 - `UseCases/GetVisitorInfo/GetVisitorInfoHandler.cs`:
   - calls `GET visitors/{id}` and caches OS, browser and visit count on the conversation row for
     24 h (`VisitorInfoFetchedAt`)
-  - its "pages" list (`BuildPageHistory`, around L90) is **only the distinct `PageUrl` values of
+  - its "pages" list (`BuildPageHistory`, around L80) is **only the distinct `PageUrl` values of
     this conversation's messages**, i.e. pages where the visitor typed something, not their
     browsing
 - `UseCases/GetContactShoptetInfo/GetSmartsuppContactShoptetInfoHandler.cs`:
@@ -119,8 +119,11 @@ For 3–5 real visitor IDs (one online now, one recently offline, one weeks old)
 - Stock: use **`WarehouseStock`**, not `StockData.Available`, which includes sklad výroby (see
   memory "Available counts sklad výroby"). E-shop price: the catalog reads REST
   `/api/pricelists`, and an action price can linger after expiry.
-- Process docs: the visitor-info flow belongs to `docs/processes/module-smartsupp.md`. Update it
-  in the same PR and run `python3 scripts/process-docs/check.py index`.
+- Process docs: `GetVisitorInfo/**`, `GetContactShoptetInfo/**`, `SmartsuppController.cs` and
+  the Smartsupp adapter are owned by `docs/processes/flow-smartsupp-reply.md`
+  (`module-smartsupp.md` has `owns: []`). Also update `sync-smartsupp-webhooks.md` when
+  `SmartsuppApiClient` (co-owned adapter) or `Persistence/Smartsupp` changes, e.g. a `/paths`
+  method or a snapshot column. Update them in the same PR and run `python3 scripts/process-docs/check.py index`.
 - DTOs are classes; regenerate the TS client (`dotnet msbuild -t:GenerateFrontendClientManual`).
 
 ## 7. Success criteria
