@@ -49,6 +49,7 @@ public static class AccessRoles
     public const string WarehouseGiftPackagesRead = "warehouse.gift_packages.read";
     public const string WarehouseGiftPackagesWrite = "warehouse.gift_packages.write";
     public const string WarehouseStockOverrideRead = "warehouse.stock_override.read";
+    public const string WarehousePackerStatisticsRead = "warehouse.packer_statistics.read";
     public const string MarketingArticleRead = "marketing.article.read";
     public const string MarketingArticleWrite = "marketing.article.write";
     public const string MarketingLeafletRead = "marketing.leaflet.read";
@@ -69,6 +70,7 @@ public static class AccessRoles
     public const string AnelaMeetingsRead = "anela.meetings.read";
     public const string AnelaMeetingsWrite = "anela.meetings.write";
     public const string AnelaOrgChartRead = "anela.org_chart.read";
+    public const string AnelaOrgChartWrite = "anela.org_chart.write";
     public const string AnelaMindMapsRead = "anela.mind_maps.read";
     public const string AnelaMindMapsWrite = "anela.mind_maps.write";
     public const string AnelaProcessDocsRead = "anela.process_docs.read";
@@ -131,6 +133,7 @@ public static class AccessRoles
         (Feature.Warehouse_GiftPackages, AccessLevel.Read) => WarehouseGiftPackagesRead,
         (Feature.Warehouse_GiftPackages, AccessLevel.Write) => WarehouseGiftPackagesWrite,
         (Feature.Warehouse_StockOverride, AccessLevel.Read) => WarehouseStockOverrideRead,
+        (Feature.Warehouse_PackerStatistics, AccessLevel.Read) => WarehousePackerStatisticsRead,
         (Feature.Marketing_Article, AccessLevel.Read) => MarketingArticleRead,
         (Feature.Marketing_Article, AccessLevel.Write) => MarketingArticleWrite,
         (Feature.Marketing_Leaflet, AccessLevel.Read) => MarketingLeafletRead,
@@ -151,6 +154,7 @@ public static class AccessRoles
         (Feature.Anela_Meetings, AccessLevel.Read) => AnelaMeetingsRead,
         (Feature.Anela_Meetings, AccessLevel.Write) => AnelaMeetingsWrite,
         (Feature.Anela_OrgChart, AccessLevel.Read) => AnelaOrgChartRead,
+        (Feature.Anela_OrgChart, AccessLevel.Write) => AnelaOrgChartWrite,
         (Feature.Anela_MindMaps, AccessLevel.Read) => AnelaMindMapsRead,
         (Feature.Anela_MindMaps, AccessLevel.Write) => AnelaMindMapsWrite,
         (Feature.Anela_ProcessDocs, AccessLevel.Read) => AnelaProcessDocsRead,
