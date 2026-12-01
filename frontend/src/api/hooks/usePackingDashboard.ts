@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getAuthenticatedApiClient } from "../client";
 
-type PackerStatsDto = {
+export type PackerStatsDto = {
   packerId?: string;
   packerName: string;
   orderCount: number;
