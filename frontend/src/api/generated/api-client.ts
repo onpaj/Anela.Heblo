@@ -1856,7 +1856,7 @@ export class ApiClient {
         return Promise.resolve<SetCarrierCoolingResponse>(null as any);
     }
 
-    catalog_GetCatalogList(productTypes: ProductType[] | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | null | undefined, sortDescending: boolean | undefined, productName: string | null | undefined, productCode: string | null | undefined, searchTerm: string | null | undefined, expirationFrom: string | null | undefined, expirationTo: string | null | undefined): Promise<GetCatalogListResponse> {
+    catalog_GetCatalogList(productTypes: ProductType[] | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | null | undefined, sortDescending: boolean | undefined, productName: string | null | undefined, productCode: string | null | undefined, searchTerm: string | null | undefined, expirationFrom: string | null | undefined, expirationTo: string | null | undefined, isNd: boolean | null | undefined, hasExpiration: boolean | null | undefined): Promise<GetCatalogListResponse> {
         let url_ = this.baseUrl + "/api/Catalog?";
         if (productTypes !== undefined && productTypes !== null)
             productTypes && productTypes.forEach(item => { url_ += "ProductTypes=" + encodeURIComponent("" + item) + "&"; });
@@ -1884,6 +1884,10 @@ export class ApiClient {
             url_ += "ExpirationFrom=" + encodeURIComponent("" + expirationFrom) + "&";
         if (expirationTo !== undefined && expirationTo !== null)
             url_ += "ExpirationTo=" + encodeURIComponent("" + expirationTo) + "&";
+        if (isNd !== undefined && isNd !== null)
+            url_ += "IsNd=" + encodeURIComponent("" + isNd) + "&";
+        if (hasExpiration !== undefined && hasExpiration !== null)
+            url_ += "HasExpiration=" + encodeURIComponent("" + hasExpiration) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -2443,6 +2447,47 @@ export class ApiClient {
             });
         }
         return Promise.resolve<RecalculateProductWeightResponse>(null as any);
+    }
+
+    catalog_SetNd(productCode: string, request: SetNdRequest): Promise<SetNdResponse> {
+        let url_ = this.baseUrl + "/api/Catalog/{productCode}/nd";
+        if (productCode === undefined || productCode === null)
+            throw new Error("The parameter 'productCode' must be defined.");
+        url_ = url_.replace("{productCode}", encodeURIComponent("" + productCode));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processCatalog_SetNd(_response);
+        });
+    }
+
+    protected processCatalog_SetNd(response: Response): Promise<SetNdResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = SetNdResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SetNdResponse>(null as any);
     }
 
     catalog_RecalculateProductWeight2(productCode: string): Promise<RecalculateProductWeightResponse> {
@@ -9564,6 +9609,47 @@ export class ApiClient {
         return Promise.resolve<PrintMaterialContainerLabelsResponse>(null as any);
     }
 
+    materialContainers_Reprint(code: string, body: ReprintMaterialContainerLabelBody): Promise<ReprintMaterialContainerLabelResponse> {
+        let url_ = this.baseUrl + "/api/material-containers/{code}/reprint";
+        if (code === undefined || code === null)
+            throw new Error("The parameter 'code' must be defined.");
+        url_ = url_.replace("{code}", encodeURIComponent("" + code));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMaterialContainers_Reprint(_response);
+        });
+    }
+
+    protected processMaterialContainers_Reprint(response: Response): Promise<ReprintMaterialContainerLabelResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ReprintMaterialContainerLabelResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ReprintMaterialContainerLabelResponse>(null as any);
+    }
+
     meetingTasks_List(statusFilter: string | null | undefined, searchText: string | null | undefined, searchInTranscript: boolean | undefined, pageNumber: number | undefined, pageSize: number | undefined): Promise<GetTranscriptListResponse> {
         let url_ = this.baseUrl + "/api/meeting-tasks?";
         if (statusFilter !== undefined && statusFilter !== null)
@@ -16090,6 +16176,7 @@ export enum ErrorCodes {
     AbraIntegrationFailed = "AbraIntegrationFailed",
     ShoptetSyncFailed = "ShoptetSyncFailed",
     StockTakingFailed = "StockTakingFailed",
+    NdWriteFailed = "NdWriteFailed",
     TransportBoxNotFound = "TransportBoxNotFound",
     TransportBoxStateChangeError = "TransportBoxStateChangeError",
     TransportBoxCreationError = "TransportBoxCreationError",
@@ -19984,6 +20071,7 @@ export class CatalogItemDto implements ICatalogItemDto {
     minimalExpiration?: Date | undefined;
     hasLots?: boolean;
     lots?: LotDto[];
+    eshopFlags?: EshopFlagDto[];
 
     constructor(data?: ICatalogItemDto) {
         if (data) {
@@ -20019,6 +20107,11 @@ export class CatalogItemDto implements ICatalogItemDto {
                 this.lots = [] as any;
                 for (let item of _data["lots"])
                     this.lots!.push(LotDto.fromJS(item));
+            }
+            if (Array.isArray(_data["eshopFlags"])) {
+                this.eshopFlags = [] as any;
+                for (let item of _data["eshopFlags"])
+                    this.eshopFlags!.push(EshopFlagDto.fromJS(item));
             }
         }
     }
@@ -20056,6 +20149,11 @@ export class CatalogItemDto implements ICatalogItemDto {
             for (let item of this.lots)
                 data["lots"].push(item.toJSON());
         }
+        if (Array.isArray(this.eshopFlags)) {
+            data["eshopFlags"] = [];
+            for (let item of this.eshopFlags)
+                data["eshopFlags"].push(item.toJSON());
+        }
         return data;
     }
 }
@@ -20081,6 +20179,7 @@ export interface ICatalogItemDto {
     minimalExpiration?: Date | undefined;
     hasLots?: boolean;
     lots?: LotDto[];
+    eshopFlags?: EshopFlagDto[];
 }
 
 export enum ProductType {
@@ -20330,6 +20429,7 @@ export class PropertiesDto implements IPropertiesDto {
     batchSize?: number;
     seasonMonths?: number[];
     cooling?: Cooling;
+    isNd?: boolean;
 
     constructor(data?: IPropertiesDto) {
         if (data) {
@@ -20351,6 +20451,7 @@ export class PropertiesDto implements IPropertiesDto {
                     this.seasonMonths!.push(item);
             }
             this.cooling = _data["cooling"];
+            this.isNd = _data["isNd"];
         }
     }
 
@@ -20372,6 +20473,7 @@ export class PropertiesDto implements IPropertiesDto {
                 data["seasonMonths"].push(item);
         }
         data["cooling"] = this.cooling;
+        data["isNd"] = this.isNd;
         return data;
     }
 }
@@ -20382,6 +20484,7 @@ export interface IPropertiesDto {
     batchSize?: number;
     seasonMonths?: number[];
     cooling?: Cooling;
+    isNd?: boolean;
 }
 
 export class LotDto implements ILotDto {
@@ -20426,6 +20529,46 @@ export interface ILotDto {
     lotCode?: string | undefined;
     amount?: number;
     expiration?: Date | undefined;
+}
+
+export class EshopFlagDto implements IEshopFlagDto {
+    code?: string;
+    title?: string;
+
+    constructor(data?: IEshopFlagDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.code = _data["code"];
+            this.title = _data["title"];
+        }
+    }
+
+    static fromJS(data: any): EshopFlagDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new EshopFlagDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["code"] = this.code;
+        data["title"] = this.title;
+        return data;
+    }
+}
+
+export interface IEshopFlagDto {
+    code?: string;
+    title?: string;
 }
 
 export class GetCatalogDetailResponse extends BaseResponse implements IGetCatalogDetailResponse {
@@ -22047,6 +22190,83 @@ export class RecalculateProductWeightRequest implements IRecalculateProductWeigh
 
 export interface IRecalculateProductWeightRequest {
     productCode?: string | undefined;
+}
+
+export class SetNdResponse extends BaseResponse implements ISetNdResponse {
+    productCode?: string;
+    isNd?: boolean;
+
+    constructor(data?: ISetNdResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.productCode = _data["productCode"];
+            this.isNd = _data["isNd"];
+        }
+    }
+
+    static override fromJS(data: any): SetNdResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new SetNdResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["productCode"] = this.productCode;
+        data["isNd"] = this.isNd;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface ISetNdResponse extends IBaseResponse {
+    productCode?: string;
+    isNd?: boolean;
+}
+
+export class SetNdRequest implements ISetNdRequest {
+    productCode?: string;
+    isNd?: boolean;
+
+    constructor(data?: ISetNdRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.productCode = _data["productCode"];
+            this.isNd = _data["isNd"];
+        }
+    }
+
+    static fromJS(data: any): SetNdRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new SetNdRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["productCode"] = this.productCode;
+        data["isNd"] = this.isNd;
+        return data;
+    }
+}
+
+export interface ISetNdRequest {
+    productCode?: string;
+    isNd?: boolean;
 }
 
 export class ListCatalogDocumentsResponse extends BaseResponse implements IListCatalogDocumentsResponse {
@@ -30536,6 +30756,7 @@ export class BatchPlanItemDto implements IBatchPlanItemDto {
     wasOptimized?: boolean;
     optimizationNote?: string;
     enabled?: boolean;
+    isNd?: boolean;
 
     constructor(data?: IBatchPlanItemDto) {
         if (data) {
@@ -30565,6 +30786,7 @@ export class BatchPlanItemDto implements IBatchPlanItemDto {
             this.wasOptimized = _data["wasOptimized"];
             this.optimizationNote = _data["optimizationNote"];
             this.enabled = _data["enabled"];
+            this.isNd = _data["isNd"];
         }
     }
 
@@ -30594,6 +30816,7 @@ export class BatchPlanItemDto implements IBatchPlanItemDto {
         data["wasOptimized"] = this.wasOptimized;
         data["optimizationNote"] = this.optimizationNote;
         data["enabled"] = this.enabled;
+        data["isNd"] = this.isNd;
         return data;
     }
 }
@@ -30616,6 +30839,7 @@ export interface IBatchPlanItemDto {
     wasOptimized?: boolean;
     optimizationNote?: string;
     enabled?: boolean;
+    isNd?: boolean;
 }
 
 export class BatchPlanSummaryDto implements IBatchPlanSummaryDto {
@@ -30702,6 +30926,7 @@ export class CalculateBatchPlanRequest implements ICalculateBatchPlanRequest {
     toDate?: Date | undefined;
     timePeriod?: TimePeriod | undefined;
     salesMultiplier?: number | undefined;
+    ndCoverageFactor?: number | undefined;
     controlMode?: BatchPlanControlMode;
     mmqMultiplier?: number | undefined;
     totalWeightToUse?: number | undefined;
@@ -30726,6 +30951,7 @@ export class CalculateBatchPlanRequest implements ICalculateBatchPlanRequest {
             this.toDate = _data["toDate"] ? new Date(_data["toDate"].toString()) : <any>undefined;
             this.timePeriod = _data["timePeriod"];
             this.salesMultiplier = _data["salesMultiplier"];
+            this.ndCoverageFactor = _data["ndCoverageFactor"];
             this.controlMode = _data["controlMode"];
             this.mmqMultiplier = _data["mmqMultiplier"];
             this.totalWeightToUse = _data["totalWeightToUse"];
@@ -30754,6 +30980,7 @@ export class CalculateBatchPlanRequest implements ICalculateBatchPlanRequest {
         data["toDate"] = this.toDate ? this.toDate.toISOString() : <any>undefined;
         data["timePeriod"] = this.timePeriod;
         data["salesMultiplier"] = this.salesMultiplier;
+        data["ndCoverageFactor"] = this.ndCoverageFactor;
         data["controlMode"] = this.controlMode;
         data["mmqMultiplier"] = this.mmqMultiplier;
         data["totalWeightToUse"] = this.totalWeightToUse;
@@ -30775,6 +31002,7 @@ export interface ICalculateBatchPlanRequest {
     toDate?: Date | undefined;
     timePeriod?: TimePeriod | undefined;
     salesMultiplier?: number | undefined;
+    ndCoverageFactor?: number | undefined;
     controlMode?: BatchPlanControlMode;
     mmqMultiplier?: number | undefined;
     totalWeightToUse?: number | undefined;
@@ -33484,6 +33712,7 @@ export class ProductContribution implements IProductContribution {
     quantity?: number;
     difficulty?: number;
     weightedValue?: number;
+    isNd?: boolean;
 
     constructor(data?: IProductContribution) {
         if (data) {
@@ -33501,6 +33730,7 @@ export class ProductContribution implements IProductContribution {
             this.quantity = _data["quantity"];
             this.difficulty = _data["difficulty"];
             this.weightedValue = _data["weightedValue"];
+            this.isNd = _data["isNd"];
         }
     }
 
@@ -33518,6 +33748,7 @@ export class ProductContribution implements IProductContribution {
         data["quantity"] = this.quantity;
         data["difficulty"] = this.difficulty;
         data["weightedValue"] = this.weightedValue;
+        data["isNd"] = this.isNd;
         return data;
     }
 }
@@ -33528,6 +33759,7 @@ export interface IProductContribution {
     quantity?: number;
     difficulty?: number;
     weightedValue?: number;
+    isNd?: boolean;
 }
 
 export class ProductionDetail implements IProductionDetail {
@@ -33998,6 +34230,7 @@ export class ManufacturingStockItemDto implements IManufacturingStockItemDto {
     productFamily?: string | undefined;
     severity?: ManufacturingStockSeverity;
     isConfigured?: boolean;
+    isNd?: boolean;
 
     constructor(data?: IManufacturingStockItemDto) {
         if (data) {
@@ -34032,6 +34265,7 @@ export class ManufacturingStockItemDto implements IManufacturingStockItemDto {
             this.productFamily = _data["productFamily"];
             this.severity = _data["severity"];
             this.isConfigured = _data["isConfigured"];
+            this.isNd = _data["isNd"];
         }
     }
 
@@ -34066,6 +34300,7 @@ export class ManufacturingStockItemDto implements IManufacturingStockItemDto {
         data["productFamily"] = this.productFamily;
         data["severity"] = this.severity;
         data["isConfigured"] = this.isConfigured;
+        data["isNd"] = this.isNd;
         return data;
     }
 }
@@ -34093,6 +34328,7 @@ export interface IManufacturingStockItemDto {
     productFamily?: string | undefined;
     severity?: ManufacturingStockSeverity;
     isConfigured?: boolean;
+    isNd?: boolean;
 }
 
 export enum ManufacturingStockSeverity {
@@ -38052,6 +38288,79 @@ export interface IPrintMaterialContainerLabelsRequest {
     mediaChangeConfirmed?: boolean;
 }
 
+export class ReprintMaterialContainerLabelResponse extends BaseResponse implements IReprintMaterialContainerLabelResponse {
+    container?: MaterialContainerDto | undefined;
+    requiresMediaChangeConfirmation?: boolean;
+
+    constructor(data?: IReprintMaterialContainerLabelResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.container = _data["container"] ? MaterialContainerDto.fromJS(_data["container"]) : <any>undefined;
+            this.requiresMediaChangeConfirmation = _data["requiresMediaChangeConfirmation"];
+        }
+    }
+
+    static override fromJS(data: any): ReprintMaterialContainerLabelResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new ReprintMaterialContainerLabelResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["container"] = this.container ? this.container.toJSON() : <any>undefined;
+        data["requiresMediaChangeConfirmation"] = this.requiresMediaChangeConfirmation;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IReprintMaterialContainerLabelResponse extends IBaseResponse {
+    container?: MaterialContainerDto | undefined;
+    requiresMediaChangeConfirmation?: boolean;
+}
+
+export class ReprintMaterialContainerLabelBody implements IReprintMaterialContainerLabelBody {
+    mediaChangeConfirmed?: boolean;
+
+    constructor(data?: IReprintMaterialContainerLabelBody) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.mediaChangeConfirmed = _data["mediaChangeConfirmed"];
+        }
+    }
+
+    static fromJS(data: any): ReprintMaterialContainerLabelBody {
+        data = typeof data === 'object' ? data : {};
+        let result = new ReprintMaterialContainerLabelBody();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["mediaChangeConfirmed"] = this.mediaChangeConfirmed;
+        return data;
+    }
+}
+
+export interface IReprintMaterialContainerLabelBody {
+    mediaChangeConfirmed?: boolean;
+}
+
 export class GetTranscriptListResponse extends BaseResponse implements IGetTranscriptListResponse {
     items?: MeetingTranscriptDto[];
     totalCount?: number;
@@ -38114,7 +38423,7 @@ export class MeetingTranscriptDto implements IMeetingTranscriptDto {
     plaudRecordingId?: string;
     plaudCreatedAt?: Date;
     subject?: string;
-    summary?: string;
+    summary?: string | undefined;
     rawTranscript?: string;
     status?: string;
     receivedAt?: Date;
@@ -38218,7 +38527,7 @@ export interface IMeetingTranscriptDto {
     plaudRecordingId?: string;
     plaudCreatedAt?: Date;
     subject?: string;
-    summary?: string;
+    summary?: string | undefined;
     rawTranscript?: string;
     status?: string;
     receivedAt?: Date;
@@ -41197,6 +41506,7 @@ export class GetPackingDashboardResponse extends BaseResponse implements IGetPac
     ordersBeingProcessedCount?: number | undefined;
     ordersBeingPackedCountLastSync?: Date | undefined;
     totalOrdersPackedToday?: number;
+    canViewPackerBreakdown?: boolean;
     packedByPacker?: PackerStatsDto[];
 
     constructor(data?: IGetPackingDashboardResponse) {
@@ -41210,6 +41520,7 @@ export class GetPackingDashboardResponse extends BaseResponse implements IGetPac
             this.ordersBeingProcessedCount = _data["ordersBeingProcessedCount"];
             this.ordersBeingPackedCountLastSync = _data["ordersBeingPackedCountLastSync"] ? new Date(_data["ordersBeingPackedCountLastSync"].toString()) : <any>undefined;
             this.totalOrdersPackedToday = _data["totalOrdersPackedToday"];
+            this.canViewPackerBreakdown = _data["canViewPackerBreakdown"];
             if (Array.isArray(_data["packedByPacker"])) {
                 this.packedByPacker = [] as any;
                 for (let item of _data["packedByPacker"])
@@ -41231,6 +41542,7 @@ export class GetPackingDashboardResponse extends BaseResponse implements IGetPac
         data["ordersBeingProcessedCount"] = this.ordersBeingProcessedCount;
         data["ordersBeingPackedCountLastSync"] = this.ordersBeingPackedCountLastSync ? this.ordersBeingPackedCountLastSync.toISOString() : <any>undefined;
         data["totalOrdersPackedToday"] = this.totalOrdersPackedToday;
+        data["canViewPackerBreakdown"] = this.canViewPackerBreakdown;
         if (Array.isArray(this.packedByPacker)) {
             data["packedByPacker"] = [];
             for (let item of this.packedByPacker)
@@ -41246,6 +41558,7 @@ export interface IGetPackingDashboardResponse extends IBaseResponse {
     ordersBeingProcessedCount?: number | undefined;
     ordersBeingPackedCountLastSync?: Date | undefined;
     totalOrdersPackedToday?: number;
+    canViewPackerBreakdown?: boolean;
     packedByPacker?: PackerStatsDto[];
 }
 
@@ -41297,6 +41610,7 @@ export class GetPackingStatisticsResponse extends BaseResponse implements IGetPa
     fromDate?: Date;
     toDate?: Date;
     packerAttributionSince?: Date | undefined;
+    canViewPackerBreakdown?: boolean;
     summary?: PackingStatisticsSummaryDto;
     throughputDaily?: DailyThroughputDto[];
     hourHeatmap?: HourBucketDto[];
@@ -41314,6 +41628,7 @@ export class GetPackingStatisticsResponse extends BaseResponse implements IGetPa
             this.fromDate = _data["fromDate"] ? new Date(_data["fromDate"].toString()) : <any>undefined;
             this.toDate = _data["toDate"] ? new Date(_data["toDate"].toString()) : <any>undefined;
             this.packerAttributionSince = _data["packerAttributionSince"] ? new Date(_data["packerAttributionSince"].toString()) : <any>undefined;
+            this.canViewPackerBreakdown = _data["canViewPackerBreakdown"];
             this.summary = _data["summary"] ? PackingStatisticsSummaryDto.fromJS(_data["summary"]) : <any>undefined;
             if (Array.isArray(_data["throughputDaily"])) {
                 this.throughputDaily = [] as any;
@@ -41355,6 +41670,7 @@ export class GetPackingStatisticsResponse extends BaseResponse implements IGetPa
         data["fromDate"] = this.fromDate ? this.fromDate.toISOString() : <any>undefined;
         data["toDate"] = this.toDate ? this.toDate.toISOString() : <any>undefined;
         data["packerAttributionSince"] = this.packerAttributionSince ? this.packerAttributionSince.toISOString() : <any>undefined;
+        data["canViewPackerBreakdown"] = this.canViewPackerBreakdown;
         data["summary"] = this.summary ? this.summary.toJSON() : <any>undefined;
         if (Array.isArray(this.throughputDaily)) {
             data["throughputDaily"] = [];
@@ -41390,6 +41706,7 @@ export interface IGetPackingStatisticsResponse extends IBaseResponse {
     fromDate?: Date;
     toDate?: Date;
     packerAttributionSince?: Date | undefined;
+    canViewPackerBreakdown?: boolean;
     summary?: PackingStatisticsSummaryDto;
     throughputDaily?: DailyThroughputDto[];
     hourHeatmap?: HourBucketDto[];
@@ -41683,6 +42000,7 @@ export class GetPackagesResponse extends BaseResponse implements IGetPackagesRes
     totalCount?: number;
     pageNumber?: number;
     pageSize?: number;
+    canViewPackerBreakdown?: boolean;
 
     constructor(data?: IGetPackagesResponse) {
         super(data);
@@ -41699,6 +42017,7 @@ export class GetPackagesResponse extends BaseResponse implements IGetPackagesRes
             this.totalCount = _data["totalCount"];
             this.pageNumber = _data["pageNumber"];
             this.pageSize = _data["pageSize"];
+            this.canViewPackerBreakdown = _data["canViewPackerBreakdown"];
         }
     }
 
@@ -41719,6 +42038,7 @@ export class GetPackagesResponse extends BaseResponse implements IGetPackagesRes
         data["totalCount"] = this.totalCount;
         data["pageNumber"] = this.pageNumber;
         data["pageSize"] = this.pageSize;
+        data["canViewPackerBreakdown"] = this.canViewPackerBreakdown;
         super.toJSON(data);
         return data;
     }
@@ -41729,6 +42049,7 @@ export interface IGetPackagesResponse extends IBaseResponse {
     totalCount?: number;
     pageNumber?: number;
     pageSize?: number;
+    canViewPackerBreakdown?: boolean;
 }
 
 export class PackageDto implements IPackageDto {
@@ -46046,8 +46367,8 @@ export interface IPurchaseOrderHistoryDto {
 
 export class CreatePurchaseOrderRequest implements ICreatePurchaseOrderRequest {
     supplierId!: number;
-    orderDate!: string;
-    expectedDeliveryDate?: string | undefined;
+    orderDate?: Date;
+    expectedDeliveryDate?: Date | undefined;
     contactVia?: ContactVia | undefined;
     notes?: string | undefined;
     orderNumber?: string | undefined;
@@ -46065,8 +46386,8 @@ export class CreatePurchaseOrderRequest implements ICreatePurchaseOrderRequest {
     init(_data?: any) {
         if (_data) {
             this.supplierId = _data["supplierId"];
-            this.orderDate = _data["orderDate"];
-            this.expectedDeliveryDate = _data["expectedDeliveryDate"];
+            this.orderDate = _data["orderDate"] ? new Date(_data["orderDate"].toString()) : <any>undefined;
+            this.expectedDeliveryDate = _data["expectedDeliveryDate"] ? new Date(_data["expectedDeliveryDate"].toString()) : <any>undefined;
             this.contactVia = _data["contactVia"];
             this.notes = _data["notes"];
             this.orderNumber = _data["orderNumber"];
@@ -46088,8 +46409,8 @@ export class CreatePurchaseOrderRequest implements ICreatePurchaseOrderRequest {
     toJSON(data?: any) {
         data = typeof data === 'object' ? data : {};
         data["supplierId"] = this.supplierId;
-        data["orderDate"] = this.orderDate;
-        data["expectedDeliveryDate"] = this.expectedDeliveryDate;
+        data["orderDate"] = this.orderDate ? this.orderDate.toISOString() : <any>undefined;
+        data["expectedDeliveryDate"] = this.expectedDeliveryDate ? this.expectedDeliveryDate.toISOString() : <any>undefined;
         data["contactVia"] = this.contactVia;
         data["notes"] = this.notes;
         data["orderNumber"] = this.orderNumber;
@@ -46104,8 +46425,8 @@ export class CreatePurchaseOrderRequest implements ICreatePurchaseOrderRequest {
 
 export interface ICreatePurchaseOrderRequest {
     supplierId: number;
-    orderDate: string;
-    expectedDeliveryDate?: string | undefined;
+    orderDate?: Date;
+    expectedDeliveryDate?: Date | undefined;
     contactVia?: ContactVia | undefined;
     notes?: string | undefined;
     orderNumber?: string | undefined;

@@ -104,6 +104,25 @@ public class ManufactureAnalysisMapperTests
         result.IsConfigured.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MapToDto_CarriesIsNdFromCatalogProperties(bool isNd)
+    {
+        // Arrange
+        var catalogItem = new ProductCatalogSnapshot
+        {
+            ProductCode = "TOP001",
+            Properties = new ProductPropertiesSnapshot { IsNd = isNd }
+        };
+
+        // Act
+        var result = _mapper.MapToDto(catalogItem, ManufacturingStockSeverity.Adequate, 1, 1, 1, 1, false);
+
+        // Assert
+        result.IsNd.Should().Be(isNd);
+    }
+
     [Fact]
     public void MapToDto_WithInfiniteStockDays_UsesConfiguredIndicator()
     {

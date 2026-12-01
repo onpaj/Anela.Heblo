@@ -441,6 +441,16 @@
       "value": "warehouse.stock_override.read"
     },
     {
+      "id": "78bb804e-eddd-5596-acf7-b3ecbb6f7520",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Warehouse_PackerStatistics Read",
+      "displayName": "warehouse.packer_statistics.read",
+      "isEnabled": true,
+      "value": "warehouse.packer_statistics.read"
+    },
+    {
       "id": "16a28dc3-088b-57f3-8575-1bb19884ec19",
       "allowedMemberTypes": [
         "User"
@@ -639,6 +649,16 @@
       "displayName": "anela.org_chart.read",
       "isEnabled": true,
       "value": "anela.org_chart.read"
+    },
+    {
+      "id": "5ec9d407-e95c-5090-9875-39de3e115cea",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Anela_OrgChart Write",
+      "displayName": "anela.org_chart.write",
+      "isEnabled": true,
+      "value": "anela.org_chart.write"
     },
     {
       "id": "2ab41278-b08f-5727-9827-440cc743a017",
@@ -844,6 +864,7 @@
         "warehouse.stock_up.read",
         "warehouse.stock_up.write",
         "warehouse.gift_packages.read",
+        "warehouse.packer_statistics.read",
         "warehouse.gift_packages.write",
         "marketing.article.read",
         "marketing.article.write",
@@ -908,6 +929,7 @@
         "warehouse.packaging.read",
         "warehouse.stock_up.read",
         "warehouse.gift_packages.read",
+        "warehouse.packer_statistics.read",
         "marketing.article.read",
         "marketing.leaflet.read",
         "marketing.photobank.read",
@@ -915,6 +937,7 @@
         "marketing.performance.read",
         "anela.meetings.read",
         "anela.org_chart.read",
+        "anela.org_chart.write",
         "anela.mind_maps.read",
         "admin.data_quality.read",
         "admin.administration.read",
@@ -1036,6 +1059,7 @@
         "warehouse.logistics.write",
         "warehouse.stock_up.write",
         "warehouse.gift_packages.read",
+        "warehouse.packer_statistics.read",
         "warehouse.gift_packages.write",
         "jobs.trigger.read",
         "jobs.disable.read",

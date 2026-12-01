@@ -99,10 +99,13 @@ public class CatalogAggregateSnapshotMapperTests
             BatchSize = 100,
             ExpirationMonths = 24,
             AllowedResiduePercentage = 2.5,
+            IsNd = true,
         };
 
         var props = CatalogAggregateSnapshotMapper.ToSnapshot(aggregate).Properties;
 
+        Assert.False(defaults.IsNd);
+        Assert.True(props.IsNd);
         Assert.Equal(30, props.OptimalStockDaysSetup);
         Assert.Equal(5m, props.StockMinSetup);
         Assert.Equal(100, props.BatchSize);
