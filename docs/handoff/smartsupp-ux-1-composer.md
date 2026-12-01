@@ -37,7 +37,8 @@ operator didn't name: **files customers send are invisible in Heblo today**.
 - `ChatComposer.tsx` (199 lines):
   - plain `<textarea>` (around L148), expand toggle, `/ 4000` counter (L16), Ctrl/Cmd+Enter
     sends (L100-101)
-  - AI draft bar: `DraftReplyTriggerBar`, `DraftReplyToolbar`, `TopicPickerSheet`
+  - AI draft bar: `DraftReplyTriggerBar` (which hosts `TopicPickerSheet`), `DraftReplyToolbar`,
+    `DraftReplyFeedback`
   - per-conversation drafts are kept in `SmartsuppChatsPage` state (`drafts`)
 - `MessageBubble.tsx` (79 lines):
   - renders `content` as plain text with `whitespace-pre-wrap` (L63)
@@ -176,8 +177,9 @@ honestly that the Smartsupp API doesn't allow it, and offer links + line breaks.
   the `ErrorHandlingTests` range bucket and a Czech translation in `i18n.ts`.
 - Multipart uploads through the NSwag-generated TS client can be awkward. A hand-built `fetch`
   with an absolute URL (`${apiClient.baseUrl}/…`) is acceptable (CLAUDE.md absolute-URL rule).
-- Process docs: `docs/processes/flow-smartsupp-reply.md` owns the send path. Update it in the
-  same PR and run `python3 scripts/process-docs/check.py index`, or the 📚 Process Docs CI gate
+- Process docs: `docs/processes/flow-smartsupp-reply.md` owns the send path. Scope D also
+  changes `SmartsuppApiClient.cs`, which `sync-smartsupp-webhooks.md` co-owns (the adapter
+  folder), so update both in the same PR and run `python3 scripts/process-docs/check.py index`, or the 📚 Process Docs CI gate
   fails.
 - FE validation: `CI=false npm run build` + `npm run lint`. `tsc` alone gives false greens. Run FE
   tests with `react-scripts test`.
