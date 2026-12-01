@@ -6,4 +6,3 @@ If all tests from that suite is successfull or skipped, move that file to /front
 When completed
 - there is no file under frontend/test/e2e/flaky directory (recursively)
 - all e2e tests are passing or are skipped. No test is failing
-
