@@ -7,7 +7,7 @@ export type PackerStatsDto = {
   orderCount: number;
 };
 
-export type GetPackingDashboardResponse = {
+type GetPackingDashboardResponse = {
   ordersBeingPackedCount: number | null;
   ordersBeingProcessedCount: number | null;
   ordersBeingPackedCountLastSync: string | null;
@@ -17,7 +17,7 @@ export type GetPackingDashboardResponse = {
   packedByPacker: PackerStatsDto[];
 };
 
-export const packingDashboardKeys = {
+const packingDashboardKeys = {
   all: ["packingDashboard"] as const,
 };
 
