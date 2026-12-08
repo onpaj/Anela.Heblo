@@ -203,6 +203,117 @@ public class LeafletGenerationRepositoryTests : IDisposable
         Assert.Equal((5 + 3 + 1) / 3.0, stats.AvgStyleScore);
     }
 
+    private static readonly DateTimeOffset BaseTime = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private async Task SeedFeedbackMixAsync()
+    {
+        _context.LeafletGenerations.AddRange(
+            NewGeneration("both", precision: 4, style: 5, minutesOffset: 0),
+            NewGeneration("precision-only", precision: 3, style: null, minutesOffset: 1),
+            NewGeneration("style-only", precision: null, style: 2, minutesOffset: 2),
+            NewGeneration("none-1", precision: null, style: null, minutesOffset: 3),
+            NewGeneration("none-2", precision: null, style: null, minutesOffset: 4));
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+    }
+
+    private async Task SeedSortableAsync()
+    {
+        // Score orders intentionally differ from each other and from CreatedAt order,
+        // so all six key/direction combinations produce distinct sequences.
+        _context.LeafletGenerations.AddRange(
+            NewGeneration("A", precision: 2, style: 5, minutesOffset: 0),
+            NewGeneration("B", precision: 5, style: 1, minutesOffset: 1),
+            NewGeneration("C", precision: 1, style: 3, minutesOffset: 2));
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+    }
+
+    private static LeafletGeneration NewGeneration(string topic, int? precision, int? style, int minutesOffset) => new()
+    {
+        Id = Guid.NewGuid(),
+        Topic = topic,
+        UserId = "u1",
+        CreatedAt = BaseTime.AddMinutes(minutesOffset),
+        PrecisionScore = precision,
+        StyleScore = style,
+    };
+
+    [Fact]
+    public async Task GetGenerationsPagedAsync_hasFeedback_true_returns_rows_with_either_score()
+    {
+        // Arrange
+        await SeedFeedbackMixAsync();
+
+        // Act
+        var (items, total) = await _repository.GetGenerationsPagedAsync(
+            hasFeedback: true, userId: null, sortBy: "CreatedAt", descending: false,
+            page: 1, pageSize: 50, default);
+
+        // Assert
+        Assert.Equal(3, total);
+        Assert.Equal(new[] { "both", "precision-only", "style-only" }, items.Select(g => g.Topic));
+    }
+
+    [Fact]
+    public async Task GetGenerationsPagedAsync_hasFeedback_false_returns_only_rows_with_no_scores_at_all()
+    {
+        // Arrange
+        await SeedFeedbackMixAsync();
+
+        // Act
+        var (items, total) = await _repository.GetGenerationsPagedAsync(
+            hasFeedback: false, userId: null, sortBy: "CreatedAt", descending: false,
+            page: 1, pageSize: 50, default);
+
+        // Assert — rows with only one of the two scores must NOT be treated as "no feedback"
+        Assert.Equal(2, total);
+        Assert.Equal(new[] { "none-1", "none-2" }, items.Select(g => g.Topic));
+    }
+
+    [Fact]
+    public async Task GetGenerationsPagedAsync_hasFeedback_null_returns_all_rows()
+    {
+        // Arrange
+        await SeedFeedbackMixAsync();
+
+        // Act
+        var (items, total) = await _repository.GetGenerationsPagedAsync(
+            hasFeedback: null, userId: null, sortBy: "CreatedAt", descending: false,
+            page: 1, pageSize: 50, default);
+
+        // Assert
+        Assert.Equal(5, total);
+        Assert.Equal(
+            new[] { "both", "precision-only", "style-only", "none-1", "none-2" },
+            items.Select(g => g.Topic));
+    }
+
+    [Theory]
+    [InlineData("PrecisionScore", false, new[] { "C", "A", "B" })]
+    [InlineData("PrecisionScore", true, new[] { "B", "A", "C" })]
+    [InlineData("StyleScore", false, new[] { "B", "C", "A" })]
+    [InlineData("StyleScore", true, new[] { "A", "C", "B" })]
+    [InlineData("CreatedAt", false, new[] { "A", "B", "C" })]
+    [InlineData("CreatedAt", true, new[] { "C", "B", "A" })]
+    [InlineData("Unknown", false, new[] { "A", "B", "C" })]
+    [InlineData("Unknown", true, new[] { "C", "B", "A" })]
+    public async Task GetGenerationsPagedAsync_orders_by_requested_key_and_direction(
+        string sortBy, bool descending, string[] expectedTopics)
+    {
+        // Arrange
+        await SeedSortableAsync();
+
+        // Act
+        var (items, total) = await _repository.GetGenerationsPagedAsync(
+            hasFeedback: null, userId: null, sortBy: sortBy, descending: descending,
+            page: 1, pageSize: 50, default);
+
+        // Assert
+        Assert.Equal(3, total);
+        Assert.Equal(expectedTopics, items.Select(g => g.Topic));
+    }
+
     public void Dispose()
     {
         _context.Dispose();
