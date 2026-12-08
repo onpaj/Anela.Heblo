@@ -82,7 +82,8 @@ cascade, its chunks — database only; the file in SharePoint is not touched.
    (step 720 words). Zero chunks → document still marked `indexed` with 0 chunks.
 7. Per chunk, if `SummarizationEnabled` (default true): one LLM call with `SummarizationPrompt`
    (Czech: extract Produkt / Kontext / Ingredience / Benefity / Cílová skupina) → `Summary`.
-   Disabled → `Summary` = chunk text.
+   Disabled → `Summary` = chunk text. An empty/whitespace LLM response also falls back to the
+   chunk text (never stores an empty `Summary`).
 8. One batched embedding call over the chunk **content** (not the summary): OpenAI
    `EmbeddingModel` = `text-embedding-3-large`, `EmbeddingDimensions` = 1536.
 9. Chunks bulk-inserted by raw SQL into `LeafletChunks` (≤ 1000 rows per statement,
