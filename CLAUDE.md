@@ -81,6 +81,11 @@ Before declaring any task done:
 - BE: `dotnet build` + `dotnet format`
 - FE: `npm run build` + `npm run lint`
 - All tests touched by the change must pass
+- Running BE tests in an agent container (ProPR, CI-like sandboxes): the first build is slow (10+ min) and a foreground command times out at 10 min.
+  Build first (`dotnet build backend/test/Anela.Heblo.Tests`), then run only the relevant tests with
+  `dotnet test backend/test/Anela.Heblo.Tests --no-build --filter "FullyQualifiedName~<Class>"`.
+  If a run must go to the background, check its log every few minutes; never wait silently for a long time,
+  because ProPR stops agents that produce no output for 30 min. Don't run the whole suite unless the change needs it.
 - E2E: `./scripts/run-playwright-tests.sh` against staging
 
 ## Project facts
