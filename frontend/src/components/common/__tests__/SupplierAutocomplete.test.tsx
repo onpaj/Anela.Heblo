@@ -131,6 +131,7 @@ describe("SupplierAutocomplete", () => {
       fireEvent.keyDown(input, { key: "Escape" });
 
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(input).toHaveAttribute("aria-expanded", "false");
     });
   });
 
@@ -241,6 +242,7 @@ describe("SupplierAutocomplete", () => {
       fireEvent.focus(input);
 
       expect(input).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getAllByRole("option")).toHaveLength(3);
       expect(mockUseSupplierSearch).toHaveBeenLastCalledWith("Alpha s.r.o.");
     });
 

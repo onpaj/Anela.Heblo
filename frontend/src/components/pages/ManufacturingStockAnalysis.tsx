@@ -53,7 +53,7 @@ const setCookie = (name: string, value: string): void => {
   document.cookie = `${name}=${value}; path=/; max-age=31536000`;
 };
 
-const readSalesMultiplierCookie = (): number => {
+export const readSalesMultiplierCookie = (): number => {
   const raw = getCookie(SALES_MULTIPLIER_COOKIE);
   if (raw === null) return 1.0;
   const parsed = parseFloat(raw);
