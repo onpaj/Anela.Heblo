@@ -131,6 +131,120 @@ public class NpgsqlReportingDataReaderIntegrationTests
     }
 
     [Fact]
+    public async Task Maps_every_column_type_from_non_native_server_types()
+    {
+        await using var ds = await CreateAsync("rep_types");
+        // Integer from int4, Decimal from float8, Text from an int: exercises the Convert/ToString branches
+        // rather than the server type already matching the CLR type.
+        var command = new ReportSqlCommand
+        {
+            Sql = "SELECT DATE '2026-07-15', 42::int4, 12.5::float8, true, 7::int4",
+            Parameters = [],
+            OutputColumns =
+            [
+                ReportColumn.Date("d", "d"),
+                ReportColumn.Int("i", "i"),
+                ReportColumn.Dec("m", "m"),
+                ReportColumn.Bool("b", "b"),
+                ReportColumn.Text("t", "t"),
+            ],
+            Limit = 1,
+        };
+
+        var result = await new NpgsqlReportingDataReader(ds).QueryAsync(command, default);
+
+        var row = result.Rows.Should().ContainSingle().Subject;
+        row.Should().Equal(new DateOnly(2026, 7, 15), 42L, 12.5m, true, "7");
+        row[0].Should().BeOfType<DateOnly>();
+        row[1].Should().BeOfType<long>();
+        row[2].Should().BeOfType<decimal>();
+        row[3].Should().BeOfType<bool>();
+        row[4].Should().BeOfType<string>();
+    }
+
+    [Fact]
+    public async Task Maps_sql_null_to_null_for_every_column_type()
+    {
+        await using var ds = await CreateAsync("rep_nulls");
+        var command = new ReportSqlCommand
+        {
+            Sql = "SELECT NULL::date, NULL::bigint, NULL::numeric, NULL::boolean, NULL::text",
+            Parameters = [],
+            OutputColumns =
+            [
+                ReportColumn.Date("d", "d"),
+                ReportColumn.Int("i", "i"),
+                ReportColumn.Dec("m", "m"),
+                ReportColumn.Bool("b", "b"),
+                ReportColumn.Text("t", "t"),
+            ],
+            Limit = 1,
+        };
+
+        var result = await new NpgsqlReportingDataReader(ds).QueryAsync(command, default);
+
+        result.Rows.Should().ContainSingle().Which.Should().OnlyContain(v => v == null);
+    }
+
+    [Fact]
+    public async Task Statement_timeout_wraps_the_query_canceled_server_error()
+    {
+        await using var ds = await CreateAsync("rep_timeout_inner");
+        var command = new ReportSqlCommand
+        {
+            Sql = "SELECT pg_sleep(5)::text AS x",
+            Parameters = [],
+            OutputColumns = [ReportColumn.Text("x", "x")],
+            Limit = 1,
+        };
+
+        var act = () => new NpgsqlReportingDataReader(ds, TimeSpan.FromSeconds(1)).QueryAsync(command, default);
+
+        (await act.Should().ThrowAsync<ReportQueryTimeoutException>())
+            .WithInnerException<PostgresException>()
+            .Which.SqlState.Should().Be("57014"); // query_canceled
+    }
+
+    [Fact]
+    public async Task Freshness_is_unknown_when_the_source_has_no_sync_state_rows()
+    {
+        await using var ds = await CreateAsync("rep_fresh_empty");
+        await using (var cmd = ds.CreateCommand("DELETE FROM shoptet_raw.sync_state WHERE entity_name = 'order'"))
+            await cmd.ExecuteNonQueryAsync();
+
+        var shoptet = await new NpgsqlReportingDataReader(ds).GetFreshnessAsync(ReportSource.Eshop, default);
+
+        shoptet.Status.Should().Be(ReportFreshness.Unknown);
+        shoptet.LastSyncAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Freshness_keeps_the_status_when_no_run_has_finished_yet()
+    {
+        await using var ds = await CreateAsync("rep_fresh_no_finish");
+        await using (var cmd = ds.CreateCommand("UPDATE shoptet_raw.sync_state SET last_run_finished_at = NULL WHERE entity_name = 'order'"))
+            await cmd.ExecuteNonQueryAsync();
+
+        var shoptet = await new NpgsqlReportingDataReader(ds).GetFreshnessAsync(ReportSource.Eshop, default);
+
+        shoptet.Status.Should().Be(ReportFreshness.Ok);
+        shoptet.LastSyncAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Freshness_is_unknown_when_the_sync_state_table_is_missing()
+    {
+        await using var ds = await CreateAsync("rep_fresh_no_table");
+        await using (var cmd = ds.CreateCommand("DROP TABLE flexi_raw.sync_state"))
+            await cmd.ExecuteNonQueryAsync();
+
+        var flexi = await new NpgsqlReportingDataReader(ds).GetFreshnessAsync(ReportSource.Accounting, default);
+
+        flexi.Status.Should().Be(ReportFreshness.Unknown);
+        flexi.LastSyncAt.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Freshness_reads_the_source_sync_state()
     {
         await using var ds = await CreateAsync("rep_fresh");
