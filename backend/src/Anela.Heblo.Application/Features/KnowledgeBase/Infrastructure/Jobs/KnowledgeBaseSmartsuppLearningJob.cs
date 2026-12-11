@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Anela.Heblo.Application.Features.KnowledgeBase.UseCases.IndexDocument;
 using Anela.Heblo.Application.Features.Smartsupp.Contracts;
@@ -79,7 +80,7 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
 
         foreach (var (conversation, existing) in candidates)
         {
-            if (counters.Attempted >= _options.MaxConversationsPerRun)
+            if (counters.Processed >= _options.MaxConversationsPerRun)
             {
                 counters.CapReached = true;
                 break;
@@ -130,24 +131,27 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
         try
         {
             var transcript = await _exportSource.BuildTranscriptAsync(conversation.ConversationId, cancellationToken);
+
+            // Fresh scope per conversation: a failed SaveChanges must not poison later saves.
+            using var scope = _scopeFactory.CreateScope();
+            var repository = scope.ServiceProvider.GetRequiredService<IKnowledgeBaseRepository>();
+
             if (transcript is null)
             {
+                await RecordEmptyMarkerAsync(repository, conversation, existing, cancellationToken);
                 counters.Empty++;
                 counters.ConsecutiveFailures = 0;
                 return;
             }
 
-            // Fresh scope per conversation: a failed SaveChanges must not poison later saves.
-            using var scope = _scopeFactory.CreateScope();
             if (existing is { Status: DocumentStatus.Failed or DocumentStatus.Processing })
             {
-                await scope.ServiceProvider.GetRequiredService<IKnowledgeBaseRepository>()
-                    .DeleteDocumentAsync(existing.Id, cancellationToken);
+                await repository.DeleteDocumentAsync(existing.Id, cancellationToken);
             }
 
             var response = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new IndexDocumentRequest
             {
-                Filename = $"Smartsupp {conversation.LastMessageAt:yyyy-MM-dd} {conversation.ConversationId}.txt",
+                Filename = FilenameFor(conversation),
                 SourcePath = SourcePathFor(conversation.ConversationId),
                 ContentType = "text/plain",
                 Content = Encoding.UTF8.GetBytes(transcript),
@@ -170,7 +174,44 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
         }
     }
 
+    /// <summary>
+    /// A chat with no transcript text gets a chunkless <c>skipped</c> document, so it stops being a
+    /// candidate (and costing a conversation load) until it receives a newer message. Indexing that
+    /// newer version replaces the marker through the normal SourcePath identity match.
+    /// </summary>
+    private async Task RecordEmptyMarkerAsync(
+        IKnowledgeBaseRepository repository,
+        SmartsuppSettledConversation conversation,
+        KnowledgeBaseDocumentRef? existing,
+        CancellationToken cancellationToken)
+    {
+        if (existing is not null)
+        {
+            await repository.DeleteDocumentAsync(existing.Id, cancellationToken);
+        }
+
+        var sourcePath = SourcePathFor(conversation.ConversationId);
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        await repository.AddDocumentAsync(new KnowledgeBaseDocument
+        {
+            Id = Guid.NewGuid(),
+            Filename = FilenameFor(conversation),
+            SourcePath = sourcePath,
+            ContentType = "text/plain",
+            // Unique per conversation, never equal to a real transcript hash.
+            ContentHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"empty-transcript:{sourcePath}"))),
+            DocumentType = DocumentType.Conversation,
+            Status = DocumentStatus.Skipped,
+            CreatedAt = now,
+            IndexedAt = now,
+        }, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+    }
+
     private static string SourcePathFor(string conversationId) => $"{SourcePathPrefix}{conversationId}";
+
+    private static string FilenameFor(SmartsuppSettledConversation conversation) =>
+        $"Smartsupp {conversation.LastMessageAt:yyyy-MM-dd} {conversation.ConversationId}.txt";
 
     private sealed class Counters
     {
@@ -182,8 +223,11 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
         public int ConsecutiveFailures { get; set; }
         public bool CapReached { get; set; }
 
-        /// <summary>Non-duplicate attempts: these are what cost LLM spend, so they bound the run.</summary>
-        public int Attempted => Indexed + Skipped + Failed;
+        /// <summary>
+        /// Every outcome costs a conversation load, so all of them bound the run. Unchanged chats
+        /// stay candidates on later runs, so they must count or they could grow without bound.
+        /// </summary>
+        public int Processed => Indexed + Skipped + Unchanged + Empty + Failed;
 
         public void Record(IndexDocumentResponse response)
         {

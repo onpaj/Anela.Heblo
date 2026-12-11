@@ -43,19 +43,23 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
 3. A conversation is a **candidate** when: no document exists for `smartsupp/{conversationId}`;
    or that document is `failed` or `processing`; or the document's `CreatedAt` is before the
    conversation's `LastMessageAt` (the chat continued after it was indexed).
-4. For each candidate, in order, until `MaxConversationsPerRun` non-duplicate attempts (indexed +
-   skipped + failed) have been made, or 5 conversations in a row fail (breaker: warning logged,
+4. For each candidate, in order, until `MaxConversationsPerRun` conversations have been processed
+   (every outcome counts: indexed, skipped, unchanged, empty, failed), or 5 conversations in a row fail (breaker: warning logged,
    run stops). Each conversation runs in its own DI scope, so a failed save cannot poison later
    ones:
    1. Build the transcript (`BuildTranscriptAsync`; structured contact fields left out, e-mails and 9-digit phone numbers typed into messages masked as `[e-mail]` / `[telefon]`; phone digits may be grouped any way with single spaces, dots or dashes, optional `+420`/`+421`/`00` prefix; postal addresses are not detected). `null`
-      (unknown or no text) is counted as empty and nothing is sent.
+      (unknown or no text) is counted as empty and nothing is sent. Instead the job deletes any
+      existing `smartsupp/{id}` document and stores a chunkless **`skipped` marker** document
+      (same filename/`SourcePath`, `CreatedAt = IndexedAt = now`, content hash derived from the
+      `SourcePath`), so the chat is not a candidate again until it gets a newer message. Indexing
+      that newer version replaces the marker through the normal `SourcePath` identity match.
    2. A `failed` / `processing` document is deleted first.
    3. Send `IndexDocumentRequest` (`SourcePath = smartsupp/{conversationId}`, `Filename =
       Smartsupp {yyyy-MM-dd of last message} {conversationId}.txt`, `text/plain`, UTF-8 bytes,
       `DocumentType = Conversation`, `ApplyRelevanceFilter = true`) through the normal indexing
       pipeline (see `job-knowledge-base-ingestion`).
-   4. Result `WasDuplicate` is counted as unchanged and does **not** count toward the cap;
-      otherwise status `indexed` or `skipped` is counted (both count toward the cap).
+   4. Result `WasDuplicate` is counted as unchanged; otherwise status `indexed` or `skipped` is
+      counted. All of them count toward the cap.
    5. An exception is logged with the conversation id, counted as failed (counts toward the cap and the failure streak; a success or empty result
       resets the streak) and the run continues (cancellation of the job is rethrown).
 5. Log `Candidates / Indexed / Skipped / Unchanged / Empty / Failed / CapReached`.
@@ -76,7 +80,7 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
 | Key | Repo default | Meaning |
 |---|---|---|
 | `KnowledgeBase:SmartsuppLearning:SettleDelayHours` | 24 | A chat is considered finished this long after its last message |
-| `KnowledgeBase:SmartsuppLearning:MaxConversationsPerRun` | 300 | Cap on indexed + skipped + failed attempts per run (must be > 0, else the run logs an error and does nothing; `SettleDelayHours` must be >= 0) (bounds LLM spend; the backlog drains over several weeks) |
+| `KnowledgeBase:SmartsuppLearning:MaxConversationsPerRun` | 300 | Cap on conversations processed per run (indexed + skipped + unchanged + empty + failed) (must be > 0, else the run logs an error and does nothing; `SettleDelayHours` must be >= 0) (bounds LLM spend; the backlog drains over several weeks) |
 | `KnowledgeBase:SmartsuppLearning:RelevanceModel` | `claude-haiku-5-5` | Model for the yes/no relevance call |
 | `KnowledgeBase:SmartsuppLearning:RelevancePrompt` | Czech ANO/NE prompt (class default) | Question asked about each transcript |
 
@@ -99,11 +103,12 @@ None.
 - **An unchanged-but-touched chat is rebuilt every run.** When a chat's last-message time moves
   past the document's `CreatedAt` without the transcript text changing, it is a candidate again:
   the transcript is rebuilt and sent, hashes identically, and returns `WasDuplicate` (no LLM
-  call). It stays a candidate on every later run because `CreatedAt` is not refreshed.
+  call). It stays a candidate on every later run because `CreatedAt` is not refreshed. Each such
+  chat counts toward `MaxConversationsPerRun`, so the repeated loads stay bounded per run.
 - **A `skipped` chat is never indexed later unless it continues.** Only a newer message re-opens
   it; a wrong "no advice" verdict is not corrected automatically.
 - **The first run is a backlog.** Every settled chat since May 2026 is a candidate. A run stops
-  after 300 attempts (newest first), so at the weekly cadence the history would take weeks to
+  after 300 conversations (newest first), so at the weekly cadence the history would take weeks to
   months to drain. One run of 300 takes up to ~1.5–2 h (estimate: ~15–25 s per indexed chat,
   ~2 s per skipped one). Use the catch-up procedure below.
 
@@ -116,7 +121,7 @@ None.
   the shared replace-on-identity logic in `IndexDocumentHandler`.
 - **Enabled by default (decided).** The first deploy schedules the weekly run with
   `DefaultIsEnabled = true`. That run is the intended steady state: newest chats first and
-  capped at 300 attempts. The catch-up cron below only speeds up the backlog and does not have to
+  capped at 300 conversations. The catch-up cron below only speeds up the backlog and does not have to
   be set first.
 - **Runs on the single Hangfire worker** (`WorkerCount = 1`) and delays other jobs while it runs.
 

@@ -132,7 +132,7 @@ backend/test/Anela.Heblo.Tests/
 | `SourcePath` | `varchar(1000)` | NOT NULL, UNIQUE | OneDrive webUrl; unique per document |
 | `ContentType` | `varchar(100)` | NOT NULL | MIME type, e.g. `application/pdf` |
 | `ContentHash` | `varchar(64)` | NOT NULL, UNIQUE | SHA-256 hex digest of raw bytes |
-| `Status` | `varchar(50)` | NOT NULL, indexed | `processing` → `indexed` \| `failed` \| `skipped` (rejected by the Smartsupp learning job's relevance filter; stored without chunks) |
+| `Status` | `varchar(50)` | NOT NULL, indexed | `processing` → `indexed` \| `failed` \| `skipped` (rejected by the Smartsupp learning job's relevance filter, or a marker for a chat with no transcript text; stored without chunks) |
 | `CreatedAt` | `timestamp` | NOT NULL | UTC, set at creation |
 | `IndexedAt` | `timestamp` | nullable | UTC, set after successful indexing |
 

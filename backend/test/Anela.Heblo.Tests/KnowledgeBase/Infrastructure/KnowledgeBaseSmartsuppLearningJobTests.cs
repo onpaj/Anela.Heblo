@@ -146,14 +146,62 @@ public class KnowledgeBaseSmartsuppLearningJobTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_NullTranscript_SendsNothing()
+    public async Task ExecuteAsync_NullTranscript_SendsNothing_AndRecordsSkippedMarker()
     {
         Settled(("c-1", LastMessage));
         _source.Setup(s => s.BuildTranscriptAsync("c-1", It.IsAny<CancellationToken>())).ReturnsAsync((string?)null);
+        KnowledgeBaseDocument? marker = null;
+        _repository.Setup(r => r.AddDocumentAsync(It.IsAny<KnowledgeBaseDocument>(), It.IsAny<CancellationToken>()))
+            .Callback<KnowledgeBaseDocument, CancellationToken>((d, _) => marker = d)
+            .Returns(Task.CompletedTask);
 
         await CreateJob().ExecuteAsync();
 
         Assert.Empty(_sent);
+        Assert.NotNull(marker);
+        Assert.Equal("smartsupp/c-1", marker!.SourcePath);
+        Assert.Equal(DocumentStatus.Skipped, marker.Status);
+        Assert.Equal(DocumentType.Conversation, marker.DocumentType);
+        Assert.Equal(Now, marker.CreatedAt);
+        Assert.Equal(64, marker.ContentHash.Length);
+        _repository.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_EmptyMarkerNewerThanLastMessage_IsNotLoadedAgain()
+    {
+        Settled(("c-1", LastMessage));
+        ExistingDocs(new KnowledgeBaseDocumentRef(Guid.NewGuid(), "smartsupp/c-1", DocumentStatus.Skipped, Now));
+
+        await CreateJob().ExecuteAsync();
+
+        _source.Verify(s => s.BuildTranscriptAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_NullTranscript_ReplacesExistingDocumentWithMarker()
+    {
+        var id = Guid.NewGuid();
+        Settled(("c-1", LastMessage));
+        ExistingDocs(new KnowledgeBaseDocumentRef(id, "smartsupp/c-1", DocumentStatus.Failed, LastMessage.AddDays(1)));
+        _source.Setup(s => s.BuildTranscriptAsync("c-1", It.IsAny<CancellationToken>())).ReturnsAsync((string?)null);
+
+        await CreateJob().ExecuteAsync();
+
+        _repository.Verify(r => r.DeleteDocumentAsync(id, It.IsAny<CancellationToken>()), Times.Once);
+        _repository.Verify(r => r.AddDocumentAsync(It.Is<KnowledgeBaseDocument>(d => d.SourcePath == "smartsupp/c-1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_EmptyResults_CountTowardCap()
+    {
+        Settled(("c-1", LastMessage), ("c-2", LastMessage.AddHours(1)), ("c-3", LastMessage.AddHours(2)));
+        _source.Setup(s => s.BuildTranscriptAsync("c-3", It.IsAny<CancellationToken>())).ReturnsAsync((string?)null);
+
+        await CreateJob(cap: 2).ExecuteAsync();
+
+        Assert.Equal(new[] { "smartsupp/c-2" }, _sent.Select(r => r.SourcePath));
+        _source.Verify(s => s.BuildTranscriptAsync("c-1", It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -167,7 +215,7 @@ public class KnowledgeBaseSmartsuppLearningJobTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_DuplicateResults_DoNotCountTowardCap()
+    public async Task ExecuteAsync_DuplicateResults_CountTowardCap()
     {
         Settled(("c-1", LastMessage), ("c-2", LastMessage.AddHours(1)), ("c-3", LastMessage.AddHours(2)));
         _mediator.Setup(m => m.Send(It.Is<IndexDocumentRequest>(r => r.SourcePath == "smartsupp/c-3"), It.IsAny<CancellationToken>()))
@@ -176,7 +224,7 @@ public class KnowledgeBaseSmartsuppLearningJobTests
 
         await CreateJob(cap: 1).ExecuteAsync();
 
-        Assert.Equal(new[] { "smartsupp/c-3", "smartsupp/c-2" }, _sent.Select(r => r.SourcePath));
+        Assert.Equal(new[] { "smartsupp/c-3" }, _sent.Select(r => r.SourcePath));
     }
 
     [Fact]
