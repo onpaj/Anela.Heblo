@@ -125,7 +125,7 @@ SharePoint.
 - Embedding retries: the OpenAI adapter retries `HttpRequestException` 3× with exponential
   back-off from 2 s.
 - Statuses stored lower-case: `processing`, `indexed`, `failed`, `skipped` (relevance filter
-  said "no advice"; no chunks).
+  said "no advice", or a marker for a chat with no transcript text; no chunks).
 - Unique keys: `ContentHash` (unique), `(DriveId, GraphItemId)` unique where `GraphItemId` is not
   null. Chunks cascade-delete with their document.
 - Supported files: PDF, DOCX, plain text / Markdown. The upload UI accepts `.pdf .docx .txt .md`
