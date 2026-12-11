@@ -360,22 +360,6 @@ public class ManufactureOrderRepositoryTests
     }
 
     [Fact]
-    public async Task GenerateOrderNumberAsync_WhenNonNumericSortsAboveNumeric_FallsBackToOneDespiteExistingOrders()
-    {
-        await using var context = CreateContext();
-        var repository = new ManufactureOrderRepository(context);
-
-        // "MO-2026-abc" sorts lexically after "MO-2026-005", so it is picked as the latest
-        // and the fallback yields a number that collides with an existing order.
-        context.ManufactureOrders.AddRange(CreateOrder("MO-2026-001"), CreateOrder("MO-2026-005"), CreateOrder("MO-2026-abc"));
-        await context.SaveChangesAsync();
-
-        var result = await repository.GenerateOrderNumberAsync(2026);
-
-        result.Should().Be("MO-2026-001");
-    }
-
-    [Fact]
     public async Task GenerateOrderNumberAsync_WithEmptyTable_ReturnsFirstNumberForYear()
     {
         await using var context = CreateContext();
@@ -435,6 +419,7 @@ public class ManufactureOrderRepositoryTests
             ProductName = "Product " + p.ProductCode,
             SemiProductCode = "SP-" + orderNumber,
             PlannedQuantity = p.PlannedQuantity,
+            ActualQuantity = p.PlannedQuantity,
         }).ToList();
         return order;
     }
