@@ -565,6 +565,20 @@ public enum ErrorCodes
     [HttpStatusCode(HttpStatusCode.BadRequest)]
     MarketingAdsInvalidAgentRun = 4017,
 
+    // Product Recommendations errors (41XX)
+    [HttpStatusCode(HttpStatusCode.NotFound)]
+    ProductRecommendationNotFound = 4101,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    ProductRecommendationInvalidText = 4102,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    ProductRecommendationInvalidKeywords = 4103,
+    [HttpStatusCode(HttpStatusCode.NotFound)]
+    ProductRecommendationProductNotFound = 4104,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    ProductRecommendationProductTypeNotSupported = 4105,
+    [HttpStatusCode(HttpStatusCode.Unauthorized)]
+    ProductRecommendationUnauthorized = 4106,
+
     // External Service errors (90XX)
     [HttpStatusCode(HttpStatusCode.ServiceUnavailable)]
     ExternalServiceError = 9001,

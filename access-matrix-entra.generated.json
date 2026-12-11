@@ -131,6 +131,26 @@
       "value": "customer.knowledge_base.write"
     },
     {
+      "id": "068f4e1b-03f4-58b5-88dd-8874f5534f07",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Customer_ProductRecommendations Read",
+      "displayName": "customer.product_recommendations.read",
+      "isEnabled": true,
+      "value": "customer.product_recommendations.read"
+    },
+    {
+      "id": "91ac29c8-a574-5ac6-94f3-cbf3034ac5cb",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Customer_ProductRecommendations Write",
+      "displayName": "customer.product_recommendations.write",
+      "isEnabled": true,
+      "value": "customer.product_recommendations.write"
+    },
+    {
       "id": "da47919d-f974-5535-972c-78a2d8fa287b",
       "allowedMemberTypes": [
         "User"

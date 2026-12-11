@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Beaker,
   FolderOpen,
+  Lightbulb,
 } from "lucide-react";
 import { CatalogItemDto, ProductType } from "../../../api/hooks/useCatalog";
 import { JournalEntryDto } from "../../../api/generated/api-client";
@@ -18,12 +19,15 @@ import UsageTab from "./tabs/UsageTab";
 import CompositionTab from "./tabs/CompositionTab";
 import MaterialDocumentsTab from "./tabs/MaterialDocumentsTab";
 import PifDocumentsTab from "./tabs/PifDocumentsTab";
+import RecommendationsTab from "./tabs/RecommendationsTab/RecommendationsTab";
+import { RECOMMENDATIONS_READ } from "./tabs/RecommendationsTab/permissions";
+import { usePermissionsContext } from "../../../auth/PermissionsContext";
 
 interface CatalogDetailTabsProps {
   item: CatalogItemDto;
-  activeTab: "basic" | "history" | "margins" | "composition" | "journal" | "usage" | "documents" | "pif";
+  activeTab: "basic" | "history" | "margins" | "composition" | "journal" | "usage" | "documents" | "pif" | "recommendations";
   onTabChange: (
-    tab: "basic" | "history" | "margins" | "composition" | "journal" | "usage" | "documents" | "pif",
+    tab: "basic" | "history" | "margins" | "composition" | "journal" | "usage" | "documents" | "pif" | "recommendations",
   ) => void;
   detailData: any;
   isLoading: boolean;
@@ -46,6 +50,11 @@ const CatalogDetailTabs: React.FC<CatalogDetailTabsProps> = ({
   onEditJournalEntry,
   onViewAllEntries,
 }) => {
+  const { hasPermission } = usePermissionsContext();
+  const showRecommendationsTab =
+    (item?.type === ProductType.Product || item?.type === ProductType.Goods) &&
+    hasPermission(RECOMMENDATIONS_READ);
+
   return (
     <div className="flex flex-col overflow-hidden">
       {/* Tab Navigation */}
@@ -122,6 +131,21 @@ const CatalogDetailTabs: React.FC<CatalogDetailTabsProps> = ({
           <BookOpen className="h-4 w-4" />
           <span>Deník</span>
         </button>
+
+        {/* Doporučení tab - pouze pro Product a Goods s oprávněním */}
+        {showRecommendationsTab && (
+          <button
+            onClick={() => onTabChange("recommendations")}
+            className={`px-4 py-2 text-sm font-medium flex items-center space-x-2 border-b-2 transition-colors ${
+              activeTab === "recommendations"
+                ? "border-indigo-500 text-indigo-600 dark:text-graphite-accent dark:border-graphite-accent"
+                : "border-transparent text-gray-500 hover:text-gray-700 dark:text-graphite-muted"
+            }`}
+          >
+            <Lightbulb className="h-4 w-4" />
+            <span>Doporučení</span>
+          </button>
+        )}
 
         {/* Použití tab - pouze pro SemiProduct a Material */}
         {(item?.type === ProductType.SemiProduct ||
@@ -201,6 +225,8 @@ const CatalogDetailTabs: React.FC<CatalogDetailTabsProps> = ({
           <MaterialDocumentsTab productCode={item.productCode || ""} />
         ) : activeTab === "pif" ? (
           <PifDocumentsTab productCode={item.productCode || ""} />
+        ) : activeTab === "recommendations" ? (
+          <RecommendationsTab productCode={item.productCode || ""} />
         ) : (
           <JournalTab
             productCode={item.productCode || ""}

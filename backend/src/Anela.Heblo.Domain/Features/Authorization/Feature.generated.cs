@@ -14,6 +14,7 @@ public enum Feature
     Products_Journal,
     Customer_BankStatements,
     Customer_KnowledgeBase,
+    Customer_ProductRecommendations,
     Customer_Smartsupp,
     Purchase_PurchaseOrders,
     Purchase_InvoiceClassification,

@@ -18,6 +18,8 @@ public static class AccessRoles
     public const string CustomerBankStatementsRead = "customer.bank_statements.read";
     public const string CustomerKnowledgeBaseRead = "customer.knowledge_base.read";
     public const string CustomerKnowledgeBaseWrite = "customer.knowledge_base.write";
+    public const string CustomerProductRecommendationsRead = "customer.product_recommendations.read";
+    public const string CustomerProductRecommendationsWrite = "customer.product_recommendations.write";
     public const string CustomerSmartsuppRead = "customer.smartsupp.read";
     public const string PurchasePurchaseOrdersRead = "purchase.purchase_orders.read";
     public const string PurchasePurchaseOrdersWrite = "purchase.purchase_orders.write";
@@ -102,6 +104,8 @@ public static class AccessRoles
         (Feature.Customer_BankStatements, AccessLevel.Read) => CustomerBankStatementsRead,
         (Feature.Customer_KnowledgeBase, AccessLevel.Read) => CustomerKnowledgeBaseRead,
         (Feature.Customer_KnowledgeBase, AccessLevel.Write) => CustomerKnowledgeBaseWrite,
+        (Feature.Customer_ProductRecommendations, AccessLevel.Read) => CustomerProductRecommendationsRead,
+        (Feature.Customer_ProductRecommendations, AccessLevel.Write) => CustomerProductRecommendationsWrite,
         (Feature.Customer_Smartsupp, AccessLevel.Read) => CustomerSmartsuppRead,
         (Feature.Purchase_PurchaseOrders, AccessLevel.Read) => PurchasePurchaseOrdersRead,
         (Feature.Purchase_PurchaseOrders, AccessLevel.Write) => PurchasePurchaseOrdersWrite,

@@ -48,7 +48,7 @@ const CatalogDetail: React.FC<CatalogDetailProps> = ({
   defaultTab = "basic",
 }) => {
   const [activeTab, setActiveTab] = useState<
-    "basic" | "history" | "margins" | "composition" | "journal" | "usage" | "documents" | "pif"
+    "basic" | "history" | "margins" | "composition" | "journal" | "usage" | "documents" | "pif" | "recommendations"
   >(defaultTab as any);
   const [activeChartTab, setActiveChartTab] = useState<"input" | "output">(
     "output",
@@ -69,6 +69,7 @@ const CatalogDetail: React.FC<CatalogDetailProps> = ({
     usage: 'UsageTab',
     documents: 'DocumentsTab',
     pif: 'PifTab',
+    recommendations: 'RecommendationsTab',
   };
   useScreenView('Catalog', 'CatalogDetail', isOpen ? tabToSubScreen[activeTab] : undefined);
   useScreenView(
