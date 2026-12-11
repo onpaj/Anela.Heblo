@@ -35,14 +35,18 @@ Source: Smartsupp conversations and messages already stored in the Heblo databas
 the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
 `public."KnowledgeBaseDocuments"` / `"KnowledgeBaseChunks"`.
 
-1. `cutoff = now (UTC) - SettleDelayHours`. List conversations whose last message is at or before
-   the cutoff; the job sorts them newest first (by last message), so recent chats are always handled
-   and the backlog drains as capacity allows.
+1. `cutoff = now (UTC) - SettleDelayHours`. List conversations whose **last activity** is at or
+   before the cutoff. Last activity = `CreatedAt` of the newest stored `SmartsuppMessages` row of the
+   conversation, falling back to `SmartsuppConversations.LastMessageAt` only when the conversation
+   has no stored message (`SmartsuppRepository.ListSettledConversationRefsAsync`, one correlated
+   `MAX` per conversation). The job sorts them newest first, so recent chats are always handled
+   and the backlog drains as capacity allows. An empty list logs a **Warning**
+   ("found no settled conversations"), the only line of a no-op run that prod logs keep.
 2. Load all existing documents whose `SourcePath` starts with `smartsupp/` (id, path, status,
    created time).
 3. A conversation is a **candidate** when: no document exists for `smartsupp/{conversationId}`;
    or that document is `failed` or `processing`; or the document's `CreatedAt` is before the
-   conversation's `LastMessageAt` (the chat continued after it was indexed).
+   conversation's last activity from step 1 (the chat continued after it was indexed).
 4. For each candidate, in order, until `MaxConversationsPerRun` conversations have been processed
    (every outcome counts: indexed, skipped, unchanged, empty, failed), or 5 conversations in a row fail (breaker: warning logged,
    run stops). Each conversation runs in its own DI scope, so a failed save cannot poison later
@@ -88,7 +92,16 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
 Not set in repo `appsettings.json`; class defaults apply.
 
 ## Runtime facts
-None.
+- **`SmartsuppConversations.LastMessageAt` is NULL in prod** (verified 2026-12-11: all 100 newest
+  of 1,118 Resolved conversations and both Open ones; `CreatedAt`/`UpdatedAt` filled). Until the
+  fix that derives last activity from the newest stored message, the job selected **zero**
+  candidates and every run "Succeeded" in well under a second (Hangfire #187802, 322 ms) with no
+  `smartsupp/*` document created. Which side loses the value (webhook payloads without
+  `last_message_at`, or a later event overwriting it with null) was not determined; the upsert
+  now keeps a stored value (see `sync-smartsupp-webhooks`).
+- Prod logs keep only Warning+, so the `{JobName} complete. Candidates: …` Information line is
+  not in App Insights. Judge a run by the KB documents it created, or by the empty-source Warning.
+- 2026-12-11: prod cron set to nightly `0 2 * * *` by hand for the catch-up (stored in the DB).
 
 ## Known quirks
 - **Before first release:** confirm no `KnowledgeBase:OneDriveFolderMappings:1:*` override exists in
@@ -124,6 +137,11 @@ None.
   `DefaultIsEnabled = true`. That run is the intended steady state: newest chats first and
   capped at 300 conversations. The catch-up cron below only speeds up the backlog and does not have to
   be set first.
+- **Candidate selection ignores `LastMessageAt` when messages exist.** Last activity always
+  comes from the stored messages, so the chats since May 2026 are found without a backfill. A
+  conversation whose messages were never stored (missed webhook) falls back to
+  `LastMessageAt`; with that also NULL it is never a candidate. Tests: Postgres-backed
+  `SmartsuppRepositoryLastActivityIntegrationTests` (Category `Integration`, not run in PR CI).
 - **Runs on the single Hangfire worker** (`WorkerCount = 1`) and delays other jobs while it runs.
 
 ## Catch-up after first release
