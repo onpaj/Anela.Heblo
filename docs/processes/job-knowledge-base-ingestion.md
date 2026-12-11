@@ -19,7 +19,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Shared/Rag/DocumentExtractors/**
   - backend/src/Anela.Heblo.Domain/Features/KnowledgeBase/**
   - backend/src/Anela.Heblo.Persistence/KnowledgeBase/**
-verified_at: "9de4c8bea"
+verified_at: "f5124a1ec"
 related: [flow-knowledge-base-ask, job-knowledge-base-smartsupp-learning]
 ---
 
