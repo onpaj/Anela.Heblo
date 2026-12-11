@@ -118,6 +118,27 @@ public class ShoptetRateLimitingTests
         services.Count(d => d.ServiceType == typeof(ShoptetApiThrottle)).Should().Be(1);
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-2")]
+    [InlineData("not-a-number")]
+    public void TryAddShoptetApiThrottle_falls_back_to_default_rate_for_invalid_value(string configured)
+    {
+        // A bad pacing value must not stop the API at startup: AddShoptetApiAdapter runs in
+        // every deployment, including ones that never configured the sync.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ShoptetOrdersSync:RequestsPerSecond"] = configured,
+        }).Build();
+        var services = new ServiceCollection();
+
+        var register = () => services.TryAddShoptetApiThrottle(configuration);
+
+        register.Should().NotThrow();
+        var throttle = services.BuildServiceProvider().GetRequiredService<ShoptetApiThrottle>();
+        throttle.MinInterval.Should().Be(TimeSpan.FromSeconds(1d / 3.0));
+    }
+
     [Fact]
     public async Task Shipment_client_retries_a_429_and_succeeds()
     {

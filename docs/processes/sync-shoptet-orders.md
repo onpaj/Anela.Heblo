@@ -175,7 +175,7 @@ lines. Product-level revenue sums line prices before order-level discounts.
 | `ShoptetOrdersSync:BackfillWindowDays` | 31 | Creation-time window size. |
 | `ShoptetOrdersSync:BackfillMaxMinutesPerRun` | 240 | Backfill time budget per run. |
 | `ShoptetOrdersSync:BatchSize` | 200 | Orders per `SaveChanges`. |
-| `ShoptetOrdersSync:RequestsPerSecond` | 3.0 | Shoptet API pacing for the whole process — read even when the sync itself is unconfigured, because the adapter clients share the throttle. |
+| `ShoptetOrdersSync:RequestsPerSecond` | 3.0 | Shoptet API pacing for the whole process — read even when the sync itself is unconfigured, because the adapter clients share the throttle. A zero, negative or non-numeric value logs a startup warning and falls back to 3.0. |
 | `ShoptetOrdersSync:MaxRetryAttempts` | 5 | Retries per request on 429, 5xx or network errors. |
 | `ShoptetOrdersSync:RequestTimeoutSeconds` | 60 | Per-request HTTP timeout. |
 | `ShoptetOrdersSync:JobTimeoutSeconds` | 18000 | Timeout for the whole run. |
