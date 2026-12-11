@@ -30,10 +30,14 @@ The feature exists ("Jiné konverzace") but the operator effectively can't reach
      (`ContactDetailsPanel.tsx:13,57,222`).
    - But **neither call site passes it** (`SmartsuppChatsPage.tsx` around L131 desktop and L155
      mobile). Verified with grep 2026-10-16.
-3. **Even if it were wired, it could fail.**
+3. **Even if it were wired, it would fail and blank the chat.**
    - `selectedConversation` is resolved with `conversations.find(c => c.id === selectedId)` over
      the **currently loaded status list** (Open *or* Resolved).
    - A past conversation is usually Resolved, so selecting it from the Open tab finds nothing.
+   - `SmartsuppChatsPage` renders `ConversationDetail` only when `selectedConversation` is
+     non-null (around L105), so the whole centre pane falls back to "Vyberte konverzaci".
+     `ConversationDetail` also requires the list-summary `conversation` prop, so fetching by id
+     means it must work without that summary.
 4. **The panel is fed the list item, which has no history.**
    - `ListConversationsHandler.MapDto` never fills `OtherConversations` (nor phone, IP,
      variables, contact properties); only `GetConversationHandler` does.
@@ -50,6 +54,9 @@ The feature exists ("Jiné konverzace") but the operator effectively can't reach
   - It filters on `ContactId == contactId`, newest first, and caps at `MaxOtherConversations = 20`.
   - It's used by `GetConversationHandler` (`OtherConversations`) and by
     `GetVisitorInfoHandler` (`ChatsCount`).
+  - `ChatsCount` is `otherChats.Count + 1` from the capped list, so it never exceeds 21, and it
+    is 1 for any conversation without a `ContactId`. Don't build the "N předchozích konverzací"
+    chip or a "returning customer" marker on it as-is.
 - **Only conversations Heblo received by webhook exist.** The integration went live around
   May 2026, so earlier chats are missing.
   - Nothing polls Smartsupp (`docs/processes/sync-smartsupp-webhooks.md:31`).
@@ -64,6 +71,11 @@ The feature exists ("Jiné konverzace") but the operator effectively can't reach
   - `SmartsuppApiClient` `POST conversations/search` (L78)
   - `GET conversations/{id}/messages?size=200` (L113)
   - Both are leftovers from a removed polling sync (`docs/processes/module-smartsupp.md:107`).
+  - **Neither is reusable as written.** `SearchConversationsAsync` hardcodes the query
+    `status ∈ {open, served}` and the sort `created_at desc`, so it cannot fetch closed
+    conversations. `GetConversationMessagesAsync` uses a fixed `size=200` without an `after`
+    cursor, so longer threads are cut off. A backfill needs a caller-supplied query/sort and
+    cursor paging on messages.
 
 ### Smartsupp API that matters (live spec `https://api.smartsupp.com/v2/specs/open-api.json`)
 
@@ -109,7 +121,8 @@ Earlier conversations with the same person appear **above the current thread** i
 2. **Local + one-off backfill.**
    - As (1), plus a manually triggered admin job.
    - It pages `POST /conversations/search` (closed conversations by `finished_at` range) and
-     `GET …/messages`, then upserts through the existing repository.
+     `GET …/messages`, then upserts through the existing repository. The client methods need
+     the signature changes described in §3 first.
    - This fills pre-webhook history once. Check the volume first and make it idempotent.
    - Long-running job rules: `[AutomaticRetry(Attempts=0)]`, and watch the 10 s Polly
      per-attempt timeout on HTTP and SQL.
@@ -128,8 +141,11 @@ Earlier conversations with the same person appear **above the current thread** i
 
 ## 6. Constraints and gotchas
 
-- Process docs: `docs/processes/module-smartsupp.md` (and `sync-smartsupp-webhooks.md` if a
-  backfill job is added) must be updated in the same PR, plus
+- Process docs: `module-smartsupp.md` has `owns: []`, so editing only it does not satisfy the
+  gate. Even approach 1 changes `SmartsuppRepository.cs` (owned by `sync-smartsupp-webhooks.md`
+  through `Persistence/Smartsupp/**`), and any new endpoint changes `SmartsuppController.cs`
+  (owned by `flow-smartsupp-reply.md`). Update every owning doc in the same PR
+  (`module-smartsupp.md` is optional narrative), plus
   `python3 scripts/process-docs/check.py index`. A new Hangfire job needs its own `job-*.md`.
 - Shared `DbContext` poisoning: a failed `SaveChanges` during a bulk backfill leaves entities
   tracked. Detach on `DbUpdateException` (see memory "shared DbContext poison").

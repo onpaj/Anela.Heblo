@@ -328,6 +328,80 @@ public class LeafletRepositoryIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AddChunksAsync_SkipsOnlyConflictingRows_AcrossBatches_AndKeepsOriginalValues()
+    {
+        // Arrange: two pre-existing chunks whose Ids will reappear in a later call — one in
+        // batch 1 (position 0) and one in batch 2 (position 1000, the sole row of batch 2).
+        var doc = MakeDocument("partial-conflict-test.pdf", "leaflet-hash-106");
+        await _repository.AddDocumentAsync(doc);
+
+        var existingFirst = new LeafletChunk
+        {
+            Id = Guid.NewGuid(),
+            DocumentId = doc.Id,
+            ChunkIndex = 0,
+            Content = "Original content 0",
+            Summary = "Original summary 0",
+            WordCount = 1,
+            Embedding = [1.0f, 0f, 0f]
+        };
+        var existingLast = new LeafletChunk
+        {
+            Id = Guid.NewGuid(),
+            DocumentId = doc.Id,
+            ChunkIndex = 1000,
+            Content = "Original content 1000",
+            Summary = "Original summary 1000",
+            WordCount = 1,
+            Embedding = [1.0f, 0f, 0f]
+        };
+        await _repository.AddChunksAsync([existingFirst, existingLast]);
+
+        // 1001 chunks: positions 0 and 1000 reuse the existing Ids with different values,
+        // positions 1..999 are new rows.
+        var chunks = Enumerable.Range(0, 1001)
+            .Select(i => new LeafletChunk
+            {
+                Id = i == 0 ? existingFirst.Id : i == 1000 ? existingLast.Id : Guid.NewGuid(),
+                DocumentId = doc.Id,
+                ChunkIndex = i,
+                Content = $"Replacement content {i}",
+                Summary = $"Replacement summary {i}",
+                WordCount = i + 1,
+                Embedding = [(float)i, 1f, 0f]
+            })
+            .ToList();
+
+        // Act: neither batch may throw on the conflicting rows.
+        var exception = await Record.ExceptionAsync(() => _repository.AddChunksAsync(chunks));
+
+        // Assert
+        Assert.Null(exception);
+
+        var stored = await _context.LeafletChunks
+            .AsNoTracking()
+            .Where(c => c.DocumentId == doc.Id)
+            .OrderBy(c => c.ChunkIndex)
+            .ToListAsync();
+
+        // Non-conflicting rows of batch 1 were still inserted; conflicts were not duplicated.
+        Assert.Equal(1001, stored.Count);
+        Assert.Equal("Replacement content 1", stored[1].Content);
+        Assert.Equal("Replacement content 999", stored[999].Content);
+
+        // DO NOTHING must not overwrite the pre-existing rows (it is not an upsert).
+        Assert.Equal(existingFirst.Id, stored[0].Id);
+        Assert.Equal("Original content 0", stored[0].Content);
+        Assert.Equal("Original summary 0", stored[0].Summary);
+        Assert.Equal(1, stored[0].WordCount);
+
+        Assert.Equal(existingLast.Id, stored[1000].Id);
+        Assert.Equal("Original content 1000", stored[1000].Content);
+        Assert.Equal("Original summary 1000", stored[1000].Summary);
+        Assert.Equal(1, stored[1000].WordCount);
+    }
+
+    [Fact]
     public async Task AddDocumentAndChunks_CanBeRetrievedByHash()
     {
         // Arrange

@@ -1,11 +1,19 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
-import { useStockTakingHistory } from '../useStockTaking';
-import { getAuthenticatedApiClient } from '../../client';
+import { useStockTakingHistory, useSubmitStockTaking } from '../useStockTaking';
+import { getAuthenticatedApiClient, QUERY_KEYS } from '../../client';
 
-// Mock the API client
-jest.mock('../../client');
+// Mock the API client (keep real QUERY_KEYS so cache keys match production)
+jest.mock('../../client', () => ({
+  ...jest.requireActual('../../client'),
+  getAuthenticatedApiClient: jest.fn(),
+}));
+
+const mockShowError = jest.fn();
+jest.mock('../../../contexts/ToastContext', () => ({
+  useToast: () => ({ showError: mockShowError, showSuccess: jest.fn(), showInfo: jest.fn() }),
+}));
 const mockGetAuthenticatedApiClient = getAuthenticatedApiClient as jest.MockedFunction<typeof getAuthenticatedApiClient>;
 
 const createWrapper = () => {
@@ -330,5 +338,156 @@ describe('useStockTakingHistory', () => {
     
     // The query should be disabled, but previous data might still be available depending on implementation
     expect(result.current.isLoading).toBe(false);
+  });
+});
+describe('useSubmitStockTaking', () => {
+  const PRODUCT_CODE = 'PROD-001';
+  const OTHER_CODE = 'PROD-002';
+  const detailKey = [...QUERY_KEYS.catalog, 'detail', PRODUCT_CODE, 1];
+  const inventoryKey = [...QUERY_KEYS.catalog, 'inventory', { page: 1 }];
+
+  const initialDetail = {
+    item: {
+      productCode: PRODUCT_CODE,
+      stock: { available: 10, eshop: 10, erp: 7 },
+    },
+  };
+
+  const initialInventory = {
+    items: [
+      { productCode: PRODUCT_CODE, stock: { available: 10, eshop: 10, erp: 7 } },
+      { productCode: OTHER_CODE, stock: { available: 3, eshop: 3, erp: 3 } },
+    ],
+  };
+
+  let queryClient: QueryClient;
+  let submitMock: jest.Mock;
+
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    submitMock = jest.fn().mockResolvedValue({ productCode: PRODUCT_CODE });
+    mockGetAuthenticatedApiClient.mockReturnValue({
+      stockTaking_SubmitStockTaking: submitMock,
+    } as any);
+
+    queryClient.setQueryData(detailKey, initialDetail);
+    queryClient.setQueryData(inventoryKey, initialInventory);
+  });
+
+  it('hard stock-taking updates the catalog detail and inventory caches with the target amount', async () => {
+    const { result } = renderHook(() => useSubmitStockTaking(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        productCode: PRODUCT_CODE,
+        targetAmount: 42,
+        softStockTaking: false,
+      });
+    });
+
+    const detail: any = queryClient.getQueryData(detailKey);
+    expect(detail.item.stock).toEqual({ available: 42, eshop: 42, erp: 7 });
+
+    const inventory: any = queryClient.getQueryData(inventoryKey);
+    expect(inventory.items[0].stock).toEqual({ available: 42, eshop: 42, erp: 7 });
+    // Other products untouched
+    expect(inventory.items[1]).toEqual(initialInventory.items[1]);
+
+    expect(submitMock).toHaveBeenCalledTimes(1);
+    expect(submitMock.mock.calls[0][0]).toMatchObject({
+      productCode: PRODUCT_CODE,
+      targetAmount: 42,
+      softStockTaking: false,
+    });
+  });
+
+  it('treats an omitted softStockTaking flag as hard stock-taking', async () => {
+    const { result } = renderHook(() => useSubmitStockTaking(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ productCode: PRODUCT_CODE, targetAmount: 5 });
+    });
+
+    const detail: any = queryClient.getQueryData(detailKey);
+    expect(detail.item.stock.available).toBe(5);
+    expect(detail.item.stock.eshop).toBe(5);
+    expect(submitMock.mock.calls[0][0]).toMatchObject({ softStockTaking: false });
+  });
+
+  it('soft stock-taking does not write to the catalog caches', async () => {
+    const setQueryDataSpy = jest.spyOn(queryClient, 'setQueryData');
+    const setQueriesDataSpy = jest.spyOn(queryClient, 'setQueriesData');
+    const { result } = renderHook(() => useSubmitStockTaking(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        productCode: PRODUCT_CODE,
+        targetAmount: 42,
+        softStockTaking: true,
+      });
+    });
+
+    expect(setQueryDataSpy).not.toHaveBeenCalled();
+    expect(setQueriesDataSpy).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(detailKey)).toEqual(initialDetail);
+    expect(queryClient.getQueryData(inventoryKey)).toEqual(initialInventory);
+    expect(submitMock.mock.calls[0][0]).toMatchObject({ softStockTaking: true });
+  });
+
+  it('invalidates catalog queries after both soft and hard stock-taking', async () => {
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useSubmitStockTaking(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        productCode: PRODUCT_CODE,
+        targetAmount: 1,
+        softStockTaking: true,
+      });
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [...QUERY_KEYS.catalog] });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: [...QUERY_KEYS.catalog, 'detail', PRODUCT_CODE],
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: [...QUERY_KEYS.catalog, 'inventory'],
+    });
+  });
+
+  it('on error does not touch the cache and shows an error toast', async () => {
+    submitMock.mockRejectedValueOnce(new Error('Server exploded'));
+    const setQueryDataSpy = jest.spyOn(queryClient, 'setQueryData');
+    const setQueriesDataSpy = jest.spyOn(queryClient, 'setQueriesData');
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useSubmitStockTaking(), { wrapper });
+
+    act(() => {
+      result.current.mutate({
+        productCode: PRODUCT_CODE,
+        targetAmount: 42,
+        softStockTaking: false,
+      });
+    });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(setQueryDataSpy).not.toHaveBeenCalled();
+    expect(setQueriesDataSpy).not.toHaveBeenCalled();
+    expect(invalidateSpy).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(detailKey)).toEqual(initialDetail);
+    expect(queryClient.getQueryData(inventoryKey)).toEqual(initialInventory);
+    expect(mockShowError).toHaveBeenCalledWith(
+      'Chyba při inventarizaci',
+      'Server exploded',
+      { duration: 5000 }
+    );
   });
 });

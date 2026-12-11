@@ -68,7 +68,7 @@ const forceRefreshTask = async (taskId: string): Promise<void> => {
   });
 
   if (!response.ok) {
-    const error = await response.json();
+    const error = await response.json().catch(() => ({}));
     throw new Error(error.error || `Failed to force refresh task: ${response.status}`);
   }
 };

@@ -51,6 +51,16 @@ Read the relevant doc **before** implementation work touches that area. No archi
 
 **Goal-driven execution.** For multi-step tasks, state a brief plan with a verifiable check per step before writing code. Strong success criteria let you loop independently; weak criteria require constant clarification.
 
+## Implementing issues
+
+The superpowers skills are vendored in `.claude/skills/` (see `.claude/skills/SUPERPOWERS.md`). A skill that says `superpowers:<name>` means the `<name>` skill there, or the plugin's copy if both are loaded.
+
+- **Plan, then execute.** When implementing an issue, first use `writing-plans` to write the plan, then execute it with `subagent-driven-development`. Fall back to `executing-plans` only when no subagent tool is available.
+- **Plans go to `docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md`** (the existing convention and the `writing-plans` default). Commit the plan with the change.
+- **Unattended runs** (ProPR coding agents, or any run where no human answers): the issue is the spec, so skip `brainstorming`. Don't ask questions or wait for review. When `writing-plans` asks which execution approach to use, don't ask: pick subagent-driven. Where "Think before coding" says to stop and ask, make the call and record it (plan, ledger, PR description) instead.
+- **No git plumbing of your own.** Work in the current branch and worktree. Skip the steps that use `using-git-worktrees` or `finishing-a-development-branch`; ProPR (or the AgentHarness pipeline) pushes and opens the PR. Local commits on the current branch are fine (the per-task reviews diff them), but don't create branches, worktrees or PRs, and don't push.
+- **Standing rules for every change:** `test-driven-development`, `systematic-debugging` for any bug or failing test, `verification-before-completion` before claiming done (together with "Validation before completion" below), and `receiving-code-review` when fixing PR review comments.
+
 ## Project-specific rules
 
 These encode **project-specific** gotchas not covered by the global rules in `~/.claude/rules/`.
@@ -71,6 +81,11 @@ Before declaring any task done:
 - BE: `dotnet build` + `dotnet format`
 - FE: `npm run build` + `npm run lint`
 - All tests touched by the change must pass
+- Running BE tests in an agent container (ProPR, CI-like sandboxes): the first build is slow (10+ min) and a foreground command times out at 10 min.
+  Build first (`dotnet build backend/test/Anela.Heblo.Tests`), then run only the relevant tests with
+  `dotnet test backend/test/Anela.Heblo.Tests --no-build --filter "FullyQualifiedName~<Class>"`.
+  If a run must go to the background, check its log every few minutes; never wait silently for a long time,
+  because ProPR stops agents that produce no output for 30 min. Don't run the whole suite unless the change needs it.
 - E2E: `./scripts/run-playwright-tests.sh` against staging
 
 ## Project facts

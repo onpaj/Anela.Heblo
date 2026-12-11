@@ -25,6 +25,7 @@ import TransportBoxActions from "../transport/box-detail/TransportBoxActions";
 import TransportBoxModals from "../transport/box-detail/TransportBoxModals";
 import QuickAddLastItemModal from "../transport/QuickAddLastItemModal";
 import { resolveApiErrorMessage } from "../../utils/errorHandler";
+import { isFormEditable as isFormEditableForState } from "../transport/box-detail/transportBoxEditability";
 import {
   TransportBoxDetailProps,
   ApiClientWithInternals,
@@ -106,21 +107,8 @@ const TransportBoxDetail: React.FC<TransportBoxDetailProps> = ({
   };
 
   // Check if form fields should be editable
-  const isFormEditable = (fieldType: "items" | "notes" | "boxNumber") => {
-    const state = boxData?.transportBox?.state;
-    
-    // Notes can always be edited regardless of box state
-    if (fieldType === "notes") {
-      return true;
-    }
-    
-    if (state === "New") {
-      return fieldType === "boxNumber";
-    } else if (state === "Opened") {
-      return fieldType === "items";
-    }
-    return false;
-  };
+  const isFormEditable = (fieldType: "items" | "notes" | "boxNumber") =>
+    isFormEditableForState(boxData?.transportBox?.state, fieldType);
 
   // Initialize form when modal opens or box changes
   useEffect(() => {
