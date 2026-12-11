@@ -31,6 +31,7 @@ import {
 import PurchaseOrderHeader from "../purchase-orders/form/PurchaseOrderHeader";
 import PurchaseOrderLines from "../purchase-orders/form/PurchaseOrderLines";
 import MaterialResolver from "../purchase-orders/form/MaterialResolver";
+import { filterPlanningItemsBySupplier } from "../purchase-orders/form/PurchaseOrderPlanningFilter";
 import { usePurchasePlanningList } from "../../contexts/PurchasePlanningListContext";
 
 const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
@@ -52,50 +53,16 @@ const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   const { items: purchasePlanningItems, removeItem: removeFromPurchasePlanningList } = usePurchasePlanningList();
   const [showAllPlanningItems, setShowAllPlanningItems] = useState(false);
 
-  // Helper function to normalize supplier names for comparison
-  const normalizeSupplierName = (name: string): string => {
-    return name
-      .toLowerCase()
-      .trim()
-      .replace(/\s+/g, ' ')  // normalize whitespace
-      .replace(/[^\w\s]/g, '') // remove special characters
-      .replace(/s\.?r\.?o\.?/g, 'sro') // normalize s.r.o variations
-      .replace(/a\.?s\.?/g, 'as') // normalize a.s variations
-      .replace(/spol\.?\s*s\.?r\.?o\.?/g, 'sro'); // normalize spol s.r.o variations
-  };
-
   // Filter planning items based on selected supplier
-  const filteredPlanningItems = useMemo(() => {
-    // If no supplier is selected, always show all items regardless of toggle state
-    if (!formData.selectedSupplier) {
-      return purchasePlanningItems;
-    }
-    
-    // If toggle is set to show all, show all items
-    if (showAllPlanningItems) {
-      return purchasePlanningItems;
-    }
-    
-    const selectedSupplierNormalized = normalizeSupplierName(formData.selectedSupplier.name || '');
-    
-    // Filter by selected supplier using flexible name matching
-    return purchasePlanningItems.filter(item => {
-      const itemSupplierNormalized = normalizeSupplierName(item.supplier);
-      
-      // Try exact match first
-      if (itemSupplierNormalized === selectedSupplierNormalized) {
-        return true;
-      }
-      
-      // Try partial match (contains)
-      if (itemSupplierNormalized.includes(selectedSupplierNormalized) || 
-          selectedSupplierNormalized.includes(itemSupplierNormalized)) {
-        return true;
-      }
-      
-      return false;
-    });
-  }, [purchasePlanningItems, formData.selectedSupplier, showAllPlanningItems]);
+  const filteredPlanningItems = useMemo(
+    () =>
+      filterPlanningItemsBySupplier(
+        purchasePlanningItems,
+        formData.selectedSupplier,
+        showAllPlanningItems,
+      ),
+    [purchasePlanningItems, formData.selectedSupplier, showAllPlanningItems],
+  );
 
   const createMutation = useCreatePurchaseOrderMutation();
   const updateMutation = useUpdatePurchaseOrderMutation();
