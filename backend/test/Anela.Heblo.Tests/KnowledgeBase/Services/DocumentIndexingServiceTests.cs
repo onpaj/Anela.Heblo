@@ -15,6 +15,7 @@ public class DocumentIndexingServiceTests
     private readonly Mock<IKnowledgeBaseRepository> _repository;
     private readonly Mock<IIndexingStrategy> _kbStrategy;
     private readonly Mock<IIndexingStrategy> _conversationStrategy;
+    private readonly Mock<IConversationRelevanceFilter> _filter = new();
     private readonly DocumentIndexingService _service;
     private readonly KnowledgeBaseOptions _options;
 
@@ -55,7 +56,8 @@ public class DocumentIndexingServiceTests
             new[] { _pdfExtractor.Object },
             _repository.Object,
             preprocessor,
-            new[] { _kbStrategy.Object, _conversationStrategy.Object });
+            new[] { _kbStrategy.Object, _conversationStrategy.Object },
+            _filter.Object);
     }
 
     [Fact]
@@ -63,7 +65,7 @@ public class DocumentIndexingServiceTests
     {
         var doc = new KnowledgeBaseDocument { Id = Guid.NewGuid(), DocumentType = DocumentType.KnowledgeBase };
 
-        await _service.IndexChunksAsync([], "application/pdf", doc, CancellationToken.None);
+        await _service.IndexChunksAsync([], "application/pdf", doc, ct: CancellationToken.None);
 
         _kbStrategy.Verify(
             s => s.CreateChunksAsync(It.IsAny<string>(), doc.Id, It.IsAny<CancellationToken>()),
@@ -82,7 +84,7 @@ public class DocumentIndexingServiceTests
 
         var doc = new KnowledgeBaseDocument { Id = Guid.NewGuid(), DocumentType = DocumentType.Conversation };
 
-        await _service.IndexChunksAsync([], "application/pdf", doc, CancellationToken.None);
+        await _service.IndexChunksAsync([], "application/pdf", doc, ct: CancellationToken.None);
 
         _conversationStrategy.Verify(
             s => s.CreateChunksAsync(It.IsAny<string>(), doc.Id, It.IsAny<CancellationToken>()),
@@ -97,7 +99,7 @@ public class DocumentIndexingServiceTests
     {
         var doc = new KnowledgeBaseDocument { Id = Guid.NewGuid(), DocumentType = DocumentType.KnowledgeBase };
 
-        await _service.IndexChunksAsync([], "application/pdf", doc, CancellationToken.None);
+        await _service.IndexChunksAsync([], "application/pdf", doc, ct: CancellationToken.None);
 
         _repository.Verify(
             r => r.AddChunksAsync(It.IsAny<IEnumerable<KnowledgeBaseChunk>>(), It.IsAny<CancellationToken>()),
@@ -112,7 +114,7 @@ public class DocumentIndexingServiceTests
         var doc = new KnowledgeBaseDocument { Id = Guid.NewGuid() };
 
         await Assert.ThrowsAsync<NotSupportedException>(
-            () => _service.IndexChunksAsync([], "image/png", doc, CancellationToken.None));
+            () => _service.IndexChunksAsync([], "image/png", doc, ct: CancellationToken.None));
     }
 
     [Fact]
@@ -132,9 +134,46 @@ public class DocumentIndexingServiceTests
             .ReturnsAsync(new List<KnowledgeBaseChunk>());
 
         var doc = new KnowledgeBaseDocument { Id = Guid.NewGuid(), DocumentType = DocumentType.KnowledgeBase };
-        await _service.IndexChunksAsync([], "application/pdf", doc, CancellationToken.None);
+        await _service.IndexChunksAsync([], "application/pdf", doc, ct: CancellationToken.None);
 
         Assert.NotNull(capturedCleanText);
         Assert.DoesNotContain("datum:", capturedCleanText);
+    }
+
+    [Fact]
+    public async Task IndexChunksAsync_FilterSaysNoAdvice_SetsSkipped_AndCreatesNoChunks()
+    {
+        _filter.Setup(f => f.IsAdviceAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var doc = new KnowledgeBaseDocument { Id = Guid.NewGuid(), DocumentType = DocumentType.KnowledgeBase };
+
+        await _service.IndexChunksAsync([], "application/pdf", doc, applyRelevanceFilter: true);
+
+        Assert.Equal(DocumentStatus.Skipped, doc.Status);
+        Assert.NotNull(doc.IndexedAt);
+        _kbStrategy.Verify(s => s.CreateChunksAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        _repository.Verify(r => r.AddChunksAsync(It.IsAny<IEnumerable<KnowledgeBaseChunk>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task IndexChunksAsync_FilterSaysAdvice_IndexesNormally()
+    {
+        _filter.Setup(f => f.IsAdviceAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var doc = new KnowledgeBaseDocument { Id = Guid.NewGuid(), DocumentType = DocumentType.KnowledgeBase };
+
+        await _service.IndexChunksAsync([], "application/pdf", doc, applyRelevanceFilter: true);
+
+        Assert.Equal(DocumentStatus.Indexed, doc.Status);
+        _repository.Verify(r => r.AddChunksAsync(It.IsAny<IEnumerable<KnowledgeBaseChunk>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task IndexChunksAsync_FilterFlagFalse_NeverCallsFilter()
+    {
+        var doc = new KnowledgeBaseDocument { Id = Guid.NewGuid(), DocumentType = DocumentType.KnowledgeBase };
+
+        await _service.IndexChunksAsync([], "application/pdf", doc);
+
+        _filter.Verify(f => f.IsAdviceAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(DocumentStatus.Indexed, doc.Status);
     }
 }

@@ -41,6 +41,8 @@ public class KnowledgeBaseOptions : RagFeatureOptions
 
     public int MaxRetrievedChunks { get; set; } = 5;
 
+    public SmartsuppLearningOptions SmartsuppLearning { get; set; } = new();
+
     /// <summary>
     /// Regex patterns stripped from documents before chunking.
     /// Patterns are compiled with Singleline + Multiline flags.

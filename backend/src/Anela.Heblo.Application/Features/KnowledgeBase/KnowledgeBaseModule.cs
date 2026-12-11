@@ -31,6 +31,7 @@ public static class KnowledgeBaseModule
         services.AddScoped<IConversationTopicSummarizer, ConversationTopicSummarizer>();
         services.AddScoped<IIndexingStrategy, KnowledgeBaseDocIndexingStrategy>();
         services.AddScoped<IIndexingStrategy, ConversationIndexingStrategy>();
+        services.AddScoped<IConversationRelevanceFilter, ConversationRelevanceFilter>();
         services.AddScoped<IDocumentIndexingService, DocumentIndexingService>();
 
         // Cross-module contract: KnowledgeBase implements Leaflet's ILeafletKnowledgeSource via adapter.

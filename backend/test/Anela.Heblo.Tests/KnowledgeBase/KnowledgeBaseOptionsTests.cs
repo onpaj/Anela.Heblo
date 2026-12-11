@@ -31,4 +31,15 @@ public class KnowledgeBaseOptionsTests
     {
         new KnowledgeBaseOptions().QueryExpansionPrompt.Should().Contain("\\n");
     }
+
+    [Fact]
+    public void SmartsuppLearning_Defaults()
+    {
+        var options = new KnowledgeBaseOptions().SmartsuppLearning;
+
+        options.SettleDelayHours.Should().Be(24);
+        options.MaxConversationsPerRun.Should().Be(300);
+        options.RelevanceModel.Should().Be("claude-haiku-5-5");
+        options.RelevancePrompt.Should().NotBeNullOrWhiteSpace();
+    }
 }
