@@ -26,7 +26,7 @@
 
 ## Review Focus
 
-1. **A `failed` or stale `processing` smartsupp document** must not block the chat forever: the job deletes it and retries (hash dedup would otherwise swallow it). → Task 3 tests `ExecuteAsync_DeletesFailedDocument_AndRetries`, `ExecuteAsync_DeletesProcessingDocument_AndRetries`.
+1. **A `failed` or stale `processing` smartsupp document** must not block the chat forever: the job deletes it and retries (hash dedup would otherwise swallow it). → Task 3 test `ExecuteAsync_DeletesStuckDocument_AndRetries` (theory over the failed and processing statuses).
 2. **A chat with new messages after indexing** must replace the old document (identity by `SourcePath`), and an unchanged one must cost no LLM call but still consume the cap (it stays a candidate on later runs, so it must bound the run). → Task 3 `ExecuteAsync_DuplicateResults_CountTowardCap`.
 3. **Two short chats with identical text** must not collide on the global unique `ContentHash`. → Task 1 `BuildTranscriptAsync_StartsWithHeaderContainingConversationId`.
 4. **One conversation throwing** must not stop the run. → Task 3 `ExecuteAsync_ContinuesAfterFailure`.
