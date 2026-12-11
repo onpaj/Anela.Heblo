@@ -287,5 +287,3 @@ export const useUpdatePurchaseOrderInvoiceAcquiredMutation = () => {
     },
   });
 };
-
-// Re-export types from generated client for backward compatibility
