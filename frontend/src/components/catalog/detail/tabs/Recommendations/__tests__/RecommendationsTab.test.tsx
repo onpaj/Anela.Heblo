@@ -55,8 +55,9 @@ const swaggerError = (status: number, errorCode: string) =>
 
 const mutate = { mutateAsync: jest.fn(), isPending: false };
 
-const setup = (opts: { canWrite?: boolean; data?: any[] } = {}) => {
-  const { canWrite = true, data = items } = opts;
+const setup = (opts: { canWrite?: boolean; data?: any[]; isPending?: boolean } = {}) => {
+  const { canWrite = true, data = items, isPending = false } = opts;
+  mutate.isPending = isPending;
   (usePermissionsContext as jest.Mock).mockReturnValue({
     hasPermission: (p: string) =>
       p === "customer.product_recommendations.read" ||
@@ -140,6 +141,52 @@ describe("RecommendationsTab", () => {
       ),
     );
     expect(screen.queryByText("Opravdu smazat?")).not.toBeInTheDocument();
+  });
+
+  it("includes uncommitted typed keyword when saving", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Přidat doporučení" }));
+    await userEvent.type(screen.getByLabelText("Doporučení"), "Text");
+    await userEvent.type(screen.getByLabelText("Klíčová slova"), "alergie");
+    await userEvent.click(screen.getByRole("button", { name: "Uložit" }));
+    expect(mutate.mutateAsync).toHaveBeenCalledWith({
+      productCode: "ABC001",
+      text: "Text",
+      keywords: ["alergie"],
+    });
+  });
+
+  it("ignores Escape while save is pending", async () => {
+    setup({ isPending: true });
+    await userEvent.click(screen.getByRole("button", { name: "Přidat doporučení" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByText("Nové doporučení")).toBeInTheDocument();
+  });
+
+  it("closes on Escape when idle", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Přidat doporučení" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByText("Nové doporučení")).not.toBeInTheDocument();
+  });
+
+  it("falls back to unknown user when usernames are missing", () => {
+    setup({
+      data: [
+        {
+          id: 3,
+          productKey: "ABC",
+          text: "X",
+          keywords: [],
+          createdAt: new Date(2026, 0, 5),
+          createdByUsername: null,
+          modifiedAt: new Date(2026, 1, 7),
+          modifiedByUsername: null,
+        },
+      ],
+    });
+    expect(screen.getByText(/Přidal\(a\) neznámý uživatel 5\. 1\. 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Upraveno neznámý uživatel 7\. 2\. 2026/)).toBeInTheDocument();
   });
 
   it("disables save while text is blank", async () => {

@@ -65,13 +65,37 @@ describe("KeywordChipInput", () => {
     expect(screen.getByText("a")).toBeInTheDocument();
   });
 
-  it("stops at 20", async () => {
+  it("refuses a 21st keyword at 20", async () => {
     const initial = Array.from({ length: 20 }, (_, i) => `k${i}`);
     const spy = jest.fn();
     render(<Harness initial={initial} onChangeSpy={spy} />);
     await userEvent.type(input(), "další{enter}");
     expect(spy).not.toHaveBeenCalled();
+    expect(screen.queryByText("další")).not.toBeInTheDocument();
     expect(screen.getByText("20/20")).toBeInTheDocument();
+  });
+
+  it("backspace at 20 removes the last chip", async () => {
+    const initial = Array.from({ length: 20 }, (_, i) => `k${i}`);
+    render(<Harness initial={initial} />);
+    await userEvent.type(input(), "{backspace}");
+    expect(screen.queryByText("k19")).not.toBeInTheDocument();
+    expect(screen.getByText("k18")).toBeInTheDocument();
+  });
+
+  it("commits pending text on blur", async () => {
+    render(<Harness />);
+    await userEvent.type(input(), "alergie");
+    await userEvent.tab();
+    expect(screen.getByText("alergie")).toBeInTheDocument();
+  });
+
+  it("does not double-add when a suggestion is clicked", async () => {
+    const spy = jest.fn();
+    render(<Harness onChangeSpy={spy} />);
+    await userEvent.click(input());
+    await userEvent.click(screen.getByRole("option", { name: "suchá pleť" }));
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 
   it("suggests keywords excluding chosen and adds on click", async () => {

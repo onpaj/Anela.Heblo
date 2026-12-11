@@ -23,6 +23,7 @@ public class ProductRecommendationRepository : IProductRecommendationRepository
             .AsNoTracking()
             .Where(r => !r.IsDeleted && r.KeyType == keyType && r.ProductKey == productKey)
             .OrderByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.Id)
             .ToListAsync(ct);
     }
 
@@ -39,6 +40,7 @@ public class ProductRecommendationRepository : IProductRecommendationRepository
         var rows = await _context.ProductRecommendations
             .AsNoTracking()
             .Where(r => !r.IsDeleted)
+            .OrderBy(r => r.Id)
             .Select(r => r.Keywords)
             .ToListAsync(ct);
 

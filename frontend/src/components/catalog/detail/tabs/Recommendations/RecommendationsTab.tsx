@@ -12,6 +12,7 @@ import RecommendationFormModal from "./RecommendationFormModal";
 import { RECOMMENDATIONS_WRITE } from "./permissions";
 
 const DATE_FORMAT = "d. M. yyyy";
+const UNKNOWN_USER = "neznámý uživatel";
 const DELETE_FAILED = "Doporučení se nepodařilo smazat.";
 
 const formatDate = (value: Date | string | undefined): string =>
@@ -148,9 +149,9 @@ const RecommendationsTab: React.FC<RecommendationsTabProps> = ({ productCode }) 
               )}
 
               <p className="mt-2 text-xs text-gray-500 dark:text-graphite-muted">
-                Přidal(a) {item.createdByUsername} {formatDate(item.createdAt)}
+                Přidal(a) {item.createdByUsername ?? UNKNOWN_USER} {formatDate(item.createdAt)}
                 {item.modifiedAt &&
-                  ` · Upraveno ${item.modifiedByUsername ?? ""} ${formatDate(item.modifiedAt)}`}
+                  ` · Upraveno ${item.modifiedByUsername ?? UNKNOWN_USER} ${formatDate(item.modifiedAt)}`}
               </p>
 
               {canWrite && item.id !== undefined && confirmDeleteId === item.id && (

@@ -32,11 +32,11 @@ const RecommendationFormModal: React.FC<RecommendationFormModalProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !isPending) onClose();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, isPending]);
 
   const handleSave = async () => {
     setErrorMessage(null);
@@ -66,6 +66,7 @@ const RecommendationFormModal: React.FC<RecommendationFormModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            disabled={isPending}
             title="Zavřít (Esc)"
             aria-label="Zavřít"
             className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:text-graphite-faint dark:hover:bg-white/10"
@@ -119,6 +120,7 @@ const RecommendationFormModal: React.FC<RecommendationFormModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            disabled={isPending}
             className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-graphite-border dark:bg-graphite-surface dark:text-graphite-muted dark:hover:bg-white/5"
           >
             Zrušit

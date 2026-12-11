@@ -62,11 +62,13 @@ const KeywordChipInput: React.FC<KeywordChipInputProps> = ({ value, onChange }) 
           type="text"
           value={input}
           maxLength={MAX_KEYWORD_LENGTH}
-          disabled={isFull}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          onBlur={() => {
+            setIsFocused(false);
+            commit(input);
+          }}
           className="min-w-[8rem] flex-1 border-0 bg-transparent p-0 text-sm text-gray-900 focus:outline-none focus:ring-0 dark:text-graphite-text"
         />
       </div>
