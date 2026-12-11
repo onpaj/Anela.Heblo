@@ -71,6 +71,8 @@ Picked: **A**, by the user.
 1. Hangfire recurring job `knowledge-base-smartsupp-learning` (category Content), cron weekly at
    night (my call: Sunday 02:00 Europe/Prague), `DefaultIsEnabled = true`, honours the
    enabled/disabled switch like every `IRecurringJob`.
+   **Enabled by default (decided):** the capped weekly run is the intended steady state from
+   the first deploy. The catch-up cron only speeds up the backlog and is not a precondition.
 2. Ask the Smartsupp module (new contract, below) for **settled** conversations: no new message
    for at least the settle delay (my call: 24 h, by `LastMessageAt`), **whatever their status**.
    Smartsupp has no "closed" status in Heblo (`Open`/`Resolved`/`Pending`), and chats left
@@ -89,6 +91,10 @@ Picked: **A**, by the user.
      the run log). Today's handler treats any hash match — including `failed` — as done, so
      without this a chat that failed once (e.g. an API timeout) would stay failed forever.
    - Same `SourcePath` but different hash → chat continued; old document deleted, re-processed.
+     **Decided:** the old version is deleted before the new one is judged. A `skipped` result
+     judged the whole transcript, earlier messages included. A `failed` result leaves the chat
+     without chunks until the next run retries it. That gap is accepted rather than changing the
+     shared replace-on-identity logic of the indexing handler.
 4. Relevance filter runs in the Conversation indexing path, **before** the topic split, only when
    the request carries a flag the new job sets (my call: manual "Konverzace" uploads are not
    filtered — a multi-chat export must not be skipped as a whole). A cheap model (`claude-haiku-5-5`) answers advice / no-advice for the cleaned transcript.
@@ -108,7 +114,9 @@ Picked: **A**, by the user.
 - Header line with the conversation id and closed date, so two conversations with identical
   text never share a `ContentHash` (the hash is globally unique; without this, identical short
   chats would steal each other's `SourcePath`).
-- No contact name, e-mail or phone in the transcript. Message bodies are kept as written.
+- No contact name, e-mail or phone in the transcript. E-mails and 9-digit phone numbers typed
+  into messages are masked (`[e-mail]` / `[telefon]`, any digit grouping with spaces, dots or
+  dashes). Postal addresses are not detected (no reliable pattern without NER) and pass through.
 - Existing `PreprocessorPatterns` (welcome/offline boilerplate) still apply.
 - Attachments are not indexed. Attachment-only messages (empty text) are already dropped by the
   builder; a message with text + attachment keeps its text only.

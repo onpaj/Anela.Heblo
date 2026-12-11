@@ -78,6 +78,23 @@ public class SmartsuppConversationExportSourceTests
     }
 
     [Fact]
+    public async Task BuildTranscriptAsync_MasksPhonesWithDashesDotsAndOtherGroupings()
+    {
+        _repo.Setup(r => r.GetConversationAsync("c-1", It.IsAny<CancellationToken>())).ReturnsAsync(Conv(
+            Msg("m1", SmartsuppMessageAuthorType.Visitor, "Tel. 777-123-456, manžel 604.12.34.56, práce 00421 905 12 34 56", 0),
+            Msg("m2", SmartsuppMessageAuthorType.Agent, "Odesláno 11.12.2026, sledovací číslo 1 234 567 890, cena 1 290 Kč", 1)));
+
+        var result = await Sut().BuildTranscriptAsync("c-1", CancellationToken.None);
+
+        result.Should().NotContain("777-123-456")
+            .And.NotContain("604.12.34.56")
+            .And.NotContain("905 12 34 56")
+            .And.Contain("11.12.2026")
+            .And.Contain("1 234 567 890")
+            .And.Contain("1 290 Kč");
+    }
+
+    [Fact]
     public async Task BuildTranscriptAsync_ReturnsNull_WhenNoTextMessages()
     {
         _repo.Setup(r => r.GetConversationAsync("c-1", It.IsAny<CancellationToken>())).ReturnsAsync(Conv(

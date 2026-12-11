@@ -47,7 +47,7 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
    skipped + failed) have been made, or 5 conversations in a row fail (breaker: warning logged,
    run stops). Each conversation runs in its own DI scope, so a failed save cannot poison later
    ones:
-   1. Build the transcript (`BuildTranscriptAsync`; structured contact fields left out, e-mails and 9-digit phone numbers typed into messages masked as `[e-mail]` / `[telefon]`; postal addresses are not detected). `null`
+   1. Build the transcript (`BuildTranscriptAsync`; structured contact fields left out, e-mails and 9-digit phone numbers typed into messages masked as `[e-mail]` / `[telefon]`; phone digits may be grouped any way with single spaces, dots or dashes, optional `+420`/`+421`/`00` prefix; postal addresses are not detected). `null`
       (unknown or no text) is counted as empty and nothing is sent.
    2. A `failed` / `processing` document is deleted first.
    3. Send `IndexDocumentRequest` (`SourcePath = smartsupp/{conversationId}`, `Filename =
@@ -107,6 +107,17 @@ None.
   months to drain. One run of 300 takes up to ~1.5–2 h (estimate: ~15–25 s per indexed chat,
   ~2 s per skipped one). Use the catch-up procedure below.
 
+- **A continued chat loses its old version before the new one is judged (decided).** The indexing
+  handler deletes the old `indexed` document as soon as a changed transcript arrives for the same
+  `SourcePath`. If the new version ends `skipped`, the filter judged the *whole* transcript,
+  including the earlier messages, as no advice, so nothing is lost that the filter would have
+  kept. If it ends `failed`, the chat has no chunks until the next run retries it (a `failed`
+  document is always a candidate). That gap of up to one run is accepted rather than changing
+  the shared replace-on-identity logic in `IndexDocumentHandler`.
+- **Enabled by default (decided).** The first deploy schedules the weekly run with
+  `DefaultIsEnabled = true`. That run is the intended steady state: newest chats first and
+  capped at 300 attempts. The catch-up cron below only speeds up the backlog and does not have to
+  be set first.
 - **Runs on the single Hangfire worker** (`WorkerCount = 1`) and delays other jobs while it runs.
 
 ## Catch-up after first release
