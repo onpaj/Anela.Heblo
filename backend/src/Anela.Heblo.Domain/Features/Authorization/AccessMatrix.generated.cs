@@ -15,6 +15,7 @@ public static class AccessMatrix
         new FeatureDefinition(Feature.Products_Journal, "Žurnál", HasWrite: true),
         new FeatureDefinition(Feature.Customer_BankStatements, "Bankovní výpisy"),
         new FeatureDefinition(Feature.Customer_KnowledgeBase, "Znalostní báze", HasWrite: true),
+        new FeatureDefinition(Feature.Customer_ProductRecommendations, "Doporučení produktů", HasWrite: true),
         new FeatureDefinition(Feature.Customer_Smartsupp, "Smartsupp"),
         new FeatureDefinition(Feature.Purchase_PurchaseOrders, "Nákupní objednávky", HasWrite: true),
         new FeatureDefinition(Feature.Purchase_InvoiceClassification, "Klasifikace faktur", HasWrite: true),

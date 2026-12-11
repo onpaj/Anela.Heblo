@@ -13310,6 +13310,196 @@ export class ApiClient {
         return Promise.resolve<SetProductPriceResponse>(null as any);
     }
 
+    productRecommendations_GetRecommendations(productCode: string | undefined): Promise<GetProductRecommendationsResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations?";
+        if (productCode === null)
+            throw new Error("The parameter 'productCode' cannot be null.");
+        else if (productCode !== undefined)
+            url_ += "ProductCode=" + encodeURIComponent("" + productCode) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_GetRecommendations(_response);
+        });
+    }
+
+    protected processProductRecommendations_GetRecommendations(response: Response): Promise<GetProductRecommendationsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetProductRecommendationsResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<GetProductRecommendationsResponse>(null as any);
+    }
+
+    productRecommendations_Create(request: CreateProductRecommendationRequest): Promise<CreateProductRecommendationResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_Create(_response);
+        });
+    }
+
+    protected processProductRecommendations_Create(response: Response): Promise<CreateProductRecommendationResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = CreateProductRecommendationResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<CreateProductRecommendationResponse>(null as any);
+    }
+
+    productRecommendations_GetKeywords(search: string | null | undefined): Promise<GetRecommendationKeywordsResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations/keywords?";
+        if (search !== undefined && search !== null)
+            url_ += "Search=" + encodeURIComponent("" + search) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_GetKeywords(_response);
+        });
+    }
+
+    protected processProductRecommendations_GetKeywords(response: Response): Promise<GetRecommendationKeywordsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetRecommendationKeywordsResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<GetRecommendationKeywordsResponse>(null as any);
+    }
+
+    productRecommendations_Update(id: number, request: UpdateProductRecommendationRequest): Promise<UpdateProductRecommendationResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations/{id}";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_Update(_response);
+        });
+    }
+
+    protected processProductRecommendations_Update(response: Response): Promise<UpdateProductRecommendationResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = UpdateProductRecommendationResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<UpdateProductRecommendationResponse>(null as any);
+    }
+
+    productRecommendations_Delete(id: number): Promise<DeleteProductRecommendationResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations/{id}";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "DELETE",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_Delete(_response);
+        });
+    }
+
+    protected processProductRecommendations_Delete(response: Response): Promise<DeleteProductRecommendationResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = DeleteProductRecommendationResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<DeleteProductRecommendationResponse>(null as any);
+    }
+
     purchaseOrders_GetPurchaseOrders(searchTerm: string | null | undefined, status: string | null | undefined, fromDate: Date | null | undefined, toDate: Date | null | undefined, activeOrdersOnly: boolean | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | undefined, sortDescending: boolean | undefined): Promise<GetPurchaseOrdersResponse> {
         let url_ = this.baseUrl + "/api/purchase-orders?";
         if (searchTerm !== undefined && searchTerm !== null)
@@ -16359,6 +16549,12 @@ export enum ErrorCodes {
     MarketingAdsNoExecutor = "MarketingAdsNoExecutor",
     MarketingAdsNotProposalOwner = "MarketingAdsNotProposalOwner",
     MarketingAdsInvalidAgentRun = "MarketingAdsInvalidAgentRun",
+    ProductRecommendationNotFound = "ProductRecommendationNotFound",
+    ProductRecommendationInvalidText = "ProductRecommendationInvalidText",
+    ProductRecommendationInvalidKeywords = "ProductRecommendationInvalidKeywords",
+    ProductRecommendationProductNotFound = "ProductRecommendationProductNotFound",
+    ProductRecommendationProductTypeNotSupported = "ProductRecommendationProductTypeNotSupported",
+    ProductRecommendationUnauthorized = "ProductRecommendationUnauthorized",
     ExternalServiceError = "ExternalServiceError",
     FlexiApiError = "FlexiApiError",
     ShoptetApiError = "ShoptetApiError",
@@ -45980,6 +46176,357 @@ export class SetProductPriceRequest implements ISetProductPriceRequest {
 export interface ISetProductPriceRequest {
     productCode?: string;
     priceWithVat?: number;
+}
+
+export class GetProductRecommendationsResponse extends BaseResponse implements IGetProductRecommendationsResponse {
+    productKey?: string;
+    items?: ProductRecommendationDto[];
+
+    constructor(data?: IGetProductRecommendationsResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.productKey = _data["productKey"];
+            if (Array.isArray(_data["items"])) {
+                this.items = [] as any;
+                for (let item of _data["items"])
+                    this.items!.push(ProductRecommendationDto.fromJS(item));
+            }
+        }
+    }
+
+    static override fromJS(data: any): GetProductRecommendationsResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetProductRecommendationsResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["productKey"] = this.productKey;
+        if (Array.isArray(this.items)) {
+            data["items"] = [];
+            for (let item of this.items)
+                data["items"].push(item.toJSON());
+        }
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IGetProductRecommendationsResponse extends IBaseResponse {
+    productKey?: string;
+    items?: ProductRecommendationDto[];
+}
+
+export class ProductRecommendationDto implements IProductRecommendationDto {
+    id?: number;
+    productKey?: string;
+    text?: string;
+    keywords?: string[];
+    createdAt?: Date;
+    createdByUsername?: string | undefined;
+    modifiedAt?: Date | undefined;
+    modifiedByUsername?: string | undefined;
+
+    constructor(data?: IProductRecommendationDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.productKey = _data["productKey"];
+            this.text = _data["text"];
+            if (Array.isArray(_data["keywords"])) {
+                this.keywords = [] as any;
+                for (let item of _data["keywords"])
+                    this.keywords!.push(item);
+            }
+            this.createdAt = _data["createdAt"] ? new Date(_data["createdAt"].toString()) : <any>undefined;
+            this.createdByUsername = _data["createdByUsername"];
+            this.modifiedAt = _data["modifiedAt"] ? new Date(_data["modifiedAt"].toString()) : <any>undefined;
+            this.modifiedByUsername = _data["modifiedByUsername"];
+        }
+    }
+
+    static fromJS(data: any): ProductRecommendationDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new ProductRecommendationDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["productKey"] = this.productKey;
+        data["text"] = this.text;
+        if (Array.isArray(this.keywords)) {
+            data["keywords"] = [];
+            for (let item of this.keywords)
+                data["keywords"].push(item);
+        }
+        data["createdAt"] = this.createdAt ? this.createdAt.toISOString() : <any>undefined;
+        data["createdByUsername"] = this.createdByUsername;
+        data["modifiedAt"] = this.modifiedAt ? this.modifiedAt.toISOString() : <any>undefined;
+        data["modifiedByUsername"] = this.modifiedByUsername;
+        return data;
+    }
+}
+
+export interface IProductRecommendationDto {
+    id?: number;
+    productKey?: string;
+    text?: string;
+    keywords?: string[];
+    createdAt?: Date;
+    createdByUsername?: string | undefined;
+    modifiedAt?: Date | undefined;
+    modifiedByUsername?: string | undefined;
+}
+
+export class GetRecommendationKeywordsResponse extends BaseResponse implements IGetRecommendationKeywordsResponse {
+    keywords?: string[];
+
+    constructor(data?: IGetRecommendationKeywordsResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            if (Array.isArray(_data["keywords"])) {
+                this.keywords = [] as any;
+                for (let item of _data["keywords"])
+                    this.keywords!.push(item);
+            }
+        }
+    }
+
+    static override fromJS(data: any): GetRecommendationKeywordsResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetRecommendationKeywordsResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        if (Array.isArray(this.keywords)) {
+            data["keywords"] = [];
+            for (let item of this.keywords)
+                data["keywords"].push(item);
+        }
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IGetRecommendationKeywordsResponse extends IBaseResponse {
+    keywords?: string[];
+}
+
+export class CreateProductRecommendationResponse extends BaseResponse implements ICreateProductRecommendationResponse {
+    item?: ProductRecommendationDto;
+
+    constructor(data?: ICreateProductRecommendationResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.item = _data["item"] ? ProductRecommendationDto.fromJS(_data["item"]) : <any>undefined;
+        }
+    }
+
+    static override fromJS(data: any): CreateProductRecommendationResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new CreateProductRecommendationResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["item"] = this.item ? this.item.toJSON() : <any>undefined;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface ICreateProductRecommendationResponse extends IBaseResponse {
+    item?: ProductRecommendationDto;
+}
+
+export class CreateProductRecommendationRequest implements ICreateProductRecommendationRequest {
+    productCode?: string;
+    text?: string;
+    keywords?: string[];
+
+    constructor(data?: ICreateProductRecommendationRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.productCode = _data["productCode"];
+            this.text = _data["text"];
+            if (Array.isArray(_data["keywords"])) {
+                this.keywords = [] as any;
+                for (let item of _data["keywords"])
+                    this.keywords!.push(item);
+            }
+        }
+    }
+
+    static fromJS(data: any): CreateProductRecommendationRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new CreateProductRecommendationRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["productCode"] = this.productCode;
+        data["text"] = this.text;
+        if (Array.isArray(this.keywords)) {
+            data["keywords"] = [];
+            for (let item of this.keywords)
+                data["keywords"].push(item);
+        }
+        return data;
+    }
+}
+
+export interface ICreateProductRecommendationRequest {
+    productCode?: string;
+    text?: string;
+    keywords?: string[];
+}
+
+export class UpdateProductRecommendationResponse extends BaseResponse implements IUpdateProductRecommendationResponse {
+    item?: ProductRecommendationDto;
+
+    constructor(data?: IUpdateProductRecommendationResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.item = _data["item"] ? ProductRecommendationDto.fromJS(_data["item"]) : <any>undefined;
+        }
+    }
+
+    static override fromJS(data: any): UpdateProductRecommendationResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new UpdateProductRecommendationResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["item"] = this.item ? this.item.toJSON() : <any>undefined;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IUpdateProductRecommendationResponse extends IBaseResponse {
+    item?: ProductRecommendationDto;
+}
+
+export class UpdateProductRecommendationRequest implements IUpdateProductRecommendationRequest {
+    text?: string;
+    keywords?: string[];
+
+    constructor(data?: IUpdateProductRecommendationRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.text = _data["text"];
+            if (Array.isArray(_data["keywords"])) {
+                this.keywords = [] as any;
+                for (let item of _data["keywords"])
+                    this.keywords!.push(item);
+            }
+        }
+    }
+
+    static fromJS(data: any): UpdateProductRecommendationRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new UpdateProductRecommendationRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["text"] = this.text;
+        if (Array.isArray(this.keywords)) {
+            data["keywords"] = [];
+            for (let item of this.keywords)
+                data["keywords"].push(item);
+        }
+        return data;
+    }
+}
+
+export interface IUpdateProductRecommendationRequest {
+    text?: string;
+    keywords?: string[];
+}
+
+export class DeleteProductRecommendationResponse extends BaseResponse implements IDeleteProductRecommendationResponse {
+
+    constructor(data?: IDeleteProductRecommendationResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+    }
+
+    static override fromJS(data: any): DeleteProductRecommendationResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new DeleteProductRecommendationResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IDeleteProductRecommendationResponse extends IBaseResponse {
 }
 
 export class GetPurchaseOrdersResponse extends BaseResponse implements IGetPurchaseOrdersResponse {

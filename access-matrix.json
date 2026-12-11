@@ -9,6 +9,7 @@
     { "key": "Products_Journal", "label": "Žurnál", "hasWrite": true },
     { "key": "Customer_BankStatements", "label": "Bankovní výpisy" },
     { "key": "Customer_KnowledgeBase", "label": "Znalostní báze", "hasWrite": true },
+    { "key": "Customer_ProductRecommendations", "label": "Doporučení produktů", "hasWrite": true },
     { "key": "Customer_Smartsupp", "label": "Smartsupp" },
     { "key": "Purchase_PurchaseOrders", "label": "Nákupní objednávky", "hasWrite": true },
     { "key": "Purchase_InvoiceClassification", "label": "Klasifikace faktur", "hasWrite": true },

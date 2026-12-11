@@ -22,6 +22,7 @@ using Anela.Heblo.Domain.Features.Catalog.Stock;
 using Anela.Heblo.Domain.Features.InvoiceClassification;
 using Anela.Heblo.Domain.Features.Invoices;
 using Anela.Heblo.Domain.Features.Journal;
+using Anela.Heblo.Domain.Features.ProductRecommendations;
 using Anela.Heblo.Domain.Features.Logistics;
 using Anela.Heblo.Domain.Features.Logistics.GiftPackageManufacture;
 using Anela.Heblo.Domain.Features.Logistics.GiftSettings;
@@ -77,6 +78,9 @@ public class ApplicationDbContext : DbContext
     public DbSet<JournalEntryProduct> JournalEntryProducts { get; set; } = null!;
     public DbSet<JournalEntryTag> JournalEntryTags { get; set; } = null!;
     public DbSet<JournalEntryTagAssignment> JournalEntryTagAssignments { get; set; } = null!;
+
+    // Product recommendations module
+    public DbSet<ProductRecommendation> ProductRecommendations { get; set; } = null!;
 
     // Gift Package Manufacturing module
     public DbSet<GiftPackageManufactureLog> GiftPackageManufactureLogs { get; set; } = null!;
