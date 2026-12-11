@@ -328,6 +328,50 @@ public class LeafletRepositoryIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AddChunksAsync_PersistsAll_AtExactMultipleOfBatchSize()
+    {
+        // Arrange: 2 × MaxRowsPerBatch (2000) chunks — two full batches and no remainder, so the
+        // loop must stop exactly at offset 2000 without dropping the second batch or issuing an
+        // empty third INSERT.
+        var doc = MakeDocument("two-full-batches-test.pdf", "leaflet-hash-110");
+        await _repository.AddDocumentAsync(doc);
+
+        var chunks = Enumerable.Range(0, 2000)
+            .Select(i => new LeafletChunk
+            {
+                Id = Guid.NewGuid(),
+                DocumentId = doc.Id,
+                ChunkIndex = i,
+                Content = $"FullBatches content {i}",
+                Summary = $"FullBatches summary {i}",
+                WordCount = i + 1,
+                Embedding = [(float)i, 0f, 0f]
+            })
+            .ToList();
+
+        // Act
+        await _repository.AddChunksAsync(chunks);
+
+        // Assert: every chunk persisted exactly once, in order, with its own values.
+        var stored = await _context.LeafletChunks
+            .AsNoTracking()
+            .Where(c => c.DocumentId == doc.Id)
+            .OrderBy(c => c.ChunkIndex)
+            .ToListAsync();
+
+        Assert.Equal(2000, stored.Count);
+        Assert.Equal(chunks.Select(c => c.Id), stored.Select(c => c.Id));
+
+        foreach (var index in new[] { 0, 999, 1000, 1999 })
+        {
+            Assert.Equal(index, stored[index].ChunkIndex);
+            Assert.Equal($"FullBatches content {index}", stored[index].Content);
+            Assert.Equal($"FullBatches summary {index}", stored[index].Summary);
+            Assert.Equal(index + 1, stored[index].WordCount);
+        }
+    }
+
+    [Fact]
     public async Task AddChunksAsync_SkipsOnlyConflictingRows_AcrossBatches_AndKeepsOriginalValues()
     {
         // Arrange: two pre-existing chunks whose Ids will reappear in a later call — one in
