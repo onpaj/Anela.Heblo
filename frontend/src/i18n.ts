@@ -400,6 +400,14 @@ const resources = {
         MarketingAdsNotProposalOwner: "Návrh může upravit jen jeho autor.",
         MarketingAdsInvalidAgentRun: "Běh agenta nelze takto ukončit.",
 
+        // Product Recommendations (41XX)
+        ProductRecommendationNotFound: "Doporučení nebylo nalezeno (možná ho mezitím někdo smazal).",
+        ProductRecommendationInvalidText: "Text doporučení je povinný a může mít nejvýše 4000 znaků.",
+        ProductRecommendationInvalidKeywords: "Klíčová slova: nejvýše 20 slov, každé nejvýše 50 znaků.",
+        ProductRecommendationProductNotFound: "Produkt {{productCode}} nebyl v katalogu nalezen.",
+        ProductRecommendationProductTypeNotSupported: "Doporučení lze přidávat jen k produktům a zboží.",
+        ProductRecommendationUnauthorized: "Pro tuto akci nemáte oprávnění.",
+
         // External Service errors
         ExternalServiceError: "Chyba externí služby",
         FlexiApiError: "Chyba ABRA Flexi API",
