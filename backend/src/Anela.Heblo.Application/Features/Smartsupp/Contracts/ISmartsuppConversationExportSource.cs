@@ -6,7 +6,7 @@ namespace Anela.Heblo.Application.Features.Smartsupp.Contracts;
 /// </summary>
 public interface ISmartsuppConversationExportSource
 {
-    /// <summary>Conversations (any status) whose last message is at or before the cutoff, oldest first.</summary>
+    /// <summary>Conversations (any status) whose last message is at or before the cutoff. Order is unspecified; callers sort.</summary>
     Task<IReadOnlyList<SmartsuppSettledConversation>> ListSettledConversationsAsync(
         DateTime lastMessageBeforeUtc, CancellationToken cancellationToken);
 

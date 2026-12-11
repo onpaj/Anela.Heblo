@@ -5,6 +5,9 @@ namespace Anela.Heblo.Application.Features.KnowledgeBase.Services;
 
 public class ConversationRelevanceFilter : IConversationRelevanceFilter
 {
+    private const int MaxOutputTokens = 5;
+    private const int MaxTranscriptChars = 20_000;
+
     private readonly IChatClient _chatClient;
     private readonly SmartsuppLearningOptions _options;
 
@@ -16,14 +19,15 @@ public class ConversationRelevanceFilter : IConversationRelevanceFilter
 
     public async Task<bool> IsAdviceAsync(string transcript, CancellationToken ct = default)
     {
+        var clipped = transcript.Length > MaxTranscriptChars ? transcript[..MaxTranscriptChars] : transcript;
         var messages = new List<ChatMessage>
         {
-            new(ChatRole.User, _options.RelevancePrompt + "\n" + transcript)
+            new(ChatRole.User, _options.RelevancePrompt + "\n" + clipped)
         };
-        var chatOptions = new ChatOptions { ModelId = _options.RelevanceModel };
+        var chatOptions = new ChatOptions { ModelId = _options.RelevanceModel, MaxOutputTokens = MaxOutputTokens };
 
         var response = await _chatClient.GetResponseAsync(messages, chatOptions, ct);
-        var answer = (response.Text ?? string.Empty).Trim().ToUpperInvariant();
+        var answer = new string((response.Text ?? string.Empty).SkipWhile(c => !char.IsLetter(c)).ToArray()).ToUpperInvariant();
         return !answer.StartsWith("NE", StringComparison.Ordinal);
     }
 }

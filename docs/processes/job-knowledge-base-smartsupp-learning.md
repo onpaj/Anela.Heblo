@@ -35,14 +35,17 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
 `public."KnowledgeBaseDocuments"` / `"KnowledgeBaseChunks"`.
 
 1. `cutoff = now (UTC) - SettleDelayHours`. List conversations whose last message is at or before
-   the cutoff, oldest first.
+   the cutoff; the job sorts them newest first (by last message), so recent chats are always handled
+   and the backlog drains as capacity allows.
 2. Load all existing documents whose `SourcePath` starts with `smartsupp/` (id, path, status,
    created time).
 3. A conversation is a **candidate** when: no document exists for `smartsupp/{conversationId}`;
    or that document is `failed` or `processing`; or the document's `CreatedAt` is before the
    conversation's `LastMessageAt` (the chat continued after it was indexed).
-4. For each candidate, in order, until `MaxConversationsPerRun` indexed-or-skipped documents have
-   been produced:
+4. For each candidate, in order, until `MaxConversationsPerRun` non-duplicate attempts (indexed +
+   skipped + failed) have been made, or 5 conversations in a row fail (breaker: warning logged,
+   run stops). Each conversation runs in its own DI scope, so a failed save cannot poison later
+   ones:
    1. Build the transcript (`BuildTranscriptAsync`; no contact name, email or phone). `null`
       (unknown or no text) is counted as empty and nothing is sent.
    2. A `failed` / `processing` document is deleted first.
@@ -51,16 +54,17 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
       `DocumentType = Conversation`, `ApplyRelevanceFilter = true`) through the normal indexing
       pipeline (see `job-knowledge-base-ingestion`).
    4. Result `WasDuplicate` is counted as unchanged and does **not** count toward the cap;
-      otherwise status `indexed` or `skipped` is counted.
-   5. An exception is logged with the conversation id, counted as failed, and the run continues
-      (cancellation of the job is rethrown).
+      otherwise status `indexed` or `skipped` is counted (both count toward the cap).
+   5. An exception is logged with the conversation id, counted as failed (counts toward the cap and the failure streak; a success or empty result
+      resets the streak) and the run continues (cancellation of the job is rethrown).
 5. Log `Candidates / Indexed / Skipped / Unchanged / Empty / Failed / CapReached`.
 
 ## Logic & formulas
 - **Relevance filter** (`ConversationRelevanceFilter`): after the transcript is cleaned, one
   Claude call (`SmartsuppLearning:RelevanceModel`) with `RelevancePrompt` + newline + transcript.
   An answer starting with `NE` (case-insensitive, trimmed) means "no advice"; anything else is
-  treated as advice. A "no" marks the document `skipped` with `IndexedAt` set and creates no
+  treated as advice. Output is limited to 5 tokens, the transcript is clipped to its first 20,000 characters, and
+  leading non-letters (`**NE**`, `„NE“`) are ignored before the `NE` check. A "no" marks the document `skipped` with `IndexedAt` set and creates no
   chunks, so it is not re-judged until the chat gets a newer message.
 - The filter is applied only when `ApplyRelevanceFilter` is true; this job is the only caller
   that sets it. Manual uploads and the SharePoint inbox never filter.
@@ -71,7 +75,7 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
 | Key | Repo default | Meaning |
 |---|---|---|
 | `KnowledgeBase:SmartsuppLearning:SettleDelayHours` | 24 | A chat is considered finished this long after its last message |
-| `KnowledgeBase:SmartsuppLearning:MaxConversationsPerRun` | 300 | Cap on indexed + skipped documents per run (bounds LLM spend; the backlog drains over several weeks) |
+| `KnowledgeBase:SmartsuppLearning:MaxConversationsPerRun` | 300 | Cap on indexed + skipped + failed attempts per run (must be > 0, else the run logs an error and does nothing; `SettleDelayHours` must be >= 0) (bounds LLM spend; the backlog drains over several weeks) |
 | `KnowledgeBase:SmartsuppLearning:RelevanceModel` | `claude-haiku-5-5` | Model for the yes/no relevance call |
 | `KnowledgeBase:SmartsuppLearning:RelevancePrompt` | Czech ANO/NE prompt (class default) | Question asked about each transcript |
 
@@ -81,6 +85,11 @@ Not set in repo `appsettings.json`; class defaults apply.
 None.
 
 ## Known quirks
+- **Before first release:** confirm no `KnowledgeBase:OneDriveFolderMappings:1:*` override exists in
+  prod App Settings (`heblo`) or `kv-heblo-prod`.
+- **No Hangfire auto-retry** (`[AutomaticRetry(Attempts = 0)]`): a failed run waits for next Sunday
+  rather than re-running and re-spending LLM calls.
+- **Duplicate `smartsupp/{id}` document rows** are tolerated; the newest `CreatedAt` wins.
 - **Check the prod config arrays after deploy.** The Conversations inbox mapping was removed from
   repo `appsettings.json`, but the .NET config binder merges arrays index-wise: a Key Vault or
   App Setting override of `KnowledgeBase:OneDriveFolderMappings` can still carry the old

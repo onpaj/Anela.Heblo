@@ -131,7 +131,7 @@ Picked: **A**, by the user.
 
 - Unknown volume (prod counts not checked). Config `MaxConversationsPerRun` (my call: 300) so a
   first run over everything since May cannot hold the single worker for hours; the remainder is
-  picked up by later runs. Oldest first.
+  picked up by later runs. Newest first.
 
 ### Configuration (new section or `KnowledgeBase:SmartsuppLearning`)
 

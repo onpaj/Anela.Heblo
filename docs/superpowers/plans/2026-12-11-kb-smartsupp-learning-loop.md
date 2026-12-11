@@ -16,7 +16,7 @@
 - Settle delay 24 h by `LastMessageAt`, **status is not a gate** (Open/Resolved/Pending all qualify).
 - `SourcePath = "smartsupp/{conversationId}"`, `Filename = "Smartsupp {yyyy-MM-dd} {conversationId}.txt"` (date = LastMessageAt), `ContentType = "text/plain"`, `DocumentType = Conversation`.
 - Transcript first line: `Konverzace Smartsupp {conversationId} ({yyyy-MM-dd})` — guarantees a unique `ContentHash`. No contact name / e-mail / phone anywhere in the transcript.
-- `MaxConversationsPerRun` 300 (counts only non-duplicate index requests), oldest `LastMessageAt` first.
+- `MaxConversationsPerRun` 300 (counts only non-duplicate index requests), newest `LastMessageAt` first.
 - Relevance model `claude-haiku-5-5`; prompt in Czech, answer `ANO` / `NE`.
 - Manual uploads are never filtered (`ApplyRelevanceFilter` defaults to `false`).
 - New options nested in `KnowledgeBaseOptions` as `SmartsuppLearning` (config `KnowledgeBase:SmartsuppLearning`).
@@ -127,7 +127,7 @@
 **Algorithm** (in `ExecuteAsync`):
 1. Disabled → log and return.
 2. `cutoff = UtcNow - SettleDelayHours`; `settled = ListSettledConversationsAsync(cutoff)`; `docs = GetDocumentRefsBySourcePathPrefixAsync("smartsupp/")` → dictionary by SourcePath.
-3. Candidate when: no doc; or doc `Status` is `Failed` or `Processing`; or `doc.CreatedAt < conv.LastMessageAt`. Keep ascending `LastMessageAt` order.
+3. Candidate when: no doc; or doc `Status` is `Failed` or `Processing`; or `doc.CreatedAt < conv.LastMessageAt`. Sort descending by `LastMessageAt` (newest first).
 4. For each candidate until `processedCount == MaxConversationsPerRun`: in a try/catch per conversation —
    `transcript = BuildTranscriptAsync(id)`; null → `empty++`, continue.
    If doc is `Failed`/`Processing` → `DeleteDocumentAsync(doc.Id)`.

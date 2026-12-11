@@ -4,7 +4,9 @@ using Anela.Heblo.Application.Features.Smartsupp.Contracts;
 using Anela.Heblo.Domain.Features.BackgroundJobs;
 using Anela.Heblo.Domain.Features.KnowledgeBase;
 using Anela.Heblo.Domain.Shared.Rag;
+using Hangfire;
 using MediatR;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -17,9 +19,10 @@ namespace Anela.Heblo.Application.Features.KnowledgeBase.Infrastructure.Jobs;
 public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
 {
     private const string SourcePathPrefix = "smartsupp/";
+    private const int MaxConsecutiveFailures = 5;
 
     private readonly ISmartsuppConversationExportSource _exportSource;
-    private readonly IMediator _mediator;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly IRecurringJobStatusChecker _statusChecker;
     private readonly IKnowledgeBaseRepository _knowledgeBaseRepository;
     private readonly SmartsuppLearningOptions _options;
@@ -38,7 +41,7 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
 
     public KnowledgeBaseSmartsuppLearningJob(
         ISmartsuppConversationExportSource exportSource,
-        IMediator mediator,
+        IServiceScopeFactory scopeFactory,
         IRecurringJobStatusChecker statusChecker,
         IKnowledgeBaseRepository knowledgeBaseRepository,
         IOptions<KnowledgeBaseOptions> options,
@@ -46,7 +49,7 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
         ILogger<KnowledgeBaseSmartsuppLearningJob> logger)
     {
         _exportSource = exportSource;
-        _mediator = mediator;
+        _scopeFactory = scopeFactory;
         _statusChecker = statusChecker;
         _knowledgeBaseRepository = knowledgeBaseRepository;
         _options = options.Value.SmartsuppLearning;
@@ -54,6 +57,7 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
         _logger = logger;
     }
 
+    [AutomaticRetry(Attempts = 0)]
     public async Task ExecuteAsync(CancellationToken cancellationToken = default)
     {
         if (!await _statusChecker.IsJobEnabledAsync(Metadata.JobName, cancellationToken))
@@ -62,14 +66,29 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
             return;
         }
 
+        if (_options.MaxConversationsPerRun <= 0 || _options.SettleDelayHours < 0)
+        {
+            _logger.LogError(
+                "{JobName} has invalid options (MaxConversationsPerRun={Max}, SettleDelayHours={Delay}). Nothing processed.",
+                Metadata.JobName, _options.MaxConversationsPerRun, _options.SettleDelayHours);
+            return;
+        }
+
         var candidates = await SelectCandidatesAsync(cancellationToken);
         var counters = new Counters();
 
         foreach (var (conversation, existing) in candidates)
         {
-            if (counters.Processed >= _options.MaxConversationsPerRun)
+            if (counters.Attempted >= _options.MaxConversationsPerRun)
             {
                 counters.CapReached = true;
+                break;
+            }
+
+            if (counters.ConsecutiveFailures >= MaxConsecutiveFailures)
+            {
+                _logger.LogWarning(
+                    "{JobName} stopping after {Failures} consecutive failures.", Metadata.JobName, counters.ConsecutiveFailures);
                 break;
             }
 
@@ -87,9 +106,11 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
         var cutoff = _timeProvider.GetUtcNow().UtcDateTime.AddHours(-_options.SettleDelayHours);
         var settled = await _exportSource.ListSettledConversationsAsync(cutoff, cancellationToken);
         var documents = (await _knowledgeBaseRepository.GetDocumentRefsBySourcePathPrefixAsync(SourcePathPrefix, cancellationToken))
-            .ToDictionary(d => d.SourcePath);
+            .GroupBy(d => d.SourcePath)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.CreatedAt).First());
 
         return settled
+            .OrderByDescending(c => c.LastMessageAt)
             .Select(c => (Conversation: c, Existing: documents.GetValueOrDefault(SourcePathFor(c.ConversationId))))
             .Where(x => NeedsIndexing(x.Conversation, x.Existing))
             .ToList();
@@ -112,15 +133,19 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
             if (transcript is null)
             {
                 counters.Empty++;
+                counters.ConsecutiveFailures = 0;
                 return;
             }
 
+            // Fresh scope per conversation: a failed SaveChanges must not poison later saves.
+            using var scope = _scopeFactory.CreateScope();
             if (existing is { Status: DocumentStatus.Failed or DocumentStatus.Processing })
             {
-                await _knowledgeBaseRepository.DeleteDocumentAsync(existing.Id, cancellationToken);
+                await scope.ServiceProvider.GetRequiredService<IKnowledgeBaseRepository>()
+                    .DeleteDocumentAsync(existing.Id, cancellationToken);
             }
 
-            var response = await _mediator.Send(new IndexDocumentRequest
+            var response = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new IndexDocumentRequest
             {
                 Filename = $"Smartsupp {conversation.LastMessageAt:yyyy-MM-dd} {conversation.ConversationId}.txt",
                 SourcePath = SourcePathFor(conversation.ConversationId),
@@ -131,6 +156,7 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
             }, cancellationToken);
 
             counters.Record(response);
+            counters.ConsecutiveFailures = 0;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -140,6 +166,7 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
         {
             _logger.LogError(ex, "Failed to index Smartsupp conversation {ConversationId}", conversation.ConversationId);
             counters.Failed++;
+            counters.ConsecutiveFailures++;
         }
     }
 
@@ -152,9 +179,11 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
         public int Unchanged { get; set; }
         public int Empty { get; set; }
         public int Failed { get; set; }
+        public int ConsecutiveFailures { get; set; }
         public bool CapReached { get; set; }
 
-        public int Processed => Indexed + Skipped;
+        /// <summary>Non-duplicate attempts: these are what cost LLM spend, so they bound the run.</summary>
+        public int Attempted => Indexed + Skipped + Failed;
 
         public void Record(IndexDocumentResponse response)
         {
