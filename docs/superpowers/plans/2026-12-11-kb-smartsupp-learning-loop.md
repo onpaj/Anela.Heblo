@@ -16,7 +16,7 @@
 - Settle delay 24 h by `LastMessageAt`, **status is not a gate** (Open/Resolved/Pending all qualify).
 - `SourcePath = "smartsupp/{conversationId}"`, `Filename = "Smartsupp {yyyy-MM-dd} {conversationId}.txt"` (date = LastMessageAt), `ContentType = "text/plain"`, `DocumentType = Conversation`.
 - Transcript first line: `Konverzace Smartsupp {conversationId} ({yyyy-MM-dd})` — guarantees a unique `ContentHash`. No contact name / e-mail / phone anywhere in the transcript.
-- `MaxConversationsPerRun` 300 (counts only non-duplicate index requests), newest `LastMessageAt` first.
+- `MaxConversationsPerRun` 300 (every outcome counts toward it: indexed, skipped, unchanged, empty and failed, because each costs a conversation load), newest `LastMessageAt` first.
 - Relevance model `claude-haiku-5-5`; prompt in Czech, answer `ANO` / `NE`.
 - Manual uploads are never filtered (`ApplyRelevanceFilter` defaults to `false`).
 - New options nested in `KnowledgeBaseOptions` as `SmartsuppLearning` (config `KnowledgeBase:SmartsuppLearning`).
@@ -27,7 +27,7 @@
 ## Review Focus
 
 1. **A `failed` or stale `processing` smartsupp document** must not block the chat forever: the job deletes it and retries (hash dedup would otherwise swallow it). → Task 3 tests `ExecuteAsync_DeletesFailedDocument_AndRetries`, `ExecuteAsync_DeletesProcessingDocument_AndRetries`.
-2. **A chat with new messages after indexing** must replace the old document (identity by `SourcePath`), and an unchanged one must cost no LLM call and not consume the cap. → Task 3 `ExecuteAsync_DuplicateResults_DoNotCountTowardCap`.
+2. **A chat with new messages after indexing** must replace the old document (identity by `SourcePath`), and an unchanged one must cost no LLM call but still consume the cap (it stays a candidate on later runs, so it must bound the run). → Task 3 `ExecuteAsync_DuplicateResults_CountTowardCap`.
 3. **Two short chats with identical text** must not collide on the global unique `ContentHash`. → Task 1 `BuildTranscriptAsync_StartsWithHeaderContainingConversationId`.
 4. **One conversation throwing** must not stop the run. → Task 3 `ExecuteAsync_ContinuesAfterFailure`.
 5. **Unparseable model answer** from the filter is treated as advice (index rather than lose knowledge); an exception propagates (document `failed`, retried next run). → Task 2 `IsAdviceAsync_UnexpectedAnswer_ReturnsTrue`.
@@ -128,15 +128,15 @@
 1. Disabled → log and return.
 2. `cutoff = UtcNow - SettleDelayHours`; `settled = ListSettledConversationsAsync(cutoff)`; `docs = GetDocumentRefsBySourcePathPrefixAsync("smartsupp/")` → dictionary by SourcePath.
 3. Candidate when: no doc; or doc `Status` is `Failed` or `Processing`; or `doc.CreatedAt < conv.LastMessageAt`. Sort descending by `LastMessageAt` (newest first).
-4. For each candidate until `processedCount == MaxConversationsPerRun`: in a try/catch per conversation —
+4. For each candidate until `processedCount == MaxConversationsPerRun` (`processedCount` = indexed + skipped + unchanged + empty + failed): in a try/catch per conversation —
    `transcript = BuildTranscriptAsync(id)`; null → `empty++`, continue.
    If doc is `Failed`/`Processing` → `DeleteDocumentAsync(doc.Id)`.
    Send `IndexDocumentRequest { Filename, SourcePath, ContentType = "text/plain", Content = UTF8(transcript), DocumentType = Conversation, ApplyRelevanceFilter = true }`.
-   `WasDuplicate` → `unchanged++` (does not count toward cap); else `processedCount++` and `indexed++` / `skipped++` by `response.Status`. Exception → `failed++`, log error with conversation id, continue (`OperationCanceledException` when `ct.IsCancellationRequested` rethrows).
+   `WasDuplicate` → `unchanged++`; else `indexed++` / `skipped++` by `response.Status`. Exception → `failed++`, log error with conversation id, continue (`OperationCanceledException` when `ct.IsCancellationRequested` rethrows).
 5. Log `Candidates / Indexed / Skipped / Unchanged / Empty / Failed / CapReached`.
 
 - [ ] **Step 1: Write failing tests** (mock contract, mediator, repo, status checker):
-  `ExecuteAsync_Disabled_DoesNothing`; `ExecuteAsync_SendsNewSettledConversation_WithFilterFlagAndSmartsuppIdentity` (asserts SourcePath `smartsupp/c-1`, filename `Smartsupp 2026-11-02 c-1.txt`, `DocumentType.Conversation`, `ApplyRelevanceFilter == true`, content = UTF-8 transcript); `ExecuteAsync_UsesSettleDelayCutoff` (cutoff = now − 24 h ± 1 min); `ExecuteAsync_SkipsConversation_WhenIndexedDocIsNewerThanLastMessage`; `ExecuteAsync_ResendsConversation_WhenLastMessageAfterDocCreated`; `ExecuteAsync_DeletesFailedDocument_AndRetries`; `ExecuteAsync_DeletesProcessingDocument_AndRetries`; `ExecuteAsync_NullTranscript_SendsNothing`; `ExecuteAsync_StopsAtCap` (cap 2, 3 candidates → 2 sends); `ExecuteAsync_DuplicateResults_DoNotCountTowardCap`; `ExecuteAsync_ContinuesAfterFailure`; `Metadata_HasExpectedNameCronAndCategory` (`knowledge-base-smartsupp-learning`, `0 2 * * 0`, Content, enabled).
+  `ExecuteAsync_Disabled_DoesNothing`; `ExecuteAsync_SendsNewSettledConversation_WithFilterFlagAndSmartsuppIdentity` (asserts SourcePath `smartsupp/c-1`, filename `Smartsupp 2026-11-02 c-1.txt`, `DocumentType.Conversation`, `ApplyRelevanceFilter == true`, content = UTF-8 transcript); `ExecuteAsync_UsesSettleDelayCutoff` (cutoff = now − 24 h ± 1 min); `ExecuteAsync_SkipsConversation_WhenIndexedDocIsNewerThanLastMessage`; `ExecuteAsync_ResendsConversation_WhenLastMessageAfterDocCreated`; `ExecuteAsync_DeletesFailedDocument_AndRetries`; `ExecuteAsync_DeletesProcessingDocument_AndRetries`; `ExecuteAsync_NullTranscript_SendsNothing`; `ExecuteAsync_StopsAtCap` (cap 2, 3 candidates → 2 sends); `ExecuteAsync_DuplicateResults_CountTowardCap`; `ExecuteAsync_ContinuesAfterFailure`; `Metadata_HasExpectedNameCronAndCategory` (`knowledge-base-smartsupp-learning`, `0 2 * * 0`, Content, enabled).
   Repository: `GetDocumentRefsBySourcePathPrefixAsync_ReturnsOnlyMatchingPrefix`.
 - [ ] **Step 2: Run** `--filter "FullyQualifiedName~KnowledgeBaseSmartsuppLearningJob|FullyQualifiedName~KnowledgeBaseRepositorySourcePrefix"` → FAIL.
 - [ ] **Step 3: Implement** record, repository method, job (keep `ExecuteAsync` < 50 lines: extract candidate selection and per-conversation processing into private methods), appsettings change.
