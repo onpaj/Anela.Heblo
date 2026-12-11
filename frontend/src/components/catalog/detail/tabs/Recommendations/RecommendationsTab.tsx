@@ -7,13 +7,14 @@ import {
   useProductRecommendations,
 } from "../../../../../api/hooks/useProductRecommendations";
 import { usePermissionsContext } from "../../../../../auth/PermissionsContext";
-import { resolveApiErrorMessage } from "../../../../../utils/errorHandler";
+import { resolveSwaggerErrorMessage } from "../../../../../utils/errorHandler";
 import RecommendationFormModal from "./RecommendationFormModal";
 import { RECOMMENDATIONS_WRITE } from "./permissions";
 
 const DATE_FORMAT = "d. M. yyyy";
 const UNKNOWN_USER = "neznámý uživatel";
 const DELETE_FAILED = "Doporučení se nepodařilo smazat.";
+const LOAD_FAILED = "neznámá chyba";
 
 const formatDate = (value: Date | string | undefined): string =>
   value ? format(new Date(value), DATE_FORMAT) : "";
@@ -40,7 +41,7 @@ const RecommendationsTab: React.FC<RecommendationsTabProps> = ({ productCode }) 
     try {
       await deleteRecommendation.mutateAsync(id);
     } catch (err) {
-      setDeleteError(resolveApiErrorMessage(err, DELETE_FAILED));
+      setDeleteError(resolveSwaggerErrorMessage(err) ?? DELETE_FAILED);
     } finally {
       setConfirmDeleteId(null);
     }
@@ -62,7 +63,7 @@ const RecommendationsTab: React.FC<RecommendationsTabProps> = ({ productCode }) 
       <div className="flex items-center justify-center h-64">
         <div className="flex items-center space-x-2 text-red-600 dark:text-red-400">
           <AlertCircle className="h-5 w-5" />
-          <div>Chyba při načítání doporučení: {resolveApiErrorMessage(error, "neznámá chyba")}</div>
+          <div>Chyba při načítání doporučení: {resolveSwaggerErrorMessage(error) ?? LOAD_FAILED}</div>
         </div>
       </div>
     );

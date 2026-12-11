@@ -123,6 +123,54 @@ public class ProductRecommendationRepositoryIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Update_PersistsReplacedTextAndKeywords()
+    {
+        // Arrange
+        var ids = await SeedAsync(Make("AKL001", T1, ["Alergie"]));
+
+        // Act
+        await using (var writeContext = CreateContext())
+        {
+            var repo = new ProductRecommendationRepository(writeContext);
+            var entity = await repo.GetActiveByIdAsync(ids[0], CancellationToken.None);
+            entity!.Update("new text", ["Akné", "Suchá pleť"], "user-2", "Other", T2);
+            await repo.SaveChangesAsync(CancellationToken.None);
+        }
+
+        // Assert
+        await using var readContext = CreateContext();
+        var reloaded = await new ProductRecommendationRepository(readContext)
+            .GetActiveByIdAsync(ids[0], CancellationToken.None);
+        reloaded!.Text.Should().Be("new text");
+        reloaded.Keywords.Should().Equal("Akné", "Suchá pleť");
+        reloaded.ModifiedAt.Should().Be(T2);
+        reloaded.ModifiedByUserId.Should().Be("user-2");
+    }
+
+    [Fact]
+    public async Task SoftDelete_PersistsAndHidesRecord()
+    {
+        // Arrange
+        var ids = await SeedAsync(Make("AKL001", T1));
+
+        // Act
+        await using (var writeContext = CreateContext())
+        {
+            var repo = new ProductRecommendationRepository(writeContext);
+            var entity = await repo.GetActiveByIdAsync(ids[0], CancellationToken.None);
+            entity!.SoftDelete("user-2", "Other", T2);
+            await repo.SaveChangesAsync(CancellationToken.None);
+        }
+
+        // Assert
+        await using var readContext = CreateContext();
+        var repoRead = new ProductRecommendationRepository(readContext);
+        (await repoRead.GetActiveByIdAsync(ids[0], CancellationToken.None)).Should().BeNull();
+        (await repoRead.GetActiveByKeyAsync(RecommendationKeyType.ProductFamily, "AKL001", CancellationToken.None))
+            .Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task GetDistinctKeywords_DedupesCaseInsensitive_FiltersAndLimits()
     {
         // Arrange

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAuthenticatedApiClient, QUERY_KEYS } from "../client";
 import {
   CreateProductRecommendationRequest,
@@ -18,7 +18,7 @@ export const useProductRecommendations = (productCode: string) => {
   });
 };
 
-export const useRecommendationKeywords = (search: string) => {
+export const useRecommendationKeywords = (search: string, enabled = true) => {
   return useQuery({
     queryKey: [...QUERY_KEYS.productRecommendations, "keywords", search],
     queryFn: async () => {
@@ -26,6 +26,8 @@ export const useRecommendationKeywords = (search: string) => {
       return await client.productRecommendations_GetKeywords(search);
     },
     staleTime: KEYWORDS_STALE_TIME_MS,
+    placeholderData: keepPreviousData,
+    enabled,
   });
 };
 

@@ -54,9 +54,12 @@ const swaggerError = (status: number, errorCode: string) =>
   );
 
 const mutate = { mutateAsync: jest.fn(), isPending: false };
+const updateMutate = { mutateAsync: jest.fn(), isPending: false };
 
-const setup = (opts: { canWrite?: boolean; data?: any[]; isPending?: boolean } = {}) => {
-  const { canWrite = true, data = items, isPending = false } = opts;
+const setup = (
+  opts: { canWrite?: boolean; data?: any[]; isPending?: boolean; error?: unknown } = {},
+) => {
+  const { canWrite = true, data = items, isPending = false, error = null } = opts;
   mutate.isPending = isPending;
   (usePermissionsContext as jest.Mock).mockReturnValue({
     hasPermission: (p: string) =>
@@ -66,10 +69,10 @@ const setup = (opts: { canWrite?: boolean; data?: any[]; isPending?: boolean } =
   (useProductRecommendations as jest.Mock).mockReturnValue({
     data: { productKey: "ABC", items: data },
     isLoading: false,
-    error: null,
+    error,
   });
   (useCreateProductRecommendation as jest.Mock).mockReturnValue(mutate);
-  (useUpdateProductRecommendation as jest.Mock).mockReturnValue(mutate);
+  (useUpdateProductRecommendation as jest.Mock).mockReturnValue(updateMutate);
   (useDeleteProductRecommendation as jest.Mock).mockReturnValue(mutate);
   (useRecommendationKeywords as jest.Mock).mockReturnValue({ data: { keywords: [] } });
   return render(<RecommendationsTab productCode="ABC001" />);
@@ -78,6 +81,73 @@ const setup = (opts: { canWrite?: boolean; data?: any[]; isPending?: boolean } =
 describe("RecommendationsTab", () => {
   beforeEach(() => {
     mutate.mutateAsync = jest.fn().mockResolvedValue({});
+    updateMutate.mutateAsync = jest.fn().mockResolvedValue({});
+  });
+
+  it("edit prefills the form and calls update with the id, not create", async () => {
+    setup();
+    await userEvent.click(screen.getAllByRole("button", { name: "Upravit doporučení" })[0]);
+    expect(screen.getByText("Upravit doporučení", { selector: "h3" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Doporučení")).toHaveValue("Doporučit k suché pleti");
+    expect(screen.getByRole("button", { name: "Odebrat krém" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Uložit" }));
+    expect(updateMutate.mutateAsync).toHaveBeenCalledWith({
+      id: 1,
+      text: "Doporučit k suché pleti",
+      keywords: ["suchá pleť", "krém"],
+    });
+    expect(mutate.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("names the dialog by its heading", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Přidat doporučení" }));
+    expect(screen.getByRole("dialog", { name: "Nové doporučení" })).toBeInTheDocument();
+  });
+
+  it("shows Czech fallback when save fails without an error envelope", async () => {
+    setup();
+    mutate.mutateAsync = jest
+      .fn()
+      .mockRejectedValue(
+        new SwaggerException("An unexpected server error occurred.", 500, "", {}, null),
+      );
+    await userEvent.click(screen.getByRole("button", { name: "Přidat doporučení" }));
+    await userEvent.type(screen.getByLabelText("Doporučení"), "Text");
+    await userEvent.click(screen.getByRole("button", { name: "Uložit" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Doporučení se nepodařilo uložit."),
+    );
+  });
+
+  it("shows Czech fallback when delete fails without an error envelope", async () => {
+    setup();
+    mutate.mutateAsync = jest
+      .fn()
+      .mockRejectedValue(new SwaggerException("Forbidden", 403, "", {}, null));
+    await userEvent.click(screen.getAllByRole("button", { name: "Smazat doporučení" })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Smazat" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Doporučení se nepodařilo smazat."),
+    );
+  });
+
+  it("shows load error with Czech fallback", () => {
+    setup({ error: new SwaggerException("An unexpected server error occurred.", 500, "", {}, null) });
+    expect(
+      screen.getByText("Chyba při načítání doporučení: neznámá chyba"),
+    ).toBeInTheDocument();
+  });
+
+  it("Escape with the suggestion list open keeps the modal open", async () => {
+    setup();
+    (useRecommendationKeywords as jest.Mock).mockReturnValue({ data: { keywords: ["olej"] } });
+    await userEvent.click(screen.getByRole("button", { name: "Přidat doporučení" }));
+    await userEvent.click(screen.getByLabelText("Klíčová slova"));
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.getByText("Nové doporučení")).toBeInTheDocument();
   });
 
   it("shows records with keywords and author", () => {

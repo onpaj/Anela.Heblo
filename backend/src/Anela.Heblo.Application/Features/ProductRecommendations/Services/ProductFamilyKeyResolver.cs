@@ -35,7 +35,7 @@ namespace Anela.Heblo.Application.Features.ProductRecommendations.Services
             if (string.IsNullOrWhiteSpace(family))
                 return new KeyResolution { Error = ErrorCodes.ProductRecommendationProductNotFound };
 
-            return new KeyResolution { ProductKey = family.ToUpperInvariant() };
+            return new KeyResolution { ProductKey = family.Trim().ToUpperInvariant() };
         }
     }
 }

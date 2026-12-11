@@ -5,11 +5,12 @@ import {
   useCreateProductRecommendation,
   useUpdateProductRecommendation,
 } from "../../../../../api/hooks/useProductRecommendations";
-import { resolveApiErrorMessage } from "../../../../../utils/errorHandler";
+import { resolveSwaggerErrorMessage } from "../../../../../utils/errorHandler";
 import KeywordChipInput from "./KeywordChipInput";
 
 const MAX_TEXT_LENGTH = 4000;
 const FALLBACK_ERROR = "Doporučení se nepodařilo uložit.";
+const TITLE_ID = "recommendation-form-title";
 
 interface RecommendationFormModalProps {
   productCode: string;
@@ -32,7 +33,8 @@ const RecommendationFormModal: React.FC<RecommendationFormModalProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isPending) onClose();
+      // defaultPrevented: a child (e.g. the keyword suggestion list) already handled Escape
+      if (e.key === "Escape" && !e.defaultPrevented && !isPending) onClose();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -48,7 +50,7 @@ const RecommendationFormModal: React.FC<RecommendationFormModalProps> = ({
       }
       onClose();
     } catch (error) {
-      setErrorMessage(resolveApiErrorMessage(error, FALLBACK_ERROR));
+      setErrorMessage(resolveSwaggerErrorMessage(error) ?? FALLBACK_ERROR);
     }
   };
 
@@ -57,10 +59,11 @@ const RecommendationFormModal: React.FC<RecommendationFormModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
+        aria-labelledby={TITLE_ID}
         className="w-full max-w-2xl rounded-md border bg-white shadow-lg dark:border-graphite-border dark:bg-graphite-surface dark:shadow-soft-dark"
       >
         <div className="flex items-center justify-between border-b border-gray-200 p-4 dark:border-graphite-border">
-          <h3 className="text-lg font-medium text-gray-900 dark:text-graphite-text">
+          <h3 id={TITLE_ID} className="text-lg font-medium text-gray-900 dark:text-graphite-text">
             {isEdit ? "Upravit doporučení" : "Nové doporučení"}
           </h3>
           <button
@@ -88,6 +91,7 @@ const RecommendationFormModal: React.FC<RecommendationFormModalProps> = ({
               value={text}
               maxLength={MAX_TEXT_LENGTH}
               rows={6}
+              autoFocus
               onChange={(e) => setText(e.target.value)}
               className="w-full rounded-md border border-gray-300 bg-white p-2 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 dark:border-graphite-border dark:bg-graphite-surface dark:text-graphite-text"
             />

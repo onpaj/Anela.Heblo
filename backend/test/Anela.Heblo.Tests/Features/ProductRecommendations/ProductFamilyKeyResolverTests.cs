@@ -48,6 +48,16 @@ public class ProductFamilyKeyResolverTests
         result.ProductKey.Should().Be("AB1");
     }
 
+    [Fact]
+    public async Task Resolve_FamilyEndingWithSpace_ReturnsTrimmedKeyMatchingStoredKey()
+    {
+        SetupProduct("AB123 X", ProductType.Product);
+
+        var result = await Create().ResolveAsync("AB123 X", CancellationToken.None);
+
+        result.ProductKey.Should().Be("AB123");
+    }
+
     [Theory]
     [InlineData(ProductType.Material)]
     [InlineData(ProductType.Set)]

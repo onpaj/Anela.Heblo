@@ -98,6 +98,45 @@ describe("KeywordChipInput", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
+  it("exposes the input as a combobox tied to the suggestion list", async () => {
+    render(<Harness />);
+    expect(input()).toHaveAttribute("role", "combobox");
+    expect(input()).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(input());
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+    expect(input()).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
+  });
+
+  it("ArrowDown then Enter picks the highlighted suggestion instead of typed text", async () => {
+    const spy = jest.fn();
+    render(<Harness onChangeSpy={spy} />);
+    await userEvent.type(input(), "suc{arrowdown}");
+    expect(screen.getByRole("option", { name: "suchá pleť" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await userEvent.keyboard("{enter}");
+    expect(spy).toHaveBeenCalledWith(["suchá pleť"]);
+  });
+
+  it("Escape closes the suggestion list without reaching document listeners", async () => {
+    const documentListener = jest.fn();
+    document.addEventListener("keydown", documentListener);
+    render(<Harness />);
+    await userEvent.click(input());
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(documentListener.mock.calls.some(([e]) => !e.defaultPrevented)).toBe(false);
+    document.removeEventListener("keydown", documentListener);
+  });
+
+  it("keeps typed text when the list is full", async () => {
+    const initial = Array.from({ length: 20 }, (_, i) => `k${i}`);
+    render(<Harness initial={initial} />);
+    await userEvent.type(input(), "další{enter}");
+    expect(input()).toHaveValue("další");
+  });
+
   it("suggests keywords excluding chosen and adds on click", async () => {
     render(<Harness initial={["krém"]} />);
     await userEvent.click(input());

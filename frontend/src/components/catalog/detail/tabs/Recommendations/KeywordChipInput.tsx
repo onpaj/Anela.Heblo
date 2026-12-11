@@ -1,41 +1,95 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { useRecommendationKeywords } from "../../../../../api/hooks/useProductRecommendations";
 
 export const MAX_KEYWORDS = 20;
 const MAX_KEYWORD_LENGTH = 50;
+const SEARCH_DEBOUNCE_MS = 250;
+const INPUT_ID = "recommendation-keywords";
+const LISTBOX_ID = "recommendation-keywords-listbox";
+const NO_ACTIVE_OPTION = -1;
 
 interface KeywordChipInputProps {
   value: string[];
   onChange: (next: string[]) => void;
 }
 
+const useDebouncedValue = (value: string, delayMs: number): string => {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+};
+
+const optionId = (index: number) => `${LISTBOX_ID}-option-${index}`;
+
 const KeywordChipInput: React.FC<KeywordChipInputProps> = ({ value, onChange }) => {
   const [input, setInput] = useState("");
   const [isFocused, setIsFocused] = useState(false);
-  const { data } = useRecommendationKeywords(input.trim());
+  const [isListDismissed, setIsListDismissed] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(NO_ACTIVE_OPTION);
 
   const isFull = value.length >= MAX_KEYWORDS;
+  const search = useDebouncedValue(input.trim(), SEARCH_DEBOUNCE_MS);
+  const { data } = useRecommendationKeywords(search, isFocused && !isFull);
+
   const isChosen = (k: string) =>
     value.some((v) => v.toLowerCase() === k.toLowerCase());
+  const suggestions = (data?.keywords ?? []).filter((k) => !isChosen(k));
+  const isListOpen = isFocused && !isFull && !isListDismissed && suggestions.length > 0;
+
+  const resetList = () => {
+    setActiveIndex(NO_ACTIVE_OPTION);
+    setIsListDismissed(false);
+  };
 
   const commit = (raw: string) => {
     const keyword = raw.trim();
+    // Keep the typed text when the list is full so nothing is silently discarded.
+    if (keyword && isFull) return;
     setInput("");
-    if (!keyword || isFull || isChosen(keyword)) return;
+    resetList();
+    if (!keyword || isChosen(keyword)) return;
     onChange([...value, keyword]);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" || e.key === ",") {
-      e.preventDefault();
-      commit(input);
-    } else if (e.key === "Backspace" && input === "" && value.length > 0) {
-      onChange(value.slice(0, -1));
-    }
+  const moveActive = (step: number) => {
+    if (!isListOpen) return;
+    setActiveIndex((current) => {
+      const next = current + step;
+      if (next < 0) return suggestions.length - 1;
+      return next >= suggestions.length ? 0 : next;
+    });
   };
 
-  const suggestions = (data?.keywords ?? []).filter((k) => !isChosen(k));
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    switch (e.key) {
+      case "ArrowDown":
+      case "ArrowUp":
+        e.preventDefault();
+        moveActive(e.key === "ArrowDown" ? 1 : -1);
+        return;
+      case "Escape":
+        if (!isListOpen) return;
+        // preventDefault tells the surrounding modal this Escape was handled here.
+        e.preventDefault();
+        setIsListDismissed(true);
+        setActiveIndex(NO_ACTIVE_OPTION);
+        return;
+      case "Enter":
+      case ",": {
+        e.preventDefault();
+        const highlighted = isListOpen ? suggestions[activeIndex] : undefined;
+        commit(highlighted ?? input);
+        return;
+      }
+      case "Backspace":
+        if (input === "" && value.length > 0) onChange(value.slice(0, -1));
+        return;
+    }
+  };
 
   return (
     <div className="relative">
@@ -57,12 +111,22 @@ const KeywordChipInput: React.FC<KeywordChipInputProps> = ({ value, onChange }) 
           </span>
         ))}
         <input
-          id="recommendation-keywords"
+          id={INPUT_ID}
           aria-label="Klíčová slova"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={isListOpen}
+          aria-controls={LISTBOX_ID}
+          aria-activedescendant={
+            isListOpen && activeIndex >= 0 ? optionId(activeIndex) : undefined
+          }
           type="text"
           value={input}
           maxLength={MAX_KEYWORD_LENGTH}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            resetList();
+          }}
           onKeyDown={handleKeyDown}
           onFocus={() => setIsFocused(true)}
           onBlur={() => {
@@ -77,20 +141,25 @@ const KeywordChipInput: React.FC<KeywordChipInputProps> = ({ value, onChange }) 
           {MAX_KEYWORDS}/{MAX_KEYWORDS}
         </p>
       )}
-      {isFocused && !isFull && suggestions.length > 0 && (
+      {isListOpen && (
         <ul
+          id={LISTBOX_ID}
           role="listbox"
+          aria-label="Navržená klíčová slova"
           className="absolute z-10 mt-1 max-h-40 w-full overflow-y-auto rounded-md border border-gray-200 bg-white shadow-lg dark:border-graphite-border dark:bg-graphite-surface"
         >
-          {suggestions.map((keyword) => (
+          {suggestions.map((keyword, index) => (
             <li
               key={keyword}
+              id={optionId(index)}
               role="option"
-              aria-selected={false}
+              aria-selected={index === activeIndex}
               // mousedown keeps input focus so the list does not close before the click lands
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => commit(keyword)}
-              className="cursor-pointer px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:text-graphite-text dark:hover:bg-white/5"
+              className={`cursor-pointer px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:text-graphite-text dark:hover:bg-white/5 ${
+                index === activeIndex ? "bg-gray-100 dark:bg-white/10" : ""
+              }`}
             >
               {keyword}
             </li>
