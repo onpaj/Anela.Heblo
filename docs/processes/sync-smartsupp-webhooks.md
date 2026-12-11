@@ -18,7 +18,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/Smartsupp/**
   - backend/src/Anela.Heblo.Persistence/Smartsupp/**
   - backend/src/Adapters/Anela.Heblo.Adapters.Smartsupp/**
-verified_at: "ffa433ca0"
+verified_at: "4af1c122e"
 related: [flow-smartsupp-reply, job-smartsupp-webhook-audit-cleanup]
 ---
 
@@ -124,6 +124,11 @@ the HTTP request, one REST call (or two) per orphan, all conversations ever stor
   (tags event, outcome handled/observed/ignored/unknown/error),
   `smartsupp.webhook.signature_failures_total`, `smartsupp.webhook.handle_duration_ms`,
   `smartsupp.webhook.payload_bytes`.
+
+## Read by
+- KnowledgeBase's learning job reads settled conversations (any status, quiet since a cutoff)
+  through `ISmartsuppConversationExportSource` (`ListSettledConversationRefsAsync` on the
+  repository). Transcripts are role-labelled message text only, with no contact identity.
 
 ## Configuration
 | Key | Repo default | Meaning |

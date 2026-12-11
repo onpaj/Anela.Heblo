@@ -12,6 +12,7 @@ using MediatR;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Anela.Heblo.Application.Features.KnowledgeBase;
 
@@ -25,12 +26,15 @@ public static class KnowledgeBaseModule
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.TryAddSingleton(TimeProvider.System);
+
         // Register application services
         services.AddScoped<ChatTranscriptPreprocessor>();
         services.AddScoped<IChunkSummarizer, ChunkSummarizer>();
         services.AddScoped<IConversationTopicSummarizer, ConversationTopicSummarizer>();
         services.AddScoped<IIndexingStrategy, KnowledgeBaseDocIndexingStrategy>();
         services.AddScoped<IIndexingStrategy, ConversationIndexingStrategy>();
+        services.AddScoped<IConversationRelevanceFilter, ConversationRelevanceFilter>();
         services.AddScoped<IDocumentIndexingService, DocumentIndexingService>();
 
         // Cross-module contract: KnowledgeBase implements Leaflet's ILeafletKnowledgeSource via adapter.

@@ -2,7 +2,7 @@
 process: job-knowledge-base-ingestion
 kind: job
 module: knowledge-base
-summary: Every 15 minutes picks up new files from the SharePoint knowledge-base inbox folders (and any file uploaded by hand), turns them into LLM-summarised, OpenAI-embedded chunks in KnowledgeBaseDocuments/KnowledgeBaseChunks, and moves the processed files to the archive folder.
+summary: Every 15 minutes picks up new files from the SharePoint knowledge-base Documents inbox (and any file uploaded by hand), turns them into LLM-summarised, OpenAI-embedded chunks in KnowledgeBaseDocuments/KnowledgeBaseChunks, and moves the processed files to the archive folder.
 owns:
   - backend/src/Anela.Heblo.Application/Features/KnowledgeBase/Infrastructure/Jobs/KnowledgeBaseIngestionJob.cs
   - backend/src/Anela.Heblo.Application/Features/KnowledgeBase/UseCases/IndexDocument/**
@@ -19,16 +19,17 @@ owns:
   - backend/src/Anela.Heblo.Application/Shared/Rag/DocumentExtractors/**
   - backend/src/Anela.Heblo.Domain/Features/KnowledgeBase/**
   - backend/src/Anela.Heblo.Persistence/KnowledgeBase/**
-verified_at: "5d14855b6"
-related: [flow-knowledge-base-ask]
+verified_at: "f5124a1ec"
+related: [flow-knowledge-base-ask, job-knowledge-base-smartsupp-learning]
 ---
 
 # Knowledge base ingestion
 
 ## Purpose
 Fills the AI knowledge base ("Poradenství (KB)") that answers customer-care questions. Anela
-staff drop files into two SharePoint folders — internal documents (product sheets, care guides)
-and exported customer chat transcripts (Smartsupp conversations). This job reads each new file,
+staff drop internal documents (product sheets, care guides) into the SharePoint Documents inbox,
+or upload a file by hand. Customer chats no longer come this way: they are indexed weekly from
+Heblo's Smartsupp mirror by `job-knowledge-base-smartsupp-learning`. This job reads each new file,
 splits it into searchable pieces ("chunks"), lets Claude write a keyword summary of each piece,
 turns the summary into an OpenAI embedding vector and stores everything in Postgres. The file is
 then moved to an `Archived` folder so it is not processed again.
@@ -60,7 +61,10 @@ Source: SharePoint document library (Microsoft Graph, app-only token, scope
    | Inbox | Archive | DocumentType |
    |---|---|---|
    | `/KnowledgeBase/Documents/Inbox` | `/KnowledgeBase/Documents/Archived` | `KnowledgeBase` |
-   | `/KnowledgeBase/Conversations/Inbox` | `/KnowledgeBase/Conversations/Archived` | `Conversation` |
+
+   The `/KnowledgeBase/Conversations/Inbox` mapping was removed from the repo config: customer
+   chats now arrive through `job-knowledge-base-smartsupp-learning`. A prod override of the
+   array may still carry it (mappings merge index-wise), in which case it is still polled.
 
 2. **List** `GET /drives/{driveId}/root:/{inbox}:/children`; folders (no `file` facet) are
    skipped. Only the first response page is read (no `@odata.nextLink` paging).
@@ -85,6 +89,10 @@ Source: SharePoint document library (Microsoft Graph, app-only token, scope
       `vector(1536)` column with HNSW cosine index `idx_kb_chunks_embedding`).
    9. Set `Status = indexed`, `IndexedAt` = UTC now, save. Any exception: `Status = failed`,
       saved, exception re-thrown.
+   
+   When the request has `ApplyRelevanceFilter = true` (only the Smartsupp learning job sets it)
+   the cleaned text is first judged by `ConversationRelevanceFilter`; a chat without advice gets
+   `Status = skipped`, `IndexedAt` set and no chunks (before step 7).
 5. **Archive**: `PATCH /drives/{driveId}/items/{id}` with the archive folder's item id as
    `parentReference` and `@microsoft.graph.conflictBehavior = replace`. The archive folder (and
    missing parents) is created if absent; folder ids are cached 60 min
@@ -116,7 +124,8 @@ SharePoint.
   `KnowledgeBase:ChatModel` (`claude-sonnet-5-5`) and `KnowledgeBase:ChatMaxTokens` (4096).
 - Embedding retries: the OpenAI adapter retries `HttpRequestException` 3× with exponential
   back-off from 2 s.
-- Statuses stored lower-case: `processing`, `indexed`, `failed`.
+- Statuses stored lower-case: `processing`, `indexed`, `failed`, `skipped` (relevance filter
+  said "no advice", or a marker for a chat with no transcript text; no chunks).
 - Unique keys: `ContentHash` (unique), `(DriveId, GraphItemId)` unique where `GraphItemId` is not
   null. Chunks cascade-delete with their document.
 - Supported files: PDF, DOCX, plain text / Markdown. The upload UI accepts `.pdf .docx .txt .md`
@@ -125,7 +134,7 @@ SharePoint.
 ## Configuration
 | Key | Repo default | Meaning |
 |---|---|---|
-| `KnowledgeBase:OneDriveFolderMappings[]` | 2 mappings above | `DriveId`, `InboxPath`, `ArchivedPath`, `DocumentType` per inbox; `[MinLength(1)]`, validated on start |
+| `KnowledgeBase:OneDriveFolderMappings[]` | 1 mapping above | `DriveId`, `InboxPath`, `ArchivedPath`, `DocumentType` per inbox; `[MinLength(1)]`, validated on start |
 | `KnowledgeBase:ChunkSize` / `ChunkOverlap` | 512 / 50 words (class 800 / 80) | Document sliding window |
 | `KnowledgeBase:SummarizationEnabled` | true | LLM summary per chunk / topic split |
 | `KnowledgeBase:SummarizationPrompt`, `TopicSummarizationPrompt`, `TopicDelimiter` | class defaults (Czech), `[TOPIC]` | Indexing prompts |
@@ -153,13 +162,13 @@ SharePoint.
   `application/msword` but OpenXml opens only `.docx`, so they end `failed`.
 - **Editing a file replaces it destructively**: the old document is deleted *before* the new
   version is indexed; if re-indexing fails the old knowledge is gone.
-- **Hash dedup is global**: identical bytes dropped into the Conversations inbox after the
-  Documents inbox keep the first `DocumentType`; manual re-upload of the same file only rewrites the stored path.
+- **Hash dedup is global**: identical bytes uploaded by hand as "Konverzace" after being
+  indexed from the Documents inbox keep the first `DocumentType`; manual re-upload of the same file only rewrites the stored path.
   A changed manual upload creates a second document (upload paths are unique), the old one stays.
 - **Uploading `documentType=Leaflet` or `Article`** passes validation but there is no indexing
   strategy for them: a `failed` row is created and the request errors.
 - **One failing inbox stops the run**: listing errors (e.g. 404 for a missing inbox folder) are
-  not caught per mapping, so the Conversations inbox is skipped when the Documents inbox fails.
+  not caught per mapping, so any later mapping is skipped when an earlier inbox fails (repo config now has only the Documents inbox).
 - **Only the first Graph page** (default 200 items) of an inbox is read per run; the rest is
   picked up by later runs as files move out.
 - **Every conversation chunk stores the whole transcript** as `Content`, so a long conversation

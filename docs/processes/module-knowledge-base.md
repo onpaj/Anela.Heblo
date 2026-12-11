@@ -2,18 +2,18 @@
 process: module-knowledge-base
 kind: module
 module: knowledge-base
-summary: Anela's AI knowledge base (RAG) — indexes internal documents and customer chat transcripts from SharePoint into a vector store and answers customer-care questions from them; also the fact source for Smartsupp draft replies, AI articles and leaflets.
+summary: Anela's AI knowledge base (RAG) — indexes internal documents from SharePoint and customer chats weekly from Smartsupp into a vector store and answers customer-care questions from them; also the fact source for Smartsupp draft replies, AI articles and leaflets.
 owns: []
-verified_at: "5e993f9e2"
-related: [job-knowledge-base-ingestion, flow-knowledge-base-ask, flow-article-generation]
+verified_at: "9de4c8bea"
+related: [job-knowledge-base-ingestion, job-knowledge-base-smartsupp-learning, flow-knowledge-base-ask, flow-article-generation]
 ---
 
 # Knowledge base (Poradenství)
 
 ## Purpose
 Gives customer-care staff a searchable memory of what Anela knows and has already told
-customers. Internal documents (product information, care guides) and exported customer chats are
-indexed into a vector store; a question in plain Czech returns an AI-written answer in the voice
+customers. Internal documents (product information, care guides) from SharePoint and customer
+chats from Heblo's Smartsupp mirror (weekly) are indexed into a vector store; a question in plain Czech returns an AI-written answer in the voice
 of an Anela skin-care advisor, with the sources it used and links to the products it recommends.
 Other Heblo features use the same store as their fact source, so what is in the knowledge base
 also shapes Smartsupp reply drafts, AI-written articles and leaflets.
@@ -24,20 +24,23 @@ also shapes Smartsupp reply drafts, AI-written articles and leaflets.
   - **Hledat** — ask a question; answer with sources (chunk detail modal: filename, summary,
     full text, SharePoint link) and a 1–5 rating form (precision, style, comment).
   - **Dokumenty** — paged list of indexed documents (filter by name, status
-    `processing`/`indexed`/`failed`, content type; sort by name, status, created, indexed);
+    `processing`/`indexed`/`failed`/`skipped`, content type; sort by name, status, created, indexed);
     delete needs write.
   - **Nahrát soubor** (write only) — upload `.pdf .docx .txt .md`, choose "Znalostní báze" or
     "Konverzace" per file.
 - **`/knowledge-base/feedback`** — browser of all rated/unrated answers with averages
   (API requires write).
 - **MCP tools**: `AskKnowledgeBase` (answer + sources), `SearchKnowledgeBase` (raw chunks).
-- Feeding the store: staff put files into the SharePoint folders
-  `/KnowledgeBase/Documents/Inbox` and `/KnowledgeBase/Conversations/Inbox`.
+- Feeding the store: staff put files into the SharePoint folder `/KnowledgeBase/Documents/Inbox`
+  (or upload on the page); customer chats are fed automatically every week from Smartsupp.
 
 ## Processes
 - `job-knowledge-base-ingestion` — Hangfire `knowledge-base-ingestion`, `*/15 * * * *`: SharePoint
   inbox → text → LLM summary → OpenAI embedding → chunks; file moved to `Archived`. Also covers
   manual upload (same pipeline).
+- `job-knowledge-base-smartsupp-learning` — Hangfire `knowledge-base-smartsupp-learning`,
+  `0 2 * * 0`: settled Smartsupp chats from the Heblo DB → relevance filter (Claude yes/no) →
+  same indexing pipeline as `Conversation` documents; no-advice chats stored as `skipped`.
 - `flow-knowledge-base-ask` — on demand (page, MCP): query expansion → vector search → Claude
   answer with product links → `RagInteractionLogs` row → user feedback.
 

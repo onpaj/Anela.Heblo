@@ -225,6 +225,16 @@ public sealed class SmartsuppRepository : ISmartsuppRepository
             .Select(c => new OpenConversationRef(c.Id, c.LastMessageAt))
             .ToListAsync(cancellationToken);
 
+    public async Task<List<SettledConversationRef>> ListSettledConversationRefsAsync(
+        DateTime lastMessageBeforeUtc,
+        CancellationToken cancellationToken) =>
+        await _db.SmartsuppConversations
+            .AsNoTracking()
+            .Where(c => c.LastMessageAt != null && c.LastMessageAt <= lastMessageBeforeUtc)
+            .OrderBy(c => c.LastMessageAt)
+            .Select(c => new SettledConversationRef(c.Id, c.LastMessageAt!.Value))
+            .ToListAsync(cancellationToken);
+
     public async Task<List<SmartsuppConversation>> ListConversationsForContactAsync(
         string contactId,
         string excludeConversationId,

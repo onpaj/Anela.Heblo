@@ -75,6 +75,7 @@ BackgroundRefresh tasks, see `module-background-refresh`.
 | `daily-lot-stock-dqt` | `0 8 * * *` | DataQuality | DataQuality | yes | yes | — |
 | `daily-price-comparison-dqt` | `0 9 * * *` | DataQuality | DataQuality | yes | yes | — |
 | `knowledge-base-ingestion` | `*/15 * * * *` | Content | KnowledgeBase | yes | yes | — |
+| `knowledge-base-smartsupp-learning` | `0 2 * * 0` | Content | KnowledgeBase | yes | yes | `job-knowledge-base-smartsupp-learning` |
 | `leaflet-ingestion` | `Leaflet:IngestionCronExpression` = `*/15 * * * *` | Content | Leaflet | yes | yes | — |
 | `photobank-index` | `0 3 * * *` | Content | Photobank | yes | yes | — |
 | `photobank-auto-tag` | `0 4 * * *` | Content | Photobank | **no** | yes | — |
@@ -86,7 +87,7 @@ BackgroundRefresh tasks, see `module-background-refresh`.
 | `ga4-aggregates-sync` | `Ga4Sync:CronExpression` = `10 4 * * *` | Integrations | Adapters.GoogleAnalytics | `Ga4Sync:Enabled` (true) | **no** (config flag) | — |
 | `flexi-analytics-sync` | `FlexiAnalyticsSync:CronExpression` = `0 3 * * *` | Integrations | Adapters.Flexi | `FlexiAnalyticsSync:Enabled` (true) | **no** (config flag) | `sync-flexi-analytics` |
 
-  34 jobs. The last three exist only when their adapter is configured: `shoptet-orders-sync`
+  35 jobs. The last three exist only when their adapter is configured: `shoptet-orders-sync`
   needs `ShoptetOrdersSync:ConnectionString`; `ga4-aggregates-sync` needs `GoogleAnalytics`
   configured and a relational connection string; `flexi-analytics-sync` needs
   `AnalyticsDatabase:ConnectionString`. The "Process doc" column lists only docs that exist at the

@@ -2,6 +2,8 @@ namespace Anela.Heblo.Domain.Features.Smartsupp;
 
 public sealed record OpenConversationRef(string Id, DateTime? LastMessageAt);
 
+public sealed record SettledConversationRef(string Id, DateTime LastMessageAt);
+
 public interface ISmartsuppRepository
 {
     Task<(List<SmartsuppConversation> Items, int Total)> ListConversationsAsync(
@@ -44,6 +46,14 @@ public interface ISmartsuppRepository
         CancellationToken cancellationToken);
 
     Task<List<OpenConversationRef>> ListOpenConversationRefsAsync(
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Conversations (any status) whose last message is at or before the cutoff, oldest first.
+    /// Conversations without a last message are excluded.
+    /// </summary>
+    Task<List<SettledConversationRef>> ListSettledConversationRefsAsync(
+        DateTime lastMessageBeforeUtc,
         CancellationToken cancellationToken);
 
     Task<List<SmartsuppConversation>> ListConversationsForContactAsync(

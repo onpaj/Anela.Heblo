@@ -37,7 +37,7 @@ public class IndexDocumentHandlerTests
         Assert.NotNull(savedDoc);
         Assert.Equal("test.pdf", savedDoc!.Filename);
         Assert.Equal(expectedHash, savedDoc.ContentHash);
-        _indexingService.Verify(s => s.IndexChunksAsync(pdfBytes, "application/pdf", savedDoc, default), Times.Once);
+        _indexingService.Verify(s => s.IndexChunksAsync(pdfBytes, "application/pdf", savedDoc, false, default), Times.Once);
         _repository.Verify(r => r.SaveChangesAsync(default), Times.Exactly(2));
     }
 
@@ -45,7 +45,7 @@ public class IndexDocumentHandlerTests
     public async Task Handle_ThrowsForUnsupportedContentType()
     {
         _indexingService
-            .Setup(s => s.IndexChunksAsync(It.IsAny<byte[]>(), "image/png", It.IsAny<KnowledgeBaseDocument>(), default))
+            .Setup(s => s.IndexChunksAsync(It.IsAny<byte[]>(), "image/png", It.IsAny<KnowledgeBaseDocument>(), false, default))
             .ThrowsAsync(new NotSupportedException());
 
         await Assert.ThrowsAsync<NotSupportedException>(() =>
@@ -70,7 +70,7 @@ public class IndexDocumentHandlerTests
         };
 
         _indexingService
-            .Setup(s => s.IndexChunksAsync(It.IsAny<byte[]>(), "application/unknown", It.IsAny<KnowledgeBaseDocument>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.IndexChunksAsync(It.IsAny<byte[]>(), "application/unknown", It.IsAny<KnowledgeBaseDocument>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new NotSupportedException());
 
         await Assert.ThrowsAsync<NotSupportedException>(() =>
@@ -128,7 +128,7 @@ public class IndexDocumentHandlerTests
         Assert.True(response.WasDuplicate);
         Assert.Equal(existingId, response.DocumentId);
         _repository.Verify(r => r.AddDocumentAsync(It.IsAny<KnowledgeBaseDocument>(), default), Times.Never);
-        _indexingService.Verify(s => s.IndexChunksAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<KnowledgeBaseDocument>(), default), Times.Never);
+        _indexingService.Verify(s => s.IndexChunksAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<KnowledgeBaseDocument>(), false, default), Times.Never);
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public class IndexDocumentHandlerTests
 
         _repository.Verify(r => r.DeleteDocumentAsync(oldDocumentId, default), Times.Once);
         _repository.Verify(r => r.AddDocumentAsync(It.IsAny<KnowledgeBaseDocument>(), default), Times.Once);
-        _indexingService.Verify(s => s.IndexChunksAsync(content, "application/pdf", It.IsAny<KnowledgeBaseDocument>(), default), Times.Once);
+        _indexingService.Verify(s => s.IndexChunksAsync(content, "application/pdf", It.IsAny<KnowledgeBaseDocument>(), false, default), Times.Once);
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public class IndexDocumentHandlerTests
             .Callback<KnowledgeBaseDocument, CancellationToken>((doc, _) => savedDoc = doc);
 
         _indexingService
-            .Setup(s => s.IndexChunksAsync(content, "application/pdf", It.IsAny<KnowledgeBaseDocument>(), default))
+            .Setup(s => s.IndexChunksAsync(content, "application/pdf", It.IsAny<KnowledgeBaseDocument>(), false, default))
             .ThrowsAsync(new InvalidOperationException("embedding service unavailable"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -456,5 +456,21 @@ public class IndexDocumentHandlerTests
         _repository.Verify(
             r => r.UpdateDocumentGraphItemIdAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), default),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_PassesApplyRelevanceFilterToIndexingService()
+    {
+        await CreateHandler().Handle(new IndexDocumentRequest
+        {
+            Filename = "chat.txt",
+            SourcePath = "/chat.txt",
+            ContentType = "application/pdf",
+            Content = [9, 8, 7],
+            ApplyRelevanceFilter = true,
+        }, default);
+
+        _indexingService.Verify(s => s.IndexChunksAsync(
+            It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<KnowledgeBaseDocument>(), true, It.IsAny<CancellationToken>()), Times.Once);
     }
 }
