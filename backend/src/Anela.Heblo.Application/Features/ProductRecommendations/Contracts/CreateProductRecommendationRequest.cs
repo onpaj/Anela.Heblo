@@ -12,7 +12,7 @@ namespace Anela.Heblo.Application.Features.ProductRecommendations.Contracts
 
     public class CreateProductRecommendationResponse : BaseResponse
     {
-        public ProductRecommendationDto? Item { get; set; }
+        public ProductRecommendationDto Item { get; set; } = null!;
 
         public CreateProductRecommendationResponse() : base() { }
         public CreateProductRecommendationResponse(ErrorCodes errorCode, Dictionary<string, string>? parameters = null) : base(errorCode, parameters) { }

@@ -16,7 +16,7 @@ namespace Anela.Heblo.Application.Features.ProductRecommendations.Contracts
 
     public class UpdateProductRecommendationResponse : BaseResponse
     {
-        public ProductRecommendationDto? Item { get; set; }
+        public ProductRecommendationDto Item { get; set; } = null!;
 
         public UpdateProductRecommendationResponse() : base() { }
         public UpdateProductRecommendationResponse(ErrorCodes errorCode, Dictionary<string, string>? parameters = null) : base(errorCode, parameters) { }
