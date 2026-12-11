@@ -195,6 +195,15 @@ public class KnowledgeBaseRepository : IKnowledgeBaseRepository
             .FirstOrDefaultAsync(d => d.DriveId == driveId && d.GraphItemId == graphItemId, ct);
     }
 
+    public async Task<List<KnowledgeBaseDocumentRef>> GetDocumentRefsBySourcePathPrefixAsync(string prefix, CancellationToken ct = default)
+    {
+        return await _context.KnowledgeBaseDocuments
+            .AsNoTracking()
+            .Where(d => d.SourcePath.StartsWith(prefix))
+            .Select(d => new KnowledgeBaseDocumentRef(d.Id, d.SourcePath, d.Status, d.CreatedAt))
+            .ToListAsync(ct);
+    }
+
     public async Task DeleteDocumentAsync(Guid documentId, CancellationToken ct = default)
     {
         await _context.KnowledgeBaseDocuments

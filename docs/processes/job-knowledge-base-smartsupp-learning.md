@@ -1,0 +1,105 @@
+---
+process: job-knowledge-base-smartsupp-learning
+kind: job
+module: knowledge-base
+summary: Weekly, feeds settled Smartsupp customer chats from the Heblo database into the knowledge base, keeping only chats that contain skincare or product advice.
+owns:
+  - backend/src/Anela.Heblo.Application/Features/KnowledgeBase/Infrastructure/Jobs/KnowledgeBaseSmartsuppLearningJob.cs
+  - backend/src/Anela.Heblo.Application/Features/KnowledgeBase/Services/ConversationRelevanceFilter.cs
+  - backend/src/Anela.Heblo.Application/Features/KnowledgeBase/Services/IConversationRelevanceFilter.cs
+  - backend/src/Anela.Heblo.Application/Features/KnowledgeBase/SmartsuppLearningOptions.cs
+  - backend/src/Anela.Heblo.Application/Features/Smartsupp/Contracts/ISmartsuppConversationExportSource.cs
+  - backend/src/Anela.Heblo.Application/Features/Smartsupp/Infrastructure/SmartsuppConversationExportSource.cs
+verified_at: "9de4c8bea"
+related: [job-knowledge-base-ingestion, flow-knowledge-base-ask]
+---
+
+# Knowledge base learning from Smartsupp chats
+
+## Purpose
+Lets the knowledge base learn from what customer care has already told customers. Instead of
+staff exporting chat transcripts into a SharePoint folder by hand, a weekly job reads Smartsupp
+conversations that Heblo already stores, drops chats that are only logistics (delivery, payment,
+invoices) and indexes the rest as `Conversation` documents. The result is searched by
+`flow-knowledge-base-ask` and feeds Smartsupp draft replies.
+
+## Trigger
+- Hangfire recurring job **`knowledge-base-smartsupp-learning`** (category Content, display name
+  "Knowledge Base Smartsupp Learning"), cron **`0 2 * * 0`** (Sunday 02:00, Europe/Prague),
+  `DefaultIsEnabled = true`. Can be disabled or triggered by hand on the Recurring Jobs admin
+  page; when disabled the run logs "is disabled. Skipping." and does nothing.
+
+## Data flow
+Source: Smartsupp conversations and messages already stored in the Heblo database (read through
+the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
+`public."KnowledgeBaseDocuments"` / `"KnowledgeBaseChunks"`.
+
+1. `cutoff = now (UTC) - SettleDelayHours`. List conversations whose last message is at or before
+   the cutoff, oldest first.
+2. Load all existing documents whose `SourcePath` starts with `smartsupp/` (id, path, status,
+   created time).
+3. A conversation is a **candidate** when: no document exists for `smartsupp/{conversationId}`;
+   or that document is `failed` or `processing`; or the document's `CreatedAt` is before the
+   conversation's `LastMessageAt` (the chat continued after it was indexed).
+4. For each candidate, in order, until `MaxConversationsPerRun` indexed-or-skipped documents have
+   been produced:
+   1. Build the transcript (`BuildTranscriptAsync`; no contact name, email or phone). `null`
+      (unknown or no text) is counted as empty and nothing is sent.
+   2. A `failed` / `processing` document is deleted first.
+   3. Send `IndexDocumentRequest` (`SourcePath = smartsupp/{conversationId}`, `Filename =
+      Smartsupp {yyyy-MM-dd of last message} {conversationId}.txt`, `text/plain`, UTF-8 bytes,
+      `DocumentType = Conversation`, `ApplyRelevanceFilter = true`) through the normal indexing
+      pipeline (see `job-knowledge-base-ingestion`).
+   4. Result `WasDuplicate` is counted as unchanged and does **not** count toward the cap;
+      otherwise status `indexed` or `skipped` is counted.
+   5. An exception is logged with the conversation id, counted as failed, and the run continues
+      (cancellation of the job is rethrown).
+5. Log `Candidates / Indexed / Skipped / Unchanged / Empty / Failed / CapReached`.
+
+## Logic & formulas
+- **Relevance filter** (`ConversationRelevanceFilter`): after the transcript is cleaned, one
+  Claude call (`SmartsuppLearning:RelevanceModel`) with `RelevancePrompt` + newline + transcript.
+  An answer starting with `NE` (case-insensitive, trimmed) means "no advice"; anything else is
+  treated as advice. A "no" marks the document `skipped` with `IndexedAt` set and creates no
+  chunks, so it is not re-judged until the chat gets a newer message.
+- The filter is applied only when `ApplyRelevanceFilter` is true; this job is the only caller
+  that sets it. Manual uploads and the SharePoint inbox never filter.
+- Idempotency: the transcript hash is the document identity check. A re-run on an unchanged chat
+  produces identical bytes, so the indexing handler returns `WasDuplicate` without any LLM call.
+
+## Configuration
+| Key | Repo default | Meaning |
+|---|---|---|
+| `KnowledgeBase:SmartsuppLearning:SettleDelayHours` | 24 | A chat is considered finished this long after its last message |
+| `KnowledgeBase:SmartsuppLearning:MaxConversationsPerRun` | 300 | Cap on indexed + skipped documents per run (bounds LLM spend; the backlog drains over several weeks) |
+| `KnowledgeBase:SmartsuppLearning:RelevanceModel` | `claude-haiku-5-5` | Model for the yes/no relevance call |
+| `KnowledgeBase:SmartsuppLearning:RelevancePrompt` | Czech ANO/NE prompt (class default) | Question asked about each transcript |
+
+Not set in repo `appsettings.json`; class defaults apply.
+
+## Runtime facts
+None.
+
+## Known quirks
+- **Check the prod config arrays after deploy.** The Conversations inbox mapping was removed from
+  repo `appsettings.json`, but the .NET config binder merges arrays index-wise: a Key Vault or
+  App Setting override of `KnowledgeBase:OneDriveFolderMappings` can still carry the old
+  Conversations entry, which would keep the SharePoint conversations inbox polled. Verify the
+  effective mappings in prod and remove the stale entry there if present.
+- **An unchanged-but-touched chat is rebuilt every run.** When a chat's last-message time moves
+  past the document's `CreatedAt` without the transcript text changing, it is a candidate again:
+  the transcript is rebuilt and sent, hashes identically, and returns `WasDuplicate` (no LLM
+  call). It stays a candidate on every later run because `CreatedAt` is not refreshed.
+- **A `skipped` chat is never indexed later unless it continues.** Only a newer message re-opens
+  it; a wrong "no advice" verdict is not corrected automatically.
+- **The first run is a backlog.** Every settled chat is a candidate, so the first weeks index up
+  to 300 chats per run, one Claude call for the filter plus the usual indexing calls.
+- **Runs on the single Hangfire worker** (`WorkerCount = 1`) and delays other jobs while it runs.
+
+## Code entry points
+- `backend/src/Anela.Heblo.Application/Features/KnowledgeBase/Infrastructure/Jobs/KnowledgeBaseSmartsuppLearningJob.cs` — candidate selection, cap, counters
+- `backend/src/Anela.Heblo.Application/Features/KnowledgeBase/Services/ConversationRelevanceFilter.cs` — ANO/NE judgement
+- `backend/src/Anela.Heblo.Application/Features/KnowledgeBase/SmartsuppLearningOptions.cs` — settings and prompt
+- `backend/src/Anela.Heblo.Application/Features/Smartsupp/Contracts/ISmartsuppConversationExportSource.cs` — cross-module contract
+- `backend/src/Anela.Heblo.Application/Features/Smartsupp/Infrastructure/SmartsuppConversationExportSource.cs` — settled list and transcript builder
+- `backend/src/Anela.Heblo.Persistence/KnowledgeBase/KnowledgeBaseRepository.cs` — `GetDocumentRefsBySourcePathPrefixAsync`

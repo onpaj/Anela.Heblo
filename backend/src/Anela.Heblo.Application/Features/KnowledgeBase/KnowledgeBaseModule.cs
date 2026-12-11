@@ -12,6 +12,7 @@ using MediatR;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Anela.Heblo.Application.Features.KnowledgeBase;
 
@@ -24,6 +25,8 @@ public static class KnowledgeBaseModule
             .Bind(configuration.GetSection(KnowledgeBaseOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+
+        services.TryAddSingleton(TimeProvider.System);
 
         // Register application services
         services.AddScoped<ChatTranscriptPreprocessor>();
