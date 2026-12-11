@@ -92,6 +92,7 @@ public class SeasonalDataParserTests
     [Theory]
     [InlineData("0-5")]
     [InlineData("1-13")]
+    [InlineData("6-13")]
     [InlineData("0-13")]
     [InlineData("-1-5")]
     [InlineData("5--1")]
@@ -125,6 +126,7 @@ public class SeasonalDataParserTests
     [InlineData("1-3,6,8-10", new[] { 1, 2, 3, 6, 8, 9, 10 })]
     [InlineData("12,1-3,11", new[] { 1, 2, 3, 11, 12 })]
     [InlineData("5,3-5,7", new[] { 3, 4, 5, 7 })] // Overlapping should be deduplicated
+    [InlineData("1,1-3", new[] { 1, 2, 3 })] // Single month duplicated by range
     public void GetSeasonalMonths_WhenInputIsMixedSingleAndRanges_ReturnsCorrectMonths(string input, int[] expected)
     {
         // Act
@@ -153,6 +155,7 @@ public class SeasonalDataParserTests
     [Theory]
     [InlineData("11-2,1-3", new[] { 11, 12, 1, 2, 3 })] // Cross-year range with overlap
     [InlineData("10-1,12-3", new[] { 10, 11, 12, 1, 2, 3 })]
+    [InlineData("1,4-6,11-1", new[] { 1, 4, 5, 6, 11, 12 })] // Cross-year range overlapping a single month
     public void GetSeasonalMonths_WhenInputContainsMultipleCrossYearRanges_ReturnsCorrectMonths(string input, int[] expected)
     {
         // Act
