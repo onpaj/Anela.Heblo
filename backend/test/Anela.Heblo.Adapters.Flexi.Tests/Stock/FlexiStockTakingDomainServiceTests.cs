@@ -370,6 +370,123 @@ public class FlexiStockTakingDomainServiceTests
             Times.Never);
     }
 
+    [Fact]
+    public async Task SubmitStockTakingAsync_WhenSubmitThrowsMidPath_ReturnsErrorAndRepositoryNotCalled()
+    {
+        var headerId = 13;
+        SetupFullErpPath(headerId, amountFound: 1.0, amountErp: 1.0);
+        _mockStockTakingClient
+            .Setup(x => x.SubmitAsync(headerId, 60, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Invalid lot code"));
+
+        var order = new ErpStockTakingRequest
+        {
+            ProductCode = "PROD-ERR4",
+            DryRun = false,
+            StockTakingItems = new List<ErpStockTakingLot>
+            {
+                new() { Amount = 3m, SoftStockTaking = false },
+            }
+        };
+
+        var result = await _sut.SubmitStockTakingAsync(order);
+
+        result.Error.Should().Be("Invalid lot code");
+        _mockRepository.Verify(
+            x => x.AddAsync(It.IsAny<StockTakingRecord>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    // Snapshot semantics: AmountOld from pre-submit items (AmountErp), AmountNew from post-submit items (AmountFound)
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SubmitStockTakingAsync_RealErp_AmountOldFromPreSubmitSnapshotAndAmountNewFromPostSubmitSnapshot(bool dryRun)
+    {
+        var headerId = 21;
+        SetupFullErpPath(headerId, amountFound: 0, amountErp: 0);
+        _mockStockTakingItemsClient
+            .SetupSequence(x => x.GetStockTakingsAsync(headerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<StockTakingItemResult>
+            {
+                new() { AmountErp = 4.0, AmountFound = 100.0 },
+                new() { AmountErp = 1.5, AmountFound = 100.0 },
+            })
+            .ReturnsAsync(new List<StockTakingItemResult>
+            {
+                new() { AmountErp = 100.0, AmountFound = 8.0 },
+                new() { AmountErp = 100.0, AmountFound = 0.5 },
+            });
+
+        var order = new ErpStockTakingRequest
+        {
+            ProductCode = "PROD-SNAP",
+            DryRun = dryRun,
+            StockTakingItems = new List<ErpStockTakingLot>
+            {
+                new() { Amount = 8.5m, SoftStockTaking = false },
+            }
+        };
+
+        var result = await _sut.SubmitStockTakingAsync(order);
+
+        result.Error.Should().BeNull();
+        result.AmountOld.Should().Be(5.5);
+        result.AmountNew.Should().Be(8.5);
+        result.Type.Should().Be(StockTakingType.Erp);
+        result.User.Should().Be("Test User");
+    }
+
+    // Request mapping: header and items sent to FlexiBee
+
+    [Fact]
+    public async Task SubmitStockTakingAsync_RealErp_MapsHeaderAndItemsToFlexiRequests()
+    {
+        var headerId = 31;
+        SetupFullErpPath(headerId, amountFound: 1.0, amountErp: 1.0);
+
+        StockTakingHeaderRequest? capturedHeader = null;
+        _mockStockTakingClient
+            .Setup(x => x.CreateHeaderAsync(It.IsAny<StockTakingHeaderRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<StockTakingHeaderRequest, CancellationToken>((h, _) => capturedHeader = h)
+            .ReturnsAsync(new StockTakingHeader { Id = headerId });
+
+        List<AddStockTakingItemRequest>? capturedItems = null;
+        _mockStockTakingItemsClient
+            .Setup(x => x.AddStockTakingsAsync(headerId, 5, It.IsAny<IEnumerable<AddStockTakingItemRequest>>(), It.IsAny<CancellationToken>()))
+            .Callback<int, int, IEnumerable<AddStockTakingItemRequest>, CancellationToken>((_, _, items, _) => capturedItems = items.ToList())
+            .Returns(Task.CompletedTask);
+
+        var order = new ErpStockTakingRequest
+        {
+            ProductCode = "MAT-01",
+            DryRun = true,
+            StockTakingItems = new List<ErpStockTakingLot>
+            {
+                new() { Amount = 2m, LotCode = "L1", Expiration = new DateOnly(2027, 3, 4), SoftStockTaking = false },
+                new() { Amount = 1m, LotCode = null, Expiration = null, SoftStockTaking = false },
+            }
+        };
+
+        await _sut.SubmitStockTakingAsync(order);
+
+        capturedHeader.Should().NotBeNull();
+        capturedHeader!.WarehouseId.Should().Be(5);
+        capturedHeader.Owner.Should().Be("Heblo");
+        capturedHeader.Executer.Should().Be("Test User");
+        capturedHeader.Type.Should().Be("Material-MAT-01");
+
+        capturedItems.Should().NotBeNull();
+        capturedItems!.Should().HaveCount(2);
+        capturedItems[0].ProductCode.Should().Be("MAT-01");
+        capturedItems[0].Amount.Should().Be(2m);
+        capturedItems[0].Lot.Should().Be("L1");
+        capturedItems[0].Expiration.Should().Be("2027-03-04");
+        capturedItems[1].Lot.Should().Be("");
+        capturedItems[1].Expiration.Should().Be("");
+    }
+
     // Helper
 
     private void SetupFullErpPath(int headerId, double amountFound, double amountErp)
