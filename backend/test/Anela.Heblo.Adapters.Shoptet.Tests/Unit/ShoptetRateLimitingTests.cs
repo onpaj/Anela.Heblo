@@ -4,8 +4,14 @@ using System.Net.Http.Headers;
 using System.Text;
 using Anela.Heblo.Adapters.ShoptetApi;
 using Anela.Heblo.Adapters.ShoptetApi.Analytics;
+using Anela.Heblo.Adapters.ShoptetApi.IssuedInvoices;
+using Anela.Heblo.Adapters.ShoptetApi.Orders;
 using Anela.Heblo.Adapters.ShoptetApi.Shipments;
 using Anela.Heblo.Application.Features.ShipmentLabels;
+using Anela.Heblo.Application.Features.ShoptetCustomers;
+using Anela.Heblo.Domain.Features.Catalog.Eshop;
+using Anela.Heblo.Domain.Features.Catalog.Stock;
+using Anela.Heblo.Domain.Features.ProductPricing;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -170,13 +176,74 @@ public class ShoptetRateLimitingTests
         calls.Should().Be(1);
     }
 
-    private static IConfiguration BuildConfiguration() =>
+    /// <summary>
+    /// HttpClient names of every adapter client that <c>AddShoptetApiAdapter</c> puts on the shared
+    /// throttle — the five with the 429-only retry plus stock and products with their own retry.
+    /// </summary>
+    public static TheoryData<string> ThrottledClients => new()
+    {
+        nameof(ShoptetOrderClient),
+        nameof(IShipmentClient),
+        nameof(IShoptetInvoiceClient),
+        nameof(IShoptetCustomerClient),
+        nameof(IEshopPriceListClient),
+        nameof(IEshopStockClient),
+        nameof(IEshopProductClient),
+    };
+
+    [Theory]
+    [MemberData(nameof(ThrottledClients))]
+    public async Task Client_waits_on_the_shared_throttle_for_every_429_retry_attempt(string clientName)
+    {
+        // Arrange — the real AddShoptetApiAdapter chain; only the network (primary handler) is stubbed.
+        // A slow pacer (one slot per 400 ms) makes a throttle wait observable: the 429 asks for just
+        // 100 ms, so without the throttle inside the retry both attempts would go out almost at once.
+        var clock = Stopwatch.StartNew();
+        var attempts = new List<TimeSpan>();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddShoptetApiAdapter(BuildConfiguration(requestsPerSecond: 2.5));
+        services.AddHttpClient(clientName).ConfigurePrimaryHttpMessageHandler(() => new StubHandler((_, _) =>
+        {
+            lock (attempts)
+            {
+                attempts.Add(clock.Elapsed);
+                return Task.FromResult(attempts.Count == 1
+                    ? TooManyRequests(TimeSpan.FromMilliseconds(100))
+                    : Ok(EmptyShipments));
+            }
+        }));
+        await using var provider = services.BuildServiceProvider();
+        var throttle = provider.GetRequiredService<ShoptetApiThrottle>();
+        var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(clientName);
+
+        // A background job takes the current slot on the shared throttle.
+        await throttle.WaitAsync(CancellationToken.None);
+        var backgroundSlot = clock.Elapsed;
+
+        // Act
+        using var response = await client.GetAsync("https://api.myshoptet.com/api/shipments");
+
+        // Assert — the first attempt queued behind the background job and the retry queued behind
+        // the first attempt, i.e. both went through the same singleton throttle.
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        attempts.Should().HaveCount(2);
+        (attempts[0] - backgroundSlot).Should().BeGreaterThan(MinThrottledGap,
+            "the first attempt must wait for the slot the background job holds on the shared throttle");
+        (attempts[1] - attempts[0]).Should().BeGreaterThan(MinThrottledGap,
+            "the retry must wait for its own slot on the shared throttle, not only the 100 ms Retry-After");
+    }
+
+    /// <summary>Clearly above the 100 ms Retry-After, safely below the 400 ms throttle interval.</summary>
+    private static readonly TimeSpan MinThrottledGap = TimeSpan.FromMilliseconds(300);
+
+    private static IConfiguration BuildConfiguration(double requestsPerSecond = 100) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Shoptet:BaseUrl"] = "https://api.myshoptet.com/",
             ["Shoptet:ApiToken"] = "test-token",
-            // Fast pacing so the tests measure retry behaviour, not the production 3 req/s.
-            ["ShoptetOrdersSync:RequestsPerSecond"] = "100",
+            // Fast pacing by default so the tests measure retry behaviour, not the production 3 req/s.
+            ["ShoptetOrdersSync:RequestsPerSecond"] = requestsPerSecond.ToString(System.Globalization.CultureInfo.InvariantCulture),
         }).Build();
 
     private static IServiceProvider BuildProvider(
