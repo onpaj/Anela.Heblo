@@ -105,8 +105,9 @@ additionalFields) is used by the expedition list module.
 - Items without a catalogue weight fall back to `ShoptetApi:DefaultItemWeightGrams` (logged as
   Warning) — affects shipment weight, not the packing view shown to staff.
 - Delivery address on the packing view falls back to the billing address when the order has none.
-- The order/shipment/customer Shoptet HTTP clients have no retry or resilience handler; only the
-  stock supplies client does.
+- The order/shipment/invoice/customer Shoptet HTTP clients retry `429 too-many-requests` only
+  (up to 3 times, honouring `Retry-After`) and are paced by the shared `ShoptetApiThrottle`
+  (#4545). 5xx and network failures are not retried — a write may already have landed.
 - Remark appends are read-modify-write without concurrency control; a parallel staff edit in
   Shoptet admin can be overwritten.
 - `ShoptetOrdersSettings` state lists are config arrays with the binder merge/append trap
