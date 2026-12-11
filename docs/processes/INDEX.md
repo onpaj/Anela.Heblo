@@ -282,6 +282,10 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 - [calc-price-divergence](calc-price-divergence.md) (calculation) — Live comparison of the retail price with VAT in Shoptet and in ABRA Flexi for every priced catalog product, classified into agreement / difference / missing / unknown — shown on Ceny produktů and fed to the nightly DataQuality price check. Related: flow-product-price-write
 - [flow-product-price-write](flow-product-price-write.md) (workflow) — Operator-driven writes of the retail price with VAT — a price edit written to Shoptet then Flexi, and a Shoptet-to-Flexi sync of the rows on screen — each attempt recorded in ProductPriceChangeLogs. Related: calc-price-divergence
 
+## product-recommendations
+
+[module-product-recommendations](module-product-recommendations.md) — Customer-care recommendations (text plus keywords) recorded per product family on the catalog detail, kept as future knowledge-base input.
+
 ## purchase
 
 [module-purchase](module-purchase.md) — Buying side of Anela - purchase orders to suppliers, material stock coverage for deciding what to order, and the nightly upkeep of Flexi purchase prices.
