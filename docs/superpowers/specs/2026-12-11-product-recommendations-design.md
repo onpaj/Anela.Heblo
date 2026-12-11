@@ -103,6 +103,8 @@ New feature in `access-matrix.json`: `customer.product_recommendations` with `.r
 
 Do **not** add the new permissions to any `seedGroups` entry in `access-matrix.json`. Ondra assigns them to groups manually after deploy (also on staging). State this in the PR description. Note for the assignment: the tab lives on catalog detail, which requires `products.catalog.read`; the customer-care group `Poradenstvi` doesn't have it on its own (only via `Zamestnanec` membership).
 
+The API endpoints require only the recommendations permissions, not `products.catalog.read`. This is a deliberate decision (PR #4702 review): a product-code lookup revealing that a code exists is acceptable. The catalog read requirement applies only to the UI tab, because it lives on catalog detail.
+
 ### Frontend
 
 - `CatalogDetailTabs`: new tab `"recommendations"`, label **Doporučení**, icon e.g. `MessageSquareHeart` or `Lightbulb` (lucide), visible when `item.type` is Product or Goods **and** the user has `customer.product_recommendations.read`.
