@@ -93,7 +93,7 @@ MediatR handlers + one MVC controller `ProductRecommendationsController`, route 
 | `GET /keywords?search=abc` | Distinct keywords from non-deleted records, case-insensitive prefix/contains match, max 20 | read |
 
 - DTOs are classes (not records), responses inherit `BaseResponse`, new error codes go into the ErrorHandlingTests range + Czech i18n (see project gotchas).
-- FluentValidation validators, registered manually per module along with `ValidationBehavior`.
+- Input validation inside the handlers, returning 41XX error codes with Czech messages. Not FluentValidation, because `ValidationBehavior` throws a generic 400 without a translatable code.
 - Editing or deleting a record that doesn't exist or is already deleted returns a not-found error.
 - Concurrency: last write wins (low edit volume, tiny team).
 
