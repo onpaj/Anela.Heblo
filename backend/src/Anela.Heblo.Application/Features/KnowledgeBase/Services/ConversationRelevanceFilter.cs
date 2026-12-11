@@ -27,7 +27,10 @@ public class ConversationRelevanceFilter : IConversationRelevanceFilter
         var chatOptions = new ChatOptions { ModelId = _options.RelevanceModel, MaxOutputTokens = MaxOutputTokens };
 
         var response = await _chatClient.GetResponseAsync(messages, chatOptions, ct);
-        var answer = new string((response.Text ?? string.Empty).SkipWhile(c => !char.IsLetter(c)).ToArray()).ToUpperInvariant();
-        return !answer.StartsWith("NE", StringComparison.Ordinal);
+        var firstWord = new string((response.Text ?? string.Empty)
+            .SkipWhile(c => !char.IsLetter(c))
+            .TakeWhile(char.IsLetter)
+            .ToArray()).ToUpperInvariant();
+        return firstWord != "NE";
     }
 }

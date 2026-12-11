@@ -95,7 +95,7 @@
   `IDocumentIndexingService.IndexChunksAsync(byte[] content, string contentType, KnowledgeBaseDocument document, bool applyRelevanceFilter = false, CancellationToken ct = default)` — **check all callers/mocks** and keep `ct` passed by name where needed.
   `IndexDocumentRequest.ApplyRelevanceFilter` (`bool`, default `false`), passed through by `IndexDocumentHandler`.
 - Behaviour: after extract + `_preprocessor.Clean`, if `applyRelevanceFilter` and `!await filter.IsAdviceAsync(text)` → `document.Status = Skipped`, `IndexedAt = UtcNow`, no strategy call, no chunks.
-- Filter: default `IChatClient`, `ChatOptions { ModelId = RelevanceModel }`, single user message `RelevancePrompt + "\n" + transcript`. Answer trimmed, upper-cased: starts with `NE` → `false`; anything else → `true`. Exceptions propagate.
+- Filter: default `IChatClient`, `ChatOptions { ModelId = RelevanceModel }`, single user message `RelevancePrompt + "\n" + transcript`. Answer's first word (letters only), upper-cased: exactly `NE` → `false`; anything else → `true`. Exceptions propagate.
 - Default `RelevancePrompt` (exact copy):
   `"Posuď přepis zákaznického chatu e-shopu s přírodní kosmetikou. Odpověz jediným slovem ANO, pokud chat obsahuje radu nebo informaci o péči o pleť či vlasy, o produktech, jejich složení, použití nebo účincích. Odpověz NE, pokud jde jen o doručení, stav objednávky, platbu, fakturu, reklamaci zásilky, pozdrav bez obsahu nebo jinou logistiku."`
 

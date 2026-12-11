@@ -99,7 +99,7 @@ Picked: **A**, by the user.
    the request carries a flag the new job sets (my call: manual "Konverzace" uploads are not
    filtered — a multi-chat export must not be skipped as a whole). A cheap model (`claude-haiku-5-5`) answers advice / no-advice for the cleaned transcript.
    No-advice → document saved with new status `skipped`, no chunks, no embedding cost.
-   **Fail-open on an unclear verdict (decided):** only an answer starting with `NE` skips the
+   **Fail-open on an unclear verdict (decided):** only an answer whose first word is exactly `NE` skips the
    chat; any other answer indexes it, because losing a piece of advice costs more than indexing
    one logistics chat. A model *error* (exception) does not index — the document ends `failed`
    and the job retries it next run.

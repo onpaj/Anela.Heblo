@@ -87,6 +87,17 @@ public class ConversationRelevanceFilterTests
         Assert.False(await Create().IsAdviceAsync("přepis"));
     }
 
+    [Theory]
+    [InlineData("Nevím")]
+    [InlineData("Nelze určit")]
+    [InlineData("Nejisté")]
+    public async Task IsAdviceAsync_WordStartingWithNe_ReturnsTrue(string answer)
+    {
+        SetupAnswer(answer);
+
+        Assert.True(await Create().IsAdviceAsync("přepis"));
+    }
+
     [Fact]
     public async Task IsAdviceAsync_SendsPromptNewlineTranscript()
     {

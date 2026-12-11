@@ -67,9 +67,10 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
 ## Logic & formulas
 - **Relevance filter** (`ConversationRelevanceFilter`): after the transcript is cleaned, one
   Claude call (`SmartsuppLearning:RelevanceModel`) with `RelevancePrompt` + newline + transcript.
-  An answer starting with `NE` (case-insensitive, trimmed) means "no advice"; anything else is
+  Only an answer whose first word (letters only, case-insensitive) is exactly `NE` means "no advice";
+  anything else, including words that merely start with "ne" (`Nevím`, `Nelze určit`, `Nejisté`), is
   treated as advice. Output is limited to 5 tokens, the transcript is clipped to its first 20,000 characters, and
-  leading non-letters (`**NE**`, `„NE“`) are ignored before the `NE` check. A "no" marks the document `skipped` with `IndexedAt` set and creates no
+  leading non-letters (`**NE**`, `„NE“`) are ignored before the first word is taken. A "no" marks the document `skipped` with `IndexedAt` set and creates no
   chunks, so it is not re-judged until the chat gets a newer message.
 - The filter is applied only when `ApplyRelevanceFilter` is true; this job is the only caller
   that sets it. Manual uploads and the SharePoint inbox never filter.
