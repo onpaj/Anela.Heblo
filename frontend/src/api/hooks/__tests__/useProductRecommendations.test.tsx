@@ -1,10 +1,10 @@
 import React from "react";
 import { renderHook, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useDeleteProductRecommendation } from "../../../../../../api/hooks/useProductRecommendations";
-import { getAuthenticatedApiClient } from "../../../../../../api/client";
+import { useDeleteProductRecommendation } from "../useProductRecommendations";
+import { getAuthenticatedApiClient } from "../../client";
 
-jest.mock("../../../../../../api/client", () => ({
+jest.mock("../../client", () => ({
   getAuthenticatedApiClient: jest.fn(),
   QUERY_KEYS: { productRecommendations: ["productRecommendations"] },
 }));

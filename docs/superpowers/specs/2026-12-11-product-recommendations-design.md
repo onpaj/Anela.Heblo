@@ -108,7 +108,7 @@ Do **not** add the new permissions to any `seedGroups` entry in `access-matrix.j
 - `CatalogDetailTabs`: new tab `"recommendations"`, label **Doporučení**, icon e.g. `MessageSquareHeart` or `Lightbulb` (lucide), visible when `item.type` is Product or Goods **and** the user has `customer.product_recommendations.read`.
 - `tabs/RecommendationsTab.tsx`: header "Doporučení pro rodinu {KEY} ({count})" and an "Přidat doporučení" button (only with write permission). List of cards, each with the text (whitespace preserved), keyword chips, "Přidal {user} {date}" and, when present, "Upraveno {user} {date}". Edit / delete icons appear with write permission. Delete asks for confirmation through the app's in-page confirm pattern, not a browser dialog. Empty state text when none exist.
 - Add/edit happens in a modal like the Journal one: a textarea for the text, and a keyword chip input (Enter or comma adds a chip, × removes it, dropdown suggestions from `/keywords`).
-- Hooks in `api/hooks/useProductRecommendations.ts` (React Query), absolute URLs (`${apiClient.baseUrl}...`), invalidate the list and keyword queries after mutations.
+- Hooks in `api/hooks/useProductRecommendations.ts` (React Query) call the generated client through `getAuthenticatedApiClient()` and invalidate the list and keyword queries after mutations.
 - Follow `docs/design/ui_design_document.md` and dark-mode classes as in existing tabs.
 
 Sketch:

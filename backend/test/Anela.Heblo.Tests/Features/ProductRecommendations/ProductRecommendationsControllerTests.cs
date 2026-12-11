@@ -83,6 +83,19 @@ public class ProductRecommendationsControllerTests
         objectResult.StatusCode.Should().Be(404);
     }
 
+    [Fact]
+    public void Controller_IsGatedByFeatureAuthorize_ForReadAccess()
+    {
+        // Act
+        var attr = typeof(ProductRecommendationsController).GetCustomAttribute<FeatureAuthorizeAttribute>();
+
+        // Assert
+        attr.Should().NotBeNull("the read endpoints rely on the class-level guard");
+        attr!.Feature.Should().Be(Feature.Customer_ProductRecommendations);
+        attr.Level.Should().Be(AccessLevel.Read);
+        attr.Roles.Should().Contain(AccessRoles.CustomerProductRecommendationsRead);
+    }
+
     [Theory]
     [InlineData(nameof(ProductRecommendationsController.Create), true)]
     [InlineData(nameof(ProductRecommendationsController.Update), true)]

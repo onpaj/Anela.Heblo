@@ -1,4 +1,3 @@
-using System.Globalization;
 using Anela.Heblo.Domain.Features.ProductRecommendations;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,9 +5,6 @@ namespace Anela.Heblo.Persistence.ProductRecommendations;
 
 public class ProductRecommendationRepository : IProductRecommendationRepository
 {
-    private static readonly StringComparer KeywordComparer =
-        StringComparer.Create(new CultureInfo("cs-CZ"), ignoreCase: true);
-
     private readonly ApplicationDbContext _context;
 
     public ProductRecommendationRepository(ApplicationDbContext context)
@@ -35,24 +31,27 @@ public class ProductRecommendationRepository : IProductRecommendationRepository
 
     public async Task<IReadOnlyList<string>> GetDistinctKeywordsAsync(string? search, int limit, CancellationToken ct)
     {
-        // Flattens in memory: recommendation volume is low, and this avoids depending on EF
-        // translating SelectMany over primitive collections.
-        var rows = await _context.ProductRecommendations
-            .AsNoTracking()
-            .Where(r => !r.IsDeleted)
-            .OrderBy(r => r.Id)
-            .Select(r => r.Keywords)
+        // Distinct, filter, order and limit all run in the database so the cost tracks the
+        // result size, not the table. Case-insensitive dedupe keeps the spelling from the
+        // oldest recommendation (lowest Id, then position in its keyword array).
+        // An empty search matches everything (strpos(x, '') = 1), which avoids an untyped null parameter.
+        var term = string.IsNullOrWhiteSpace(search) ? string.Empty : search.Trim();
+
+        return await _context.Database
+            .SqlQuery<string>($"""
+                SELECT d."Value"
+                FROM (
+                    SELECT DISTINCT ON (lower(kw.keyword)) kw.keyword AS "Value"
+                    FROM public."ProductRecommendations" r
+                    CROSS JOIN LATERAL unnest(r."Keywords") WITH ORDINALITY AS kw(keyword, position)
+                    WHERE NOT r."IsDeleted"
+                      AND strpos(lower(kw.keyword), lower({term})) > 0
+                    ORDER BY lower(kw.keyword), r."Id", kw.position
+                ) d
+                ORDER BY lower(d."Value"), d."Value"
+                LIMIT {limit}
+                """)
             .ToListAsync(ct);
-
-        var distinct = rows
-            .SelectMany(k => k)
-            .GroupBy(k => k, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First());
-
-        if (!string.IsNullOrWhiteSpace(search))
-            distinct = distinct.Where(k => k.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
-
-        return distinct.OrderBy(k => k, KeywordComparer).Take(limit).ToList();
     }
 
     public async Task AddAsync(ProductRecommendation entity, CancellationToken ct)

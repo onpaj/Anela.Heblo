@@ -44,6 +44,7 @@ from this module yet; the knowledge base is the planned consumer.
 - Permissions are not granted to any group by the seeder (bootstrap-only); grant them by hand on staging and prod.
 - Catalog detail needs `products.catalog.read`, which `Poradenstvi` lacks unless its members are also in `Zamestnanec`.
 - Keyword uniqueness is case-insensitive per record; the first spelling wins.
+- Keyword autocomplete (`GetDistinctKeywordsAsync`) runs as one raw SQL query (`unnest` + `DISTINCT ON (lower(...))` + `LIMIT`), so it never loads the whole table. Across records the spelling from the oldest record wins; suggestions sort by `lower()` in the database collation, not by Czech culture rules.
 
 ## Code entry points
 - `backend/src/Anela.Heblo.Domain/Features/ProductRecommendations/ProductRecommendation.cs` — entity and input normalisation
