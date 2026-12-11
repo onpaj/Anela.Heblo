@@ -143,6 +143,146 @@ public sealed class GoogleAdsOAuthTokenProviderTests
         (await act.Should().ThrowAsync<GoogleAdsApiException>()).Which.IsTransient.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task an_unauthorized_response_is_not_transient()
+    {
+        var handler = new StubHttpMessageHandler().Enqueue(HttpStatusCode.Unauthorized, """{"error":"invalid_client"}""");
+        var provider = Create(handler, new FakeTimeProvider(TestSettings.Now), TestSettings.Create());
+
+        var act = () => provider.GetAccessTokenAsync(CancellationToken.None);
+
+        var error = (await act.Should().ThrowAsync<GoogleAdsApiException>()).Which;
+        error.ErrorCode.Should().Be("oauth.invalid_client");
+        error.IsTransient.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task a_non_json_error_body_maps_to_the_unknown_error_code()
+    {
+        var handler = new StubHttpMessageHandler().Enqueue(HttpStatusCode.BadGateway, "<html>Bad Gateway</html>");
+        var provider = Create(handler, new FakeTimeProvider(TestSettings.Now), TestSettings.Create());
+
+        var act = () => provider.GetAccessTokenAsync(CancellationToken.None);
+
+        var error = (await act.Should().ThrowAsync<GoogleAdsApiException>()).Which;
+        error.ErrorCode.Should().Be("oauth.unknown");
+        error.IsTransient.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task a_success_response_without_an_access_token_throws_a_non_transient_error()
+    {
+        var handler = new StubHttpMessageHandler()
+            .Enqueue(HttpStatusCode.OK, """{"expires_in":3599,"token_type":"Bearer"}""")
+            .Enqueue(HttpStatusCode.OK, FirstToken);
+        var provider = Create(handler, new FakeTimeProvider(TestSettings.Now), TestSettings.Create());
+
+        var act = () => provider.GetAccessTokenAsync(CancellationToken.None);
+
+        var error = (await act.Should().ThrowAsync<GoogleAdsApiException>()).Which;
+        error.ErrorCode.Should().Be("oauth.no_access_token");
+        error.IsTransient.Should().BeFalse();
+        (await provider.GetAccessTokenAsync(CancellationToken.None)).Should().Be("ya29.first");
+    }
+
+    [Fact]
+    public async Task a_missing_expires_in_falls_back_to_a_one_hour_lifetime()
+    {
+        var handler = new StubHttpMessageHandler()
+            .Enqueue(HttpStatusCode.OK, """{"access_token":"ya29.first","token_type":"Bearer"}""")
+            .Enqueue(HttpStatusCode.OK, SecondToken);
+        var time = new FakeTimeProvider(TestSettings.Now);
+        var provider = Create(handler, time, TestSettings.Create());
+
+        await provider.GetAccessTokenAsync(CancellationToken.None);
+        time.Advance(TimeSpan.FromSeconds(3600) - TimeSpan.FromMinutes(2) - TimeSpan.FromSeconds(1));
+        var stillCached = await provider.GetAccessTokenAsync(CancellationToken.None);
+        time.Advance(TimeSpan.FromSeconds(1));
+        var refreshed = await provider.GetAccessTokenAsync(CancellationToken.None);
+
+        stillCached.Should().Be("ya29.first");
+        refreshed.Should().Be("ya29.second");
+        handler.Requests.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData("client-id")]
+    [InlineData("client-secret")]
+    public async Task fetches_a_new_token_when_the_oauth_client_credentials_change(string rotated)
+    {
+        var handler = new StubHttpMessageHandler()
+            .Enqueue(HttpStatusCode.OK, FirstToken)
+            .Enqueue(HttpStatusCode.OK, SecondToken);
+        var monitor = new TestOptionsMonitor<GoogleAdsSettings>(TestSettings.Create());
+        var provider = new GoogleAdsOAuthTokenProvider(
+            new StubHttpClientFactory().With(GoogleAdsOAuthTokenProvider.HttpClientName, handler),
+            monitor, new FakeTimeProvider(TestSettings.Now));
+
+        await provider.GetAccessTokenAsync(CancellationToken.None);
+        monitor.CurrentValue = TestSettings.Create(s =>
+        {
+            if (rotated == "client-id")
+                s.OAuth2ClientId = "rotated-client-id";
+            else
+                s.OAuth2ClientSecret = "rotated-client-secret";
+        });
+        var token = await provider.GetAccessTokenAsync(CancellationToken.None);
+
+        token.Should().Be("ya29.second");
+        handler.Requests.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task concurrent_callers_share_a_single_refresh()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new GatedTokenHandler(release.Task, FirstToken);
+        var provider = new GoogleAdsOAuthTokenProvider(
+            new StubHttpClientFactory().With(GoogleAdsOAuthTokenProvider.HttpClientName, handler),
+            new TestOptionsMonitor<GoogleAdsSettings>(TestSettings.Create()), new FakeTimeProvider(TestSettings.Now));
+
+        var first = provider.GetAccessTokenAsync(CancellationToken.None);
+        await handler.FirstRequestStarted.WaitAsync(TimeSpan.FromSeconds(5));
+        var second = provider.GetAccessTokenAsync(CancellationToken.None);
+        second.IsCompleted.Should().BeFalse("the second caller waits on the gate while the first refreshes");
+        release.SetResult();
+
+        var tokens = await Task.WhenAll(first, second);
+
+        tokens.Should().AllBe("ya29.first");
+        handler.RequestCount.Should().Be(1);
+    }
+
+    /// <summary>Holds every token request until released, so a second caller queues behind the gate.</summary>
+    private sealed class GatedTokenHandler : HttpMessageHandler
+    {
+        private readonly Task _release;
+        private readonly string _body;
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _requestCount;
+
+        public GatedTokenHandler(Task release, string body)
+        {
+            _release = release;
+            _body = body;
+        }
+
+        public Task FirstRequestStarted => _started.Task;
+
+        public int RequestCount => Volatile.Read(ref _requestCount);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _requestCount);
+            _started.TrySetResult();
+            await _release.WaitAsync(ct);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(_body, System.Text.Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+
     private static GoogleAdsOAuthTokenProvider Create(
         StubHttpMessageHandler handler, TimeProvider time, GoogleAdsSettings settings) =>
         new(new StubHttpClientFactory().With(GoogleAdsOAuthTokenProvider.HttpClientName, handler),
