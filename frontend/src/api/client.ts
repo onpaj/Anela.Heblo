@@ -486,6 +486,7 @@ export const QUERY_KEYS = {
   financialOverview: ["financialOverview"] as const,
   financialComparison: ["financialComparison"] as const,
   journal: ["journal"] as const,
+  productRecommendations: ["productRecommendations"] as const,
   marketingCalendar: ["marketing-calendar"] as const,
   photobank: ["photobank"] as const,
   transportBox: ["transport-boxes"] as const,

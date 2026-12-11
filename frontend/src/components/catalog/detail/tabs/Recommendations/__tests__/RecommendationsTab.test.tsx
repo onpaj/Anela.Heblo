@@ -1,0 +1,125 @@
+import React from "react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import RecommendationsTab from "../RecommendationsTab";
+import {
+  useProductRecommendations,
+  useCreateProductRecommendation,
+  useUpdateProductRecommendation,
+  useDeleteProductRecommendation,
+  useRecommendationKeywords,
+} from "../../../../../../api/hooks/useProductRecommendations";
+import { usePermissionsContext } from "../../../../../../auth/PermissionsContext";
+
+jest.mock("../../../../../../api/hooks/useProductRecommendations", () => ({
+  useProductRecommendations: jest.fn(),
+  useCreateProductRecommendation: jest.fn(),
+  useUpdateProductRecommendation: jest.fn(),
+  useDeleteProductRecommendation: jest.fn(),
+  useRecommendationKeywords: jest.fn(),
+}));
+jest.mock("../../../../../../auth/PermissionsContext", () => ({
+  usePermissionsContext: jest.fn(),
+}));
+
+const items = [
+  {
+    id: 1,
+    productKey: "ABC",
+    text: "Doporučit k suché pleti",
+    keywords: ["suchá pleť", "krém"],
+    createdAt: new Date(2026, 0, 5),
+    createdByUsername: "Jana",
+  },
+  {
+    id: 2,
+    productKey: "ABC",
+    text: "Druhé",
+    keywords: [],
+    createdAt: new Date(2026, 0, 6),
+    createdByUsername: "Petr",
+    modifiedAt: new Date(2026, 1, 7),
+    modifiedByUsername: "Eva",
+  },
+];
+
+const mutate = { mutateAsync: jest.fn(), isPending: false };
+
+const setup = (opts: { canWrite?: boolean; data?: any[] } = {}) => {
+  const { canWrite = true, data = items } = opts;
+  (usePermissionsContext as jest.Mock).mockReturnValue({
+    hasPermission: (p: string) =>
+      p === "customer.product_recommendations.read" ||
+      (canWrite && p === "customer.product_recommendations.write"),
+  });
+  (useProductRecommendations as jest.Mock).mockReturnValue({
+    data: { productKey: "ABC", items: data },
+    isLoading: false,
+    error: null,
+  });
+  (useCreateProductRecommendation as jest.Mock).mockReturnValue(mutate);
+  (useUpdateProductRecommendation as jest.Mock).mockReturnValue(mutate);
+  (useDeleteProductRecommendation as jest.Mock).mockReturnValue(mutate);
+  (useRecommendationKeywords as jest.Mock).mockReturnValue({ data: { keywords: [] } });
+  return render(<RecommendationsTab productCode="ABC001" />);
+};
+
+describe("RecommendationsTab", () => {
+  beforeEach(() => {
+    mutate.mutateAsync = jest.fn().mockResolvedValue({});
+  });
+
+  it("shows records with keywords and author", () => {
+    setup();
+    expect(screen.getByText("Doporučení pro rodinu ABC (2)")).toBeInTheDocument();
+    expect(screen.getByText("suchá pleť")).toBeInTheDocument();
+    expect(screen.getByText(/Přidal\(a\) Jana 5\. 1\. 2026/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Upraveno/)).toHaveLength(1);
+    expect(screen.getByText(/Upraveno Eva 7\. 2\. 2026/)).toBeInTheDocument();
+  });
+
+  it("shows empty state", () => {
+    setup({ data: [] });
+    expect(
+      screen.getByText("Zatím žádná doporučení pro tuto produktovou rodinu."),
+    ).toBeInTheDocument();
+  });
+
+  it("hides actions without write permission", () => {
+    setup({ canWrite: false });
+    expect(screen.queryByText("Přidat doporučení")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upravit doporučení" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Smazat doporučení" })).not.toBeInTheDocument();
+  });
+
+  it("delete asks inline then calls mutation with id", async () => {
+    setup();
+    await userEvent.click(screen.getAllByRole("button", { name: "Smazat doporučení" })[0]);
+    expect(screen.getByText("Opravdu smazat?")).toBeInTheDocument();
+    expect(mutate.mutateAsync).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Smazat" }));
+    expect(mutate.mutateAsync).toHaveBeenCalledWith(1);
+  });
+
+  it("shows translated error when save fails and keeps modal open", async () => {
+    setup();
+    mutate.mutateAsync = jest
+      .fn()
+      .mockRejectedValue({ errorCode: "ProductRecommendationInvalidText" });
+    await userEvent.click(screen.getByRole("button", { name: "Přidat doporučení" }));
+    await userEvent.type(screen.getByLabelText("Doporučení"), "Text");
+    await userEvent.click(screen.getByRole("button", { name: "Uložit" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Text doporučení je povinný a může mít nejvýše 4000 znaků.",
+      ),
+    );
+    expect(screen.getByText("Nové doporučení")).toBeInTheDocument();
+  });
+
+  it("disables save while text is blank", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Přidat doporučení" }));
+    expect(screen.getByRole("button", { name: "Uložit" })).toBeDisabled();
+  });
+});
