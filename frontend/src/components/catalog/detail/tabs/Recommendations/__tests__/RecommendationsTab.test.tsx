@@ -9,6 +9,7 @@ import {
   useDeleteProductRecommendation,
   useRecommendationKeywords,
 } from "../../../../../../api/hooks/useProductRecommendations";
+import { SwaggerException } from "../../../../../../api/generated/api-client";
 import { usePermissionsContext } from "../../../../../../auth/PermissionsContext";
 
 jest.mock("../../../../../../api/hooks/useProductRecommendations", () => ({
@@ -42,6 +43,15 @@ const items = [
     modifiedByUsername: "Eva",
   },
 ];
+
+const swaggerError = (status: number, errorCode: string) =>
+  new SwaggerException(
+    "error",
+    status,
+    JSON.stringify({ success: false, errorCode }),
+    {},
+    null,
+  );
 
 const mutate = { mutateAsync: jest.fn(), isPending: false };
 
@@ -105,7 +115,7 @@ describe("RecommendationsTab", () => {
     setup();
     mutate.mutateAsync = jest
       .fn()
-      .mockRejectedValue({ errorCode: "ProductRecommendationInvalidText" });
+      .mockRejectedValue(swaggerError(400, "ProductRecommendationInvalidText"));
     await userEvent.click(screen.getByRole("button", { name: "Přidat doporučení" }));
     await userEvent.type(screen.getByLabelText("Doporučení"), "Text");
     await userEvent.click(screen.getByRole("button", { name: "Uložit" }));
@@ -115,6 +125,21 @@ describe("RecommendationsTab", () => {
       ),
     );
     expect(screen.getByText("Nové doporučení")).toBeInTheDocument();
+  });
+
+  it("shows translated error when delete fails because record is gone", async () => {
+    setup();
+    mutate.mutateAsync = jest
+      .fn()
+      .mockRejectedValue(swaggerError(404, "ProductRecommendationNotFound"));
+    await userEvent.click(screen.getAllByRole("button", { name: "Smazat doporučení" })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Smazat" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Doporučení nebylo nalezeno (možná ho mezitím někdo smazal).",
+      ),
+    );
+    expect(screen.queryByText("Opravdu smazat?")).not.toBeInTheDocument();
   });
 
   it("disables save while text is blank", async () => {
