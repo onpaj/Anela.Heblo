@@ -10,6 +10,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/KnowledgeBase/SmartsuppLearningOptions.cs
   - backend/src/Anela.Heblo.Application/Features/Smartsupp/Contracts/ISmartsuppConversationExportSource.cs
   - backend/src/Anela.Heblo.Application/Features/Smartsupp/Infrastructure/SmartsuppConversationExportSource.cs
+  - backend/src/Anela.Heblo.Application/Features/Smartsupp/Infrastructure/TranscriptPiiMasker.cs
 verified_at: "9de4c8bea"
 related: [job-knowledge-base-ingestion, flow-knowledge-base-ask]
 ---
@@ -46,7 +47,7 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
    skipped + failed) have been made, or 5 conversations in a row fail (breaker: warning logged,
    run stops). Each conversation runs in its own DI scope, so a failed save cannot poison later
    ones:
-   1. Build the transcript (`BuildTranscriptAsync`; no contact name, email or phone). `null`
+   1. Build the transcript (`BuildTranscriptAsync`; structured contact fields left out, e-mails and 9-digit phone numbers typed into messages masked as `[e-mail]` / `[telefon]`; postal addresses are not detected). `null`
       (unknown or no text) is counted as empty and nothing is sent.
    2. A `failed` / `processing` document is deleted first.
    3. Send `IndexDocumentRequest` (`SourcePath = smartsupp/{conversationId}`, `Filename =

@@ -2,7 +2,9 @@ namespace Anela.Heblo.Application.Features.Smartsupp.Contracts;
 
 /// <summary>
 /// Smartsupp-owned read-only export of settled chats, consumed by the KnowledgeBase learning job.
-/// Transcripts never carry contact identity (name, email, phone).
+/// Transcripts leave out the structured contact fields (name, e-mail, phone) and mask e-mail
+/// addresses and 9-digit phone numbers typed into messages. Postal addresses and other personal
+/// data written in message text are not detected and pass through.
 /// </summary>
 public interface ISmartsuppConversationExportSource
 {

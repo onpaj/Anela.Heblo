@@ -33,7 +33,7 @@ internal sealed class SmartsuppConversationExportSource : ISmartsuppConversation
         if (conversation is null)
             return null;
 
-        var body = ConversationTranscriptBuilder.Build(conversation.Messages);
+        var body = TranscriptPiiMasker.Mask(ConversationTranscriptBuilder.Build(conversation.Messages));
         if (string.IsNullOrEmpty(body))
             return null;
 

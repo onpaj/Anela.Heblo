@@ -93,6 +93,10 @@ Picked: **A**, by the user.
    the request carries a flag the new job sets (my call: manual "Konverzace" uploads are not
    filtered — a multi-chat export must not be skipped as a whole). A cheap model (`claude-haiku-5-5`) answers advice / no-advice for the cleaned transcript.
    No-advice → document saved with new status `skipped`, no chunks, no embedding cost.
+   **Fail-open on an unclear verdict (decided):** only an answer starting with `NE` skips the
+   chat; any other answer indexes it, because losing a piece of advice costs more than indexing
+   one logistics chat. A model *error* (exception) does not index — the document ends `failed`
+   and the job retries it next run.
 5. Run summary logged: candidates, indexed, skipped, unchanged, failed. One failing conversation
    does not stop the run.
 
@@ -121,6 +125,9 @@ Picked: **A**, by the user.
 ### Retire the SharePoint Conversations inbox
 
 - Remove the `/KnowledgeBase/Conversations/Inbox` mapping from `OneDriveFolderMappings` config.
+  Intended to end SharePoint conversation ingestion completely (user decision): every chat now
+  comes from Heblo's own Smartsupp mirror. A conversation from another source can still be
+  added by hand via upload with "Konverzace".
   The Documents mapping stays. Existing indexed conversation documents are untouched.
 - **Deployment check:** .NET config merges arrays index-wise, so a production override of
   `KnowledgeBase:OneDriveFolderMappings:1:*` (App Settings or Key Vault) would leave a partial

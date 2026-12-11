@@ -60,6 +60,24 @@ public class SmartsuppConversationExportSourceTests
     }
 
     [Fact]
+    public async Task BuildTranscriptAsync_MasksEmailAndPhoneTypedInMessages()
+    {
+        _repo.Setup(r => r.GetConversationAsync("c-1", It.IsAny<CancellationToken>())).ReturnsAsync(Conv(
+            Msg("m1", SmartsuppMessageAuthorType.Visitor, "Pište na petra.novak@seznam.cz nebo volejte +420 777 123 456", 0),
+            Msg("m2", SmartsuppMessageAuthorType.Agent, "Zavolám na 602123456, cena je 1 290 Kč, objednávka 2024001234", 1)));
+
+        var result = await Sut().BuildTranscriptAsync("c-1", CancellationToken.None);
+
+        result.Should().NotContain("petra.novak@seznam.cz")
+            .And.NotContain("777 123 456")
+            .And.NotContain("602123456")
+            .And.Contain("[e-mail]")
+            .And.Contain("[telefon]")
+            .And.Contain("1 290 Kč")
+            .And.Contain("2024001234");
+    }
+
+    [Fact]
     public async Task BuildTranscriptAsync_ReturnsNull_WhenNoTextMessages()
     {
         _repo.Setup(r => r.GetConversationAsync("c-1", It.IsAny<CancellationToken>())).ReturnsAsync(Conv(
