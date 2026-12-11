@@ -101,9 +101,25 @@ None.
   call). It stays a candidate on every later run because `CreatedAt` is not refreshed.
 - **A `skipped` chat is never indexed later unless it continues.** Only a newer message re-opens
   it; a wrong "no advice" verdict is not corrected automatically.
-- **The first run is a backlog.** Every settled chat is a candidate, so the first weeks index up
-  to 300 chats per run, one Claude call for the filter plus the usual indexing calls.
+- **The first run is a backlog.** Every settled chat since May 2026 is a candidate. A run stops
+  after 300 attempts (newest first), so at the weekly cadence the history would take weeks to
+  months to drain. One run of 300 takes up to ~1.5–2 h (estimate: ~15–25 s per indexed chat,
+  ~2 s per skipped one). Use the catch-up procedure below.
+
 - **Runs on the single Hangfire worker** (`WorkerCount = 1`) and delays other jobs while it runs.
+
+## Catch-up after first release
+1. Before the first run, do the config-array check above.
+2. On the Recurring Jobs admin page set `knowledge-base-smartsupp-learning` to night-only runs,
+   e.g. `0 0,2,4 * * *` (up to ~900 chats per night; add `22` for more). The cron is stored in
+   the DB and survives deploys/restarts.
+   **Do not schedule it hourly or in working hours**: one run can take ~2 h, the single Hangfire
+   worker would queue runs back to back and delay label printing and other daytime jobs.
+3. Watch the run summary log line (`Candidates / Indexed / Skipped / Unchanged / Empty / Failed /
+   CapReached`). Caught up when `CapReached` is `False` and `Candidates` stays low.
+4. Set the cron back to weekly `0 2 * * 0`.
+5. If the weekly run still hits the cap regularly, raise
+   `KnowledgeBase:SmartsuppLearning:MaxConversationsPerRun`.
 
 ## Code entry points
 - `backend/src/Anela.Heblo.Application/Features/KnowledgeBase/Infrastructure/Jobs/KnowledgeBaseSmartsuppLearningJob.cs` — candidate selection, cap, counters
