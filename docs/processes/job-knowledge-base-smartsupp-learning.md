@@ -47,7 +47,7 @@ the Smartsupp-owned contract `ISmartsuppConversationExportSource`) → target:
    (every outcome counts: indexed, skipped, unchanged, empty, failed), or 5 conversations in a row fail (breaker: warning logged,
    run stops). Each conversation runs in its own DI scope, so a failed save cannot poison later
    ones:
-   1. Build the transcript (`BuildTranscriptAsync`; structured contact fields left out, e-mails and 9-digit phone numbers typed into messages masked as `[e-mail]` / `[telefon]`; phone digits may be grouped any way with single spaces, dots or dashes, optional `+420`/`+421`/`00` prefix; postal addresses are not detected). `null`
+   1. Build the transcript (`BuildTranscriptAsync`; structured contact fields left out, e-mails and 9-digit phone numbers typed into messages masked as `[e-mail]` / `[telefon]`; phone digits may be grouped any way with single spaces, dots or dashes, optional `+420`/`+421`/`00` prefix; postal addresses masked as `[adresa]` when written as a street with a `12/3` house number, `ul. Street 8`, `Street 15, Town` or a postcode + town like `602 00 Brno`; a street with a plain house number and no town or `ul.` prefix, and personal names on their own, pass through). `null`
       (unknown or no text) is counted as empty and nothing is sent. Instead the job deletes any
       existing `smartsupp/{id}` document and stores a chunkless **`skipped` marker** document
       (same filename/`SourcePath`, `CreatedAt = IndexedAt = now`, content hash derived from the

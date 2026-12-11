@@ -116,7 +116,10 @@ Picked: **A**, by the user.
   chats would steal each other's `SourcePath`).
 - No contact name, e-mail or phone in the transcript. E-mails and 9-digit phone numbers typed
   into messages are masked (`[e-mail]` / `[telefon]`, any digit grouping with spaces, dots or
-  dashes). Postal addresses are not detected (no reliable pattern without NER) and pass through.
+  dashes). Postal addresses typed in their common forms are masked as `[adresa]`: a street with a
+  `12/3` house number, `ul. Street 8`, `Street 15, Town` and a postcode + town (`602 00 Brno`).
+  Detection is a heuristic, not NER: a street with a plain house number and no town or `ul.`
+  prefix, and personal names on their own, pass through.
 - Existing `PreprocessorPatterns` (welcome/offline boilerplate) still apply.
 - Attachments are not indexed. Attachment-only messages (empty text) are already dropped by the
   builder; a message with text + attachment keeps its text only.

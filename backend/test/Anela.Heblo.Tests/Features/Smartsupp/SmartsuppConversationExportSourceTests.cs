@@ -94,6 +94,38 @@ public class SmartsuppConversationExportSourceTests
             .And.Contain("1 290 Kč");
     }
 
+    [Theory]
+    [InlineData("Pošlete to na Hlavní 12/3, 602 00 Brno prosím", "Hlavní 12/3", "602 00 Brno")]
+    [InlineData("Adresa: Na Příkopě 1096/17, 11000 Praha 1", "Příkopě 1096/17", "11000 Praha")]
+    [InlineData("bydlím Krátká 15, Olomouc", "Krátká 15", "Olomouc")]
+    [InlineData("doručit do ul. Masarykova 8", "Masarykova 8", "Masarykova 8")]
+    [InlineData("Námestie SNP 4/12, 811 01 Bratislava", "SNP 4/12", "811 01 Bratislava")]
+    public async Task BuildTranscriptAsync_MasksPostalAddressesTypedInMessages(
+        string message, string street, string postalPart)
+    {
+        _repo.Setup(r => r.GetConversationAsync("c-1", It.IsAny<CancellationToken>())).ReturnsAsync(Conv(
+            Msg("m1", SmartsuppMessageAuthorType.Visitor, message, 0)));
+
+        var result = await Sut().BuildTranscriptAsync("c-1", CancellationToken.None);
+
+        result.Should().NotContain(street)
+            .And.NotContain(postalPart)
+            .And.Contain("[adresa]");
+    }
+
+    [Fact]
+    public async Task BuildTranscriptAsync_KeepsProductQuantitiesPricesAndDates()
+    {
+        const string text =
+            "Pleťový Krém 50 ml stojí 12990 Kč, Sérum 30 ml za 349 Kč, odesláno 11.12.2026, objednávka 2024001234, krok 2/3";
+        _repo.Setup(r => r.GetConversationAsync("c-1", It.IsAny<CancellationToken>())).ReturnsAsync(Conv(
+            Msg("m1", SmartsuppMessageAuthorType.Agent, text, 0)));
+
+        var result = await Sut().BuildTranscriptAsync("c-1", CancellationToken.None);
+
+        result.Should().Contain(text).And.NotContain("[adresa]");
+    }
+
     [Fact]
     public async Task BuildTranscriptAsync_ReturnsNull_WhenNoTextMessages()
     {

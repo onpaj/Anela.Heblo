@@ -2,7 +2,7 @@
 process: job-knowledge-base-ingestion
 kind: job
 module: knowledge-base
-summary: Every 15 minutes picks up new files from the SharePoint knowledge-base inbox folders (and any file uploaded by hand), turns them into LLM-summarised, OpenAI-embedded chunks in KnowledgeBaseDocuments/KnowledgeBaseChunks, and moves the processed files to the archive folder.
+summary: Every 15 minutes picks up new files from the SharePoint knowledge-base Documents inbox (and any file uploaded by hand), turns them into LLM-summarised, OpenAI-embedded chunks in KnowledgeBaseDocuments/KnowledgeBaseChunks, and moves the processed files to the archive folder.
 owns:
   - backend/src/Anela.Heblo.Application/Features/KnowledgeBase/Infrastructure/Jobs/KnowledgeBaseIngestionJob.cs
   - backend/src/Anela.Heblo.Application/Features/KnowledgeBase/UseCases/IndexDocument/**
@@ -27,8 +27,9 @@ related: [flow-knowledge-base-ask, job-knowledge-base-smartsupp-learning]
 
 ## Purpose
 Fills the AI knowledge base ("Poradenství (KB)") that answers customer-care questions. Anela
-staff drop files into two SharePoint folders — internal documents (product sheets, care guides)
-and exported customer chat transcripts (Smartsupp conversations). This job reads each new file,
+staff drop internal documents (product sheets, care guides) into the SharePoint Documents inbox,
+or upload a file by hand. Customer chats no longer come this way: they are indexed weekly from
+Heblo's Smartsupp mirror by `job-knowledge-base-smartsupp-learning`. This job reads each new file,
 splits it into searchable pieces ("chunks"), lets Claude write a keyword summary of each piece,
 turns the summary into an OpenAI embedding vector and stores everything in Postgres. The file is
 then moved to an `Archived` folder so it is not processed again.
@@ -161,8 +162,8 @@ SharePoint.
   `application/msword` but OpenXml opens only `.docx`, so they end `failed`.
 - **Editing a file replaces it destructively**: the old document is deleted *before* the new
   version is indexed; if re-indexing fails the old knowledge is gone.
-- **Hash dedup is global**: identical bytes dropped into the Conversations inbox after the
-  Documents inbox keep the first `DocumentType`; manual re-upload of the same file only rewrites the stored path.
+- **Hash dedup is global**: identical bytes uploaded by hand as "Konverzace" after being
+  indexed from the Documents inbox keep the first `DocumentType`; manual re-upload of the same file only rewrites the stored path.
   A changed manual upload creates a second document (upload paths are unique), the old one stays.
 - **Uploading `documentType=Leaflet` or `Article`** passes validation but there is no indexing
   strategy for them: a `failed` row is created and the request errors.

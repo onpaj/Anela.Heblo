@@ -2,7 +2,7 @@
 process: module-knowledge-base
 kind: module
 module: knowledge-base
-summary: Anela's AI knowledge base (RAG) — indexes internal documents and customer chat transcripts from SharePoint into a vector store and answers customer-care questions from them; also the fact source for Smartsupp draft replies, AI articles and leaflets.
+summary: Anela's AI knowledge base (RAG) — indexes internal documents from SharePoint and customer chats weekly from Smartsupp into a vector store and answers customer-care questions from them; also the fact source for Smartsupp draft replies, AI articles and leaflets.
 owns: []
 verified_at: "9de4c8bea"
 related: [job-knowledge-base-ingestion, job-knowledge-base-smartsupp-learning, flow-knowledge-base-ask, flow-article-generation]
@@ -12,8 +12,8 @@ related: [job-knowledge-base-ingestion, job-knowledge-base-smartsupp-learning, f
 
 ## Purpose
 Gives customer-care staff a searchable memory of what Anela knows and has already told
-customers. Internal documents (product information, care guides) and exported customer chats are
-indexed into a vector store; a question in plain Czech returns an AI-written answer in the voice
+customers. Internal documents (product information, care guides) from SharePoint and customer
+chats from Heblo's Smartsupp mirror (weekly) are indexed into a vector store; a question in plain Czech returns an AI-written answer in the voice
 of an Anela skin-care advisor, with the sources it used and links to the products it recommends.
 Other Heblo features use the same store as their fact source, so what is in the knowledge base
 also shapes Smartsupp reply drafts, AI-written articles and leaflets.
