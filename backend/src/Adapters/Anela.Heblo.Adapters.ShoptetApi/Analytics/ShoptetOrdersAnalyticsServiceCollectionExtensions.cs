@@ -44,12 +44,7 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
 
         services.AddShoptetOrdersPersistenceServices(connectionString, maxPoolSize);
 
-        var requestsPerSecond = configuration.GetValue<double?>(
-            $"{ShoptetOrdersSyncOptions.ConfigurationKey}:RequestsPerSecond") ?? 3.0;
-
-        // Singleton: the throttle is the process-wide pacer for the Shoptet API, so every call the
-        // sync makes has to queue behind the same clock.
-        services.AddSingleton(new ShoptetApiThrottle(requestsPerSecond));
+        services.TryAddShoptetApiThrottle(configuration);
         services.TryAddTimeProvider();
 
         services.AddHttpClient<IShoptetOrderAnalyticsClient, ShoptetOrderAnalyticsClient>((sp, client) =>
@@ -75,6 +70,26 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
         services.AddScoped<ShoptetOrdersSyncJob>();
         services.AddScoped<IRecurringJob, ShoptetOrdersSyncJob>();
 
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the process-wide Shoptet pacer once. Singleton: the API token has a single
+    /// rate-limit budget, so the sync and every adapter client (packing, shipments, order status)
+    /// have to queue behind the same clock. The rate stays on the existing
+    /// <c>ShoptetOrdersSync:RequestsPerSecond</c> knob so there is only one value to tune.
+    /// </summary>
+    public static IServiceCollection TryAddShoptetApiThrottle(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        if (services.Any(d => d.ServiceType == typeof(ShoptetApiThrottle)))
+            return services;
+
+        var requestsPerSecond = configuration.GetValue<double?>(
+            $"{ShoptetOrdersSyncOptions.ConfigurationKey}:RequestsPerSecond") ?? 3.0;
+
+        services.AddSingleton(new ShoptetApiThrottle(requestsPerSecond));
         return services;
     }
 

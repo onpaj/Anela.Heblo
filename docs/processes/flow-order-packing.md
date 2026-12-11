@@ -21,7 +21,7 @@ owns:
   - backend/src/Anela.Heblo.Persistence/Repositories/Packaging/PackageRepository.cs
   - backend/src/Anela.Heblo.Persistence/Features/Packaging/PackageConfiguration.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/Orders/ShoptetApiPackingOrderClient.cs
-verified_at: "72542a99b"
+verified_at: "7434cd0d0"
 related:
   - sync-tracking-numbers
   - calc-packing-statistics
@@ -189,6 +189,13 @@ not present in any appsettings file.
   query in the Metabase-readiness investigation — 2026-09-24.
 
 ## Known quirks
+- **Shoptet 429s are retried, not surfaced** (#4545). The order and shipment HttpClients share the
+  process-wide `ShoptetApiThrottle` with background Shoptet jobs and retry `429 too-many-requests`
+  up to 3 times, honouring `Retry-After` (capped at 30 s), before the error reaches the packer.
+  Only 429 is retried — Shoptet rejects it unprocessed, so re-sending `POST /api/shipments` is safe;
+  5xx and timeouts still fail the scan as before. Under a rate-limit burst a scan gets slower
+  rather than failing with 500/503. On 2026-10-21 08:19–08:35 UTC a burst of 15 Shoptet 429s
+  failed 7 ScanOrder/CompletePacking requests before this existed.
 - **Packer check runs after the shipment is created.** `ShipmentCreationService` validates
   `packingUserId` only after `POST /api/shipments` succeeded, so an ineligible packer leaves a live
   Shoptet shipment with no `Packages` rows and the desk shows an error. A re-scan then finds the

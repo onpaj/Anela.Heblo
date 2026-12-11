@@ -7,7 +7,7 @@ owns:
   - backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/Analytics/**
   - backend/src/Anela.Heblo.Persistence.ShoptetOrders/**
   - backend/tools/Anela.Heblo.ShoptetOrdersBackfill/**
-verified_at: "5e993f9e2"
+verified_at: "7434cd0d0"
 related: [sync-ga4-aggregates, sync-flexi-analytics, calc-bundle-sales-expansion]
 ---
 
@@ -90,7 +90,9 @@ warning.
 **Requests.** All requests are paced by a process-wide `ShoptetApiThrottle` at
 `RequestsPerSecond` (3). A 429, a 5xx, or a network error or timeout is retried up to
 `MaxRetryAttempts` (5) times with 1, 2, 4, 8 and 16 s back-off, and a 429 also pushes back the shared
-pacer. Each request has a `RequestTimeoutSeconds` (60) timeout. Paging is strict: a missing
+pacer. The same throttle instance also paces every Shoptet adapter client (orders, shipments, stock,
+products, invoices, customers, price lists) via `ShoptetApiThrottleHandler`, so the sync and the
+warehouse flows spend one rate-limit budget and a 429 on any of them backs all of them off. Each request has a `RequestTimeoutSeconds` (60) timeout. Paging is strict: a missing
 paginator, an empty page before the last one, or fewer rows than `totalCount` throws instead of
 advancing the cursor or watermark.
 
@@ -173,7 +175,7 @@ lines. Product-level revenue sums line prices before order-level discounts.
 | `ShoptetOrdersSync:BackfillWindowDays` | 31 | Creation-time window size. |
 | `ShoptetOrdersSync:BackfillMaxMinutesPerRun` | 240 | Backfill time budget per run. |
 | `ShoptetOrdersSync:BatchSize` | 200 | Orders per `SaveChanges`. |
-| `ShoptetOrdersSync:RequestsPerSecond` | 3.0 | Shoptet API pacing. |
+| `ShoptetOrdersSync:RequestsPerSecond` | 3.0 | Shoptet API pacing for the whole process — read even when the sync itself is unconfigured, because the adapter clients share the throttle. |
 | `ShoptetOrdersSync:MaxRetryAttempts` | 5 | Retries per request on 429, 5xx or network errors. |
 | `ShoptetOrdersSync:RequestTimeoutSeconds` | 60 | Per-request HTTP timeout. |
 | `ShoptetOrdersSync:JobTimeoutSeconds` | 18000 | Timeout for the whole run. |
@@ -223,9 +225,11 @@ lines. Product-level revenue sums line prices before order-level discounts.
   `v_product_sales_monthly`. Its component units are only in
   `v_product_set_component_units_monthly`. Adding the two double-counts. This is a different rule
   from Heblo's own sales expansion (`calc-bundle-sales-expansion`).
-- **The throttle only paces this sync.** `ShoptetApiThrottle` is shared within this sync only. The
-  packing and expedition clients use the same token but are not paced by it, so a heavy backfill
-  during working hours can still push the token into 429s for them.
+- **The throttle is shared process-wide, but has no priority lane.** Since #4545 the adapter
+  clients queue on the same `ShoptetApiThrottle`, so a packing call waits behind at most the
+  slots already queued (the sync is sequential, so usually one). There is no reserved budget for
+  interactive calls; they rely on the 429 retry in the adapter clients instead. A second Heblo
+  process (e.g. the backfill tool) on the same token is still not coordinated.
 - **`order_fact` can go stale.** If its refresh fails, the error is logged and the run still counts
   as successful, so Metabase keeps the previous snapshot until a later run refreshes it.
 - **Customer status is computed, not stored.** Changing the 365-day rule is a one-line edit in

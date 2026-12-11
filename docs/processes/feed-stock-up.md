@@ -15,7 +15,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/Logistics/Services/TransportBoxCompletionService.cs
   - backend/src/Anela.Heblo.Application/Features/Logistics/UseCases/GiftPackageManufacture/Services/GiftPackageManufactureService.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/ShoptetApiAdapterServiceCollectionExtensions.cs
-verified_at: "0b7b902c9"
+verified_at: "7434cd0d0"
 related: []
 ---
 
@@ -98,6 +98,10 @@ None.
 - **The Shoptet stock HttpClient retries transient failures** (`shoptet-stock` resilience
   handler, `MaxRetryAttempts` 3 = up to 4 attempts, 8 s per attempt) and that handler also wraps the PATCH. A PATCH that
   timed out after Shoptet applied it can be re-sent by the retry. (Read from code, not observed.)
+- **Each stock attempt first waits on the shared `ShoptetApiThrottle`** (#4545, inner
+  `ShoptetApiThrottleHandler`), and that wait counts against the 8 s per-attempt timeout. While
+  another caller's 429 has pushed the throttle out (up to 30 s from `Retry-After`), stock attempts
+  can time out and burn retries.
 - **`docs/features/stock-up-process.md` is outdated**: it describes Playwright browser
   automation, pre-submit and post-verify Shoptet checks and a 2-minute completion interval.
   The current code uses the REST API, has no Shoptet-side checks and runs every minute.
