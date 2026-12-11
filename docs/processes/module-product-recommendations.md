@@ -51,4 +51,4 @@ from this module yet; the knowledge base is the planned consumer.
 - `backend/src/Anela.Heblo.Domain/Features/ProductRecommendations/ProductRecommendation.cs` — entity and input normalisation
 - `backend/src/Anela.Heblo.Application/Features/ProductRecommendations/` — handlers, contracts, family key resolver
 - `backend/src/Anela.Heblo.API/Controllers/ProductRecommendationsController.cs` — endpoints
-- `frontend/src/components/catalog/detail/tabs/Recommendations/` — tab UI
+- `frontend/src/components/catalog/detail/tabs/RecommendationsTab/` — tab UI

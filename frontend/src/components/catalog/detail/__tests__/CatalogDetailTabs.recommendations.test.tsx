@@ -15,7 +15,7 @@ jest.mock("../tabs/UsageTab", () => () => <div />);
 jest.mock("../tabs/CompositionTab", () => () => <div />);
 jest.mock("../tabs/MaterialDocumentsTab", () => () => <div />);
 jest.mock("../tabs/PifDocumentsTab", () => () => <div />);
-jest.mock("../tabs/Recommendations/RecommendationsTab", () => () => <div />);
+jest.mock("../tabs/RecommendationsTab/RecommendationsTab", () => () => <div />);
 
 const renderTabs = (type: ProductType, canRead: boolean) => {
   (usePermissionsContext as jest.Mock).mockReturnValue({

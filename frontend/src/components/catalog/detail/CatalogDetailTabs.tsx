@@ -19,8 +19,8 @@ import UsageTab from "./tabs/UsageTab";
 import CompositionTab from "./tabs/CompositionTab";
 import MaterialDocumentsTab from "./tabs/MaterialDocumentsTab";
 import PifDocumentsTab from "./tabs/PifDocumentsTab";
-import RecommendationsTab from "./tabs/Recommendations/RecommendationsTab";
-import { RECOMMENDATIONS_READ } from "./tabs/Recommendations/permissions";
+import RecommendationsTab from "./tabs/RecommendationsTab/RecommendationsTab";
+import { RECOMMENDATIONS_READ } from "./tabs/RecommendationsTab/permissions";
 import { usePermissionsContext } from "../../../auth/PermissionsContext";
 
 interface CatalogDetailTabsProps {
