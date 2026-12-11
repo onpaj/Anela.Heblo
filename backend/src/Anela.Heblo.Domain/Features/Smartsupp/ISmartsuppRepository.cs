@@ -49,8 +49,10 @@ public interface ISmartsuppRepository
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Conversations (any status) whose last message is at or before the cutoff, oldest first.
-    /// Conversations without a last message are excluded.
+    /// Conversations (any status) whose last activity is at or before the cutoff, oldest first.
+    /// Last activity is the newest stored message's CreatedAt, falling back to
+    /// <see cref="SmartsuppConversation.LastMessageAt"/> when no message is stored.
+    /// Conversations with neither are excluded.
     /// </summary>
     Task<List<SettledConversationRef>> ListSettledConversationRefsAsync(
         DateTime lastMessageBeforeUtc,

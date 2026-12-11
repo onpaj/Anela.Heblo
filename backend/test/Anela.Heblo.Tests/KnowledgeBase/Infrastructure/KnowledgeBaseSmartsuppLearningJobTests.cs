@@ -47,10 +47,11 @@ public class KnowledgeBaseSmartsuppLearningJobTests
             .ReturnsAsync(new IndexDocumentResponse { Status = DocumentStatus.Indexed, WasDuplicate = false });
     }
 
-    private KnowledgeBaseSmartsuppLearningJob CreateJob(int cap = 300, int settleHours = 24) => new(
+    private KnowledgeBaseSmartsuppLearningJob CreateJob(
+        int cap = 300, int settleHours = 24, ILogger<KnowledgeBaseSmartsuppLearningJob>? logger = null) => new(
         _source.Object, _scopeFactory.Object, _statusChecker.Object, _repository.Object,
         Options.Create(new KnowledgeBaseOptions { SmartsuppLearning = new SmartsuppLearningOptions { MaxConversationsPerRun = cap, SettleDelayHours = settleHours } }),
-        _time, NullLogger<KnowledgeBaseSmartsuppLearningJob>.Instance);
+        _time, logger ?? NullLogger<KnowledgeBaseSmartsuppLearningJob>.Instance);
 
     private void Settled(params (string Id, DateTime At)[] conversations)
     {
@@ -104,6 +105,44 @@ public class KnowledgeBaseSmartsuppLearningJobTests
 
         Assert.NotNull(cutoff);
         Assert.InRange(cutoff!.Value, Now.AddHours(-24).AddMinutes(-1), Now.AddHours(-24).AddMinutes(1));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_LogsWarning_WhenNoSettledConversationsFound()
+    {
+        // Arrange: prod logs keep only Warning+, so an empty source must be visible there.
+        Settled();
+        var logger = new Mock<ILogger<KnowledgeBaseSmartsuppLearningJob>>();
+
+        // Act
+        await CreateJob(logger: logger.Object).ExecuteAsync();
+
+        // Assert
+        logger.Verify(l => l.Log(
+            LogLevel.Warning,
+            It.IsAny<EventId>(),
+            It.Is<It.IsAnyType>((v, _) => v.ToString()!.Contains("no settled conversations")),
+            It.IsAny<Exception?>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DoesNotLogWarning_WhenSettledConversationsExist()
+    {
+        // Arrange
+        Settled(("c-1", LastMessage));
+        var logger = new Mock<ILogger<KnowledgeBaseSmartsuppLearningJob>>();
+
+        // Act
+        await CreateJob(logger: logger.Object).ExecuteAsync();
+
+        // Assert
+        logger.Verify(l => l.Log(
+            LogLevel.Warning,
+            It.IsAny<EventId>(),
+            It.IsAny<It.IsAnyType>(),
+            It.IsAny<Exception?>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Never);
     }
 
     [Fact]
