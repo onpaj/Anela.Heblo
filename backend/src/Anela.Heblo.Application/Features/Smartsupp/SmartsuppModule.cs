@@ -1,4 +1,5 @@
 using Anela.Heblo.Application.Common.Behaviors;
+using Anela.Heblo.Application.Features.Smartsupp.Contracts;
 using Anela.Heblo.Application.Features.Smartsupp.Infrastructure;
 using Anela.Heblo.Application.Features.Smartsupp.Pipeline;
 using Anela.Heblo.Application.Features.Smartsupp.Presence;
@@ -23,6 +24,7 @@ public static class SmartsuppModule
     {
         services.AddScoped<ISmartsuppRepository, SmartsuppRepository>();
         services.AddScoped<ISmartsuppContactEnricher, SmartsuppContactEnricher>();
+        services.AddScoped<ISmartsuppConversationExportSource, SmartsuppConversationExportSource>();
         services.AddScoped<ISmartsuppPresenceRepository, SmartsuppPresenceRepository>();
         services.AddScoped<ISmartsuppPresenceService, SmartsuppPresenceService>();
         services.AddScoped<ISmartsuppWebhookAuditRepository, SmartsuppWebhookAuditRepository>();
