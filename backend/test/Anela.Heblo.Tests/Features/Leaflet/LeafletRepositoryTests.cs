@@ -157,6 +157,72 @@ public class LeafletDocumentRepositoryTests : IDisposable
         Assert.Null(after);
     }
 
+    // Each case: a filter containing a LIKE wildcard (% or _) must match the literal filename
+    // only, never the "decoy" whose name would match if the character were left unescaped.
+    // Backslash cases live in LeafletDocumentRepositoryPagedTests (real PostgreSQL): the EF
+    // InMemory provider's LIKE emulation mishandles an escaped escape character
+    // (it evaluates  a\b LIKE 'a\\b' ESCAPE '\'  as false), so it cannot verify that path.
+    [Theory]
+    [InlineData("50%off", "promo-50%off.pdf", "promo-50Xoff.pdf")]
+    [InlineData("a_b", "photo-a_b.jpg", "photo-aXb.jpg")]
+    [InlineData("100%_", "sale-100%_.png", "sale-100XY.png")]
+    [InlineData("%", "discount%.pdf", "discount.pdf")]
+    [InlineData("_", "img_01.jpg", "img01.jpg")]
+    public async Task GetDocumentsPagedAsync_FilenameFilter_TreatsLikeMetacharactersLiterally(
+        string filter, string literalMatch, string decoy)
+    {
+        // Arrange
+        var matching = MakePagedDocument(literalMatch);
+        var nonMatching = MakePagedDocument(decoy);
+        await _context.LeafletDocuments.AddRangeAsync(matching, nonMatching);
+        await _context.SaveChangesAsync();
+
+        // Act
+        var (items, total) = await _repository.GetDocumentsPagedAsync(
+            pageNumber: 1, pageSize: 10, sortBy: "Filename", sortDescending: false,
+            filenameFilter: filter, statusFilter: null, contentTypeFilter: null);
+
+        // Assert
+        Assert.Equal(1, total);
+        var single = Assert.Single(items);
+        Assert.Equal(matching.Id, single.Id);
+        Assert.Equal(literalMatch, single.Filename);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task GetDocumentsPagedAsync_NullOrEmptyFilenameFilter_ReturnsAllDocuments(string? filter)
+    {
+        // Arrange
+        await _context.LeafletDocuments.AddRangeAsync(
+            MakePagedDocument("first%.pdf"),
+            MakePagedDocument("second_.pdf"),
+            MakePagedDocument("third\\.pdf"));
+        await _context.SaveChangesAsync();
+
+        // Act
+        var (items, total) = await _repository.GetDocumentsPagedAsync(
+            pageNumber: 1, pageSize: 10, sortBy: "Filename", sortDescending: false,
+            filenameFilter: filter, statusFilter: null, contentTypeFilter: null);
+
+        // Assert
+        Assert.Equal(3, total);
+        Assert.Equal(3, items.Count);
+    }
+
+    private static LeafletDocument MakePagedDocument(string filename) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            Filename = filename,
+            SourcePath = $"/leaflets/{filename}",
+            ContentType = "application/pdf",
+            ContentHash = Guid.NewGuid().ToString("N"),
+            IngestedAt = DateTime.UtcNow,
+            WordCount = 10
+        };
+
     [Fact(Skip = "Requires PostgreSQL with pgvector")]
     public async Task AddChunksAsync_inserts_chunks_with_embeddings()
     {
