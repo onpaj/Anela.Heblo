@@ -325,4 +325,184 @@ public class ManufactureOrderRepositoryTests
         items.Should().HaveCount(3);
         totalCount.Should().Be(10, "CountAsync must reflect all matching rows, not just the current page");
     }
+
+    // -----------------------------------------------------------------------
+    // GenerateOrderNumberAsync (issue #4650)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public async Task GenerateOrderNumberAsync_WithExistingSequence_ReturnsHighestPlusOne()
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+
+        context.ManufactureOrders.AddRange(CreateOrder("MO-2026-003"), CreateOrder("MO-2026-007"));
+        await context.SaveChangesAsync();
+
+        var result = await repository.GenerateOrderNumberAsync(2026);
+
+        result.Should().Be("MO-2026-008");
+    }
+
+    [Fact]
+    public async Task GenerateOrderNumberAsync_WhenSequenceIsNotNumeric_FallsBackToOne()
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+
+        context.ManufactureOrders.Add(CreateOrder("MO-2026-abc"));
+        await context.SaveChangesAsync();
+
+        var result = await repository.GenerateOrderNumberAsync(2026);
+
+        // Documents current behaviour: an unparsable latest number silently resets the sequence.
+        result.Should().Be("MO-2026-001");
+    }
+
+    [Fact]
+    public async Task GenerateOrderNumberAsync_WithEmptyTable_ReturnsFirstNumberForYear()
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+        var currentYear = DateTime.UtcNow.Year;
+
+        var result = await repository.GenerateOrderNumberAsync(currentYear);
+
+        result.Should().Be($"MO-{currentYear}-001");
+    }
+
+    [Fact]
+    public async Task GenerateOrderNumberAsync_WithOnlyPreviousYearOrders_StartsAtOneForRequestedYear()
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+
+        context.ManufactureOrders.AddRange(CreateOrder("MO-2025-041"), CreateOrder("MO-2025-042"));
+        await context.SaveChangesAsync();
+
+        var result = await repository.GenerateOrderNumberAsync(2026);
+
+        result.Should().Be("MO-2026-001");
+    }
+
+    [Fact]
+    public async Task GenerateOrderNumberAsync_IgnoresOtherYearsWhenComputingSequence()
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+
+        context.ManufactureOrders.AddRange(
+            CreateOrder("MO-2025-099"),
+            CreateOrder("MO-2026-002"),
+            CreateOrder("MO-2027-050"));
+        await context.SaveChangesAsync();
+
+        var result = await repository.GenerateOrderNumberAsync(2026);
+
+        result.Should().Be("MO-2026-003");
+    }
+
+    // -----------------------------------------------------------------------
+    // GetPlannedQuantitiesAsync (issue #4650)
+    // -----------------------------------------------------------------------
+
+    private static ManufactureOrder CreateOrderWithProducts(
+        string orderNumber,
+        ManufactureOrderState state,
+        params (string ProductCode, decimal PlannedQuantity)[] products)
+    {
+        var order = CreateOrder(orderNumber);
+        order.InitializeState(state, DateTime.UtcNow, "test");
+        order.Products = products.Select(p => new ManufactureOrderProduct
+        {
+            ProductCode = p.ProductCode,
+            ProductName = "Product " + p.ProductCode,
+            SemiProductCode = "SP-" + orderNumber,
+            PlannedQuantity = p.PlannedQuantity,
+            ActualQuantity = p.PlannedQuantity,
+        }).ToList();
+        return order;
+    }
+
+    [Fact]
+    public async Task GetPlannedQuantitiesAsync_SameProductAcrossOrders_SumsQuantities()
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+
+        context.ManufactureOrders.AddRange(
+            CreateOrderWithProducts("MO-2026-001", ManufactureOrderState.Planned, ("PROD-A", 10m), ("PROD-B", 4m)),
+            CreateOrderWithProducts("MO-2026-002", ManufactureOrderState.SemiProductManufactured, ("PROD-A", 2.5m)));
+        await context.SaveChangesAsync();
+
+        var result = await repository.GetPlannedQuantitiesAsync();
+
+        result.Should().HaveCount(2);
+        result["PROD-A"].Should().Be(12.5m);
+        result["PROD-B"].Should().Be(4m);
+    }
+
+    [Fact]
+    public async Task GetPlannedQuantitiesAsync_ProductInSingleOrder_ReturnsThatOrdersQuantity()
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+
+        context.ManufactureOrders.Add(
+            CreateOrderWithProducts("MO-2026-001", ManufactureOrderState.Planned, ("PROD-A", 7m)));
+        await context.SaveChangesAsync();
+
+        var result = await repository.GetPlannedQuantitiesAsync();
+
+        result.Should().ContainSingle();
+        result["PROD-A"].Should().Be(7m);
+    }
+
+    [Fact]
+    public async Task GetPlannedQuantitiesAsync_WithNoOrders_ReturnsEmpty()
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+
+        var result = await repository.GetPlannedQuantitiesAsync();
+
+        result.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(ManufactureOrderState.Draft)]
+    [InlineData(ManufactureOrderState.Completed)]
+    [InlineData(ManufactureOrderState.Cancelled)]
+    public async Task GetPlannedQuantitiesAsync_ExcludesInactiveOrderStates(ManufactureOrderState inactiveState)
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+
+        context.ManufactureOrders.AddRange(
+            CreateOrderWithProducts("MO-2026-001", inactiveState, ("PROD-A", 100m), ("PROD-X", 5m)),
+            CreateOrderWithProducts("MO-2026-002", ManufactureOrderState.Planned, ("PROD-A", 3m)));
+        await context.SaveChangesAsync();
+
+        var result = await repository.GetPlannedQuantitiesAsync();
+
+        result.Should().ContainSingle();
+        result["PROD-A"].Should().Be(3m);
+    }
+
+    [Fact]
+    public async Task GetPlannedQuantitiesAsync_WithOnlyInactiveOrders_ReturnsEmpty()
+    {
+        await using var context = CreateContext();
+        var repository = new ManufactureOrderRepository(context);
+
+        context.ManufactureOrders.AddRange(
+            CreateOrderWithProducts("MO-2026-001", ManufactureOrderState.Draft, ("PROD-A", 1m)),
+            CreateOrderWithProducts("MO-2026-002", ManufactureOrderState.Completed, ("PROD-A", 2m)),
+            CreateOrderWithProducts("MO-2026-003", ManufactureOrderState.Cancelled, ("PROD-B", 3m)));
+        await context.SaveChangesAsync();
+
+        var result = await repository.GetPlannedQuantitiesAsync();
+
+        result.Should().BeEmpty();
+    }
 }
