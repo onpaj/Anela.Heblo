@@ -23,6 +23,42 @@ public class ProductRecommendationRepository : IProductRecommendationRepository
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<ProductRecommendation>> GetActiveByKeywordsAsync(
+        IReadOnlyCollection<string> keywords, CancellationToken ct)
+    {
+        if (keywords.Count == 0)
+            return [];
+
+        var lowered = keywords.Select(k => k.ToLowerInvariant()).Distinct().ToArray();
+
+        return await _context.ProductRecommendations
+            .FromSql($"""
+                SELECT r.*
+                FROM public."ProductRecommendations" r
+                WHERE NOT r."IsDeleted"
+                  AND EXISTS (SELECT 1 FROM unnest(r."Keywords") k WHERE lower(k) = ANY({lowered}))
+                """)
+            .AsNoTracking()
+            .OrderByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.Id)
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<ProductRecommendation>> GetActiveByProductKeysAsync(
+        RecommendationKeyType keyType, IReadOnlyCollection<string> productKeys, CancellationToken ct)
+    {
+        if (productKeys.Count == 0)
+            return [];
+
+        var keys = productKeys.ToArray();
+        return await _context.ProductRecommendations
+            .AsNoTracking()
+            .Where(r => !r.IsDeleted && r.KeyType == keyType && keys.Contains(r.ProductKey))
+            .OrderByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.Id)
+            .ToListAsync(ct);
+    }
+
     public Task<ProductRecommendation?> GetActiveByIdAsync(int id, CancellationToken ct)
     {
         return _context.ProductRecommendations

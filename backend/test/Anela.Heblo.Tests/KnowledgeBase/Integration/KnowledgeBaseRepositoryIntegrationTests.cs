@@ -118,7 +118,8 @@ public class KnowledgeBaseRepositoryIntegrationTests : IAsyncLifetime
                 "DurationMs"          bigint NOT NULL,
                 "ProblemTags"             text[] NOT NULL DEFAULT '{}',
                 "ProductTags"             text[] NOT NULL DEFAULT '{}',
-                "RecommendedProductCodes" text[] NOT NULL DEFAULT '{}'
+                "RecommendedProductCodes" text[] NOT NULL DEFAULT '{}',
+                "RecommendationIds"       integer[] NOT NULL DEFAULT '{}'
             );
             """;
         await cmd.ExecuteNonQueryAsync();

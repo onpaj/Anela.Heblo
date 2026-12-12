@@ -191,4 +191,67 @@ public class ProductRecommendationRepositoryIntegrationTests : IAsyncLifetime
         filtered.Should().Equal("Alergie");
         limited.Should().HaveCount(1);
     }
+
+    [Fact]
+    public async Task GetActiveByKeywordsAsync_MatchesCaseInsensitively()
+    {
+        // Arrange
+        await SeedAsync(Make("AKL001", T1, ["Atopická pokožka"]));
+
+        // Act
+        await using var readContext = CreateContext();
+        var result = await new ProductRecommendationRepository(readContext)
+            .GetActiveByKeywordsAsync(["atopická pokožka"], CancellationToken.None);
+
+        // Assert
+        result.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task GetActiveByKeywordsAsync_ExcludesDeleted()
+    {
+        // Arrange
+        await SeedAsync(Make("AKL001", T1, ["Atopie"], deleted: true));
+
+        // Act
+        await using var readContext = CreateContext();
+        var result = await new ProductRecommendationRepository(readContext)
+            .GetActiveByKeywordsAsync(["atopie"], CancellationToken.None);
+
+        // Assert
+        result.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetActiveByKeywordsAsync_OrdersNewestFirst()
+    {
+        // Arrange
+        var ids = await SeedAsync(Make("AKL001", T1, ["Atopie"]), Make("AKL002", T2, ["Atopie"]));
+
+        // Act
+        await using var readContext = CreateContext();
+        var result = await new ProductRecommendationRepository(readContext)
+            .GetActiveByKeywordsAsync(["atopie"], CancellationToken.None);
+
+        // Assert
+        result.Select(r => r.Id).Should().Equal(ids[1], ids[0]);
+    }
+
+    [Fact]
+    public async Task GetActiveByProductKeysAsync_ReturnsOnlyRequestedActiveFamilies()
+    {
+        // Arrange
+        var ids = await SeedAsync(
+            Make("ABC001", T1),
+            Make("XYZ002", T1),
+            Make("ABC001", T2, deleted: true));
+
+        // Act
+        await using var readContext = CreateContext();
+        var result = await new ProductRecommendationRepository(readContext)
+            .GetActiveByProductKeysAsync(RecommendationKeyType.ProductFamily, ["ABC001"], CancellationToken.None);
+
+        // Assert
+        result.Select(r => r.Id).Should().Equal(ids[0]);
+    }
 }
