@@ -94,6 +94,19 @@ public class ProductRecommendationKnowledgeSourceTests
     }
 
     [Fact]
+    public async Task FindAsync_TagMatchWithoutCaseInsensitiveMatch_FallsBackToStoredKeyword()
+    {
+        // Arrange: the database matched the row but .NET ordinal comparison finds no tag
+        SetupKeywords(Row(1, "ABC001", "Jiné slovo"));
+
+        // Act
+        var result = await _source.FindAsync(["atopie"], [], 10, CancellationToken.None);
+
+        // Assert
+        result.Should().ContainSingle().Which.MatchedValue.Should().Be("Jiné slovo");
+    }
+
+    [Fact]
     public async Task FindAsync_EmptyInputs_DoesNotQuery()
     {
         // Act

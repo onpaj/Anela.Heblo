@@ -39,8 +39,10 @@ public class ProductRecommendationKnowledgeSource : IRecommendationKnowledgeSour
             {
                 if (!seenIds.Add(row.Id))
                     continue;
-                var tag = problemTags.First(t =>
-                    row.Keywords.Any(k => string.Equals(k, t, StringComparison.OrdinalIgnoreCase)));
+                var tag = problemTags.FirstOrDefault(t =>
+                    row.Keywords.Any(k => string.Equals(k, t, StringComparison.OrdinalIgnoreCase)))
+                    ?? row.Keywords.FirstOrDefault()
+                    ?? string.Empty;
                 results.Add(ToKnowledge(row, RecommendationMatchKind.Tag, tag));
             }
         }

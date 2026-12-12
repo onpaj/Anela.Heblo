@@ -104,8 +104,11 @@ On demand, no schedule:
    `RecommendationPromptFormatter` into the `{recommendations}` section of the prompt: per item
    `Řada <FAMILY> (<product names of the family>) — klíčová slova: …` plus the text, items
    separated by a blank line, or `(žádná)` when none. If a custom `AskQuestionSystemPrompt` lacks
-   `{recommendations}`, the section is appended to the end of the prompt and a warning is logged
-   once per process. The default prompt tells the model to prefer these vetted tips over general
+   `{recommendations}`, the intro text (`RecommendationsIntro`, the same one the default prompt uses)
+   plus the section are appended to the end of the prompt, and nothing is appended when there are
+   no recommendations; a warning is logged once per process. The recommendations section is
+   substituted last, so `{context}`/`{products}`/`{query}` tokens inside recommendation text are
+   not expanded. Product names in an entry are de-duplicated. The default prompt tells the model to prefer these vetted tips over general
    context. `AskQuestionSystemPrompt` gets `{context}`,
    `{products}`, `{query}` substituted; sent as system message + the question as user message.
 8. **Answer** by the KB-keyed chat client (`knowledge-base-answer`) = default Anthropic client

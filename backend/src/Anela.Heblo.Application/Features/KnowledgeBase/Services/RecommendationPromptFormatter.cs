@@ -8,6 +8,15 @@ namespace Anela.Heblo.Application.Features.KnowledgeBase.Services;
 public class RecommendationPromptFormatter
 {
     public const string Placeholder = "{recommendations}";
+
+    /// <summary>Labels the recommendation entries as verified customer-care knowledge; shared by the default prompt and the fallback append.</summary>
+    public const string RecommendationsIntro =
+        "Ověřená doporučení zákaznické péče Anela (řady produktů a jejich\n" +
+        "klíčová slova). Jsou to prověřené rady od kolegyň ze zákaznické péče –\n" +
+        "pokud se k dotazu hodí, upřednostni je před obecnými informacemi\n" +
+        "z kontextu a produkty z nich odkazuj stejným způsobem jako ostatní\n" +
+        "(název produktu jako odkaz s jeho kódem):";
+
     private const string NoneText = "(žádná)";
 
     private static int _missingPlaceholderWarned;
@@ -31,7 +40,7 @@ public class RecommendationPromptFormatter
         return string.Join("\n\n", items.Select(item => FormatItem(item, products)));
     }
 
-    public string Apply(string systemPrompt, string section)
+    public string Apply(string systemPrompt, string section, bool hasRecommendations)
     {
         if (systemPrompt.Contains(Placeholder))
         {
@@ -45,7 +54,9 @@ public class RecommendationPromptFormatter
                 Placeholder);
         }
 
-        return $"{systemPrompt}\n\n{section}";
+        return hasRecommendations
+            ? $"{systemPrompt}\n\n{RecommendationsIntro}\n{section}"
+            : systemPrompt;
     }
 
     private static string FormatItem(
@@ -55,7 +66,8 @@ public class RecommendationPromptFormatter
         var names = products.Values
             .Where(p => p.ProductCode.StartsWith(item.ProductFamily, StringComparison.OrdinalIgnoreCase))
             .OrderBy(p => p.ProductCode, StringComparer.Ordinal)
-            .Select(p => p.ProductName);
+            .Select(p => p.ProductName)
+            .Distinct();
 
         return $"Řada {item.ProductFamily} ({string.Join(", ", names)}) — klíčová slova: {string.Join(", ", item.Keywords)}\n{item.Text}";
     }

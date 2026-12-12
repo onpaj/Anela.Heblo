@@ -56,16 +56,51 @@ public class RecommendationPromptFormatterTests
     [Fact]
     public void Apply_ReplacesPlaceholder()
     {
-        var result = _formatter.Apply("Před {recommendations} po", "SEKCE");
+        var result = _formatter.Apply("Před {recommendations} po", "SEKCE", hasRecommendations: true);
 
         Assert.Equal("Před SEKCE po", result);
     }
 
     [Fact]
-    public void Apply_AppendsWhenPlaceholderMissing()
+    public void Apply_PlaceholderMissing_AppendsIntroAndSection()
     {
-        var result = _formatter.Apply("Prompt bez placeholderu", "SEKCE");
+        var result = _formatter.Apply("Prompt bez placeholderu", "SEKCE", hasRecommendations: true);
 
-        Assert.Equal("Prompt bez placeholderu\n\nSEKCE", result);
+        Assert.Equal($"Prompt bez placeholderu\n\n{RecommendationPromptFormatter.RecommendationsIntro}\nSEKCE", result);
+    }
+
+    [Fact]
+    public void Apply_PlaceholderMissingAndNoRecommendations_AppendsNothing()
+    {
+        var result = _formatter.Apply("Prompt bez placeholderu", "(žádná)", hasRecommendations: false);
+
+        Assert.Equal("Prompt bez placeholderu", result);
+    }
+
+    [Fact]
+    public void Apply_PlaceholderPresentAndNoRecommendations_RendersZadna()
+    {
+        var result = _formatter.Apply("Před {recommendations} po", "(žádná)", hasRecommendations: false);
+
+        Assert.Equal("Před (žádná) po", result);
+    }
+
+    [Fact]
+    public void Format_DuplicateProductNames_ListedOnce()
+    {
+        var products = new Dictionary<string, ProductEnrichmentEntry>
+        {
+            ["MAS009001"] = new() { ProductCode = "MAS009001", ProductName = "Klidné nožky" },
+            ["MAS009002"] = new() { ProductCode = "MAS009002", ProductName = "Klidné nožky" },
+            ["MAS009003"] = new() { ProductCode = "MAS009003", ProductName = "Jiné nožky" },
+        };
+        var items = new List<RecommendationKnowledge>
+        {
+            new() { Id = 1, ProductFamily = "MAS009", Text = "T", Keywords = ["x"] },
+        };
+
+        var result = _formatter.Format(items, products);
+
+        Assert.StartsWith("Řada MAS009 (Klidné nožky, Jiné nožky) —", result);
     }
 }

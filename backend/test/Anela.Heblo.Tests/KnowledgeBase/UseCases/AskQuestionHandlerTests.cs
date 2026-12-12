@@ -336,6 +336,19 @@ public class AskQuestionHandlerTests
     }
 
     [Fact]
+    public async Task Ask_RecommendationTextWithPlaceholders_IsNotExpanded()
+    {
+        SetupEmptyCache();
+        SetupSearchWithChunk();
+        SetupRecommendations(Rec(text: "Zeptejte se: {query} a {products}"));
+        var prompt = CapturePrompt();
+
+        await CreateHandler().Handle(new AskQuestionRequest { Question = "SECRETQ", TopK = 5 }, default);
+
+        Assert.Contains("Zeptejte se: {query} a {products}", prompt());
+    }
+
+    [Fact]
     public async Task Ask_PassesProblemTagsAndMatchedFamiliesToSource()
     {
         _enrichmentCache

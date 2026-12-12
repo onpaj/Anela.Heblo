@@ -79,11 +79,13 @@ public class AskQuestionHandler : IRequestHandler<AskQuestionRequest, AskQuestio
         var productTable = string.Join("\n", productLookup.Values.OrderBy(p => p.ProductCode).Select(p => $"{p.ProductCode} | {p.ProductName}"));
 
         var recommendationSection = _recommendationFormatter.Format(recommendations, productLookup);
-        var systemPrompt = _recommendationFormatter
-            .Apply(_options.AskQuestionSystemPrompt, recommendationSection)
+        // Recommendations are substituted last so tokens inside their text are not expanded.
+        var promptWithContext = _options.AskQuestionSystemPrompt
             .Replace("{context}", context)
             .Replace("{products}", productTable)
             .Replace("{query}", request.Question);
+        var systemPrompt = _recommendationFormatter.Apply(
+            promptWithContext, recommendationSection, recommendations.Count > 0);
 
         var messages = new List<ChatMessage>
         {

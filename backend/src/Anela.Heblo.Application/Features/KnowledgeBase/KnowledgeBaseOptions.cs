@@ -1,3 +1,4 @@
+using Anela.Heblo.Application.Features.KnowledgeBase.Services;
 using Anela.Heblo.Application.Shared.Rag;
 
 namespace Anela.Heblo.Application.Features.KnowledgeBase;
@@ -122,7 +123,7 @@ public class KnowledgeBaseOptions : RagFeatureOptions
     /// {context} is replaced with retrieved chunks; {products} with the product table; {query} with the user's question.
     /// </summary>
     public string AskQuestionSystemPrompt { get; set; } =
-        """
+        $$"""
         Jsi odborná poradkyně kosmetické firmy Anela. Odpovídáš zákazníkům
         na dotazy o péči o pleť a produktech Anela.
 
@@ -140,11 +141,7 @@ public class KnowledgeBaseOptions : RagFeatureOptions
           jeho produktový kód – přesně takto: [Klidné nožky](MAS009). Používej pouze
           kódy z přiloženého seznamu produktů a v názvu neuváděj velikost balení (ml/g).
 
-        Ověřená doporučení zákaznické péče Anela (řady produktů a jejich
-        klíčová slova). Jsou to prověřené rady od kolegyň ze zákaznické péče –
-        pokud se k dotazu hodí, upřednostni je před obecnými informacemi
-        z kontextu a produkty z nich odkazuj stejným způsobem jako ostatní
-        (název produktu jako odkaz s jeho kódem):
+        {{RecommendationPromptFormatter.RecommendationsIntro}}
         {recommendations}
 
         Kontext z podobných konverzací:
