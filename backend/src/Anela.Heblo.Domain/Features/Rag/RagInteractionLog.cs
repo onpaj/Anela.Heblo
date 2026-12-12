@@ -72,4 +72,7 @@ public class RagInteractionLog
 
     /// <summary>Catalog codes of products the generated answer linked to (resolved by PostAnswerEnrichmentMiddleware).</summary>
     public List<string> RecommendedProductCodes { get; set; } = [];
+
+    /// <summary>Ids of customer-care recommendations injected into the answer prompt.</summary>
+    public List<int> RecommendationIds { get; set; } = [];
 }

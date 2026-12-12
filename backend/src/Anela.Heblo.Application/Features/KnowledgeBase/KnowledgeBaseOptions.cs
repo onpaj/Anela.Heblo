@@ -140,6 +140,13 @@ public class KnowledgeBaseOptions : RagFeatureOptions
           jeho produktový kód – přesně takto: [Klidné nožky](MAS009). Používej pouze
           kódy z přiloženého seznamu produktů a v názvu neuváděj velikost balení (ml/g).
 
+        Ověřená doporučení zákaznické péče Anela (řady produktů a jejich
+        klíčová slova). Jsou to prověřené rady od kolegyň ze zákaznické péče –
+        pokud se k dotazu hodí, upřednostni je před obecnými informacemi
+        z kontextu a produkty z nich odkazuj stejným způsobem jako ostatní
+        (název produktu jako odkaz s jeho kódem):
+        {recommendations}
+
         Kontext z podobných konverzací:
         {context}
 

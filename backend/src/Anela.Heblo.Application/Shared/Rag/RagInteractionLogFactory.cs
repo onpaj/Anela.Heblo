@@ -34,6 +34,7 @@ public static class RagInteractionLogFactory
             ProblemTags = recorder.ProblemTags.ToList(),
             ProductTags = recorder.ProductTags.ToList(),
             RecommendedProductCodes = recorder.RecommendedProductCodes.ToList(),
+            RecommendationIds = recorder.RecommendationIds.ToList(),
         };
     }
 }

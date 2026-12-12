@@ -59,6 +59,7 @@ public static class KnowledgeBaseModule
         services.AddScoped<IKnowledgeBaseRepository, KnowledgeBaseRepository>();
         services.AddMemoryCache();
         services.AddScoped<ProductFamilyMatcher>();
+        services.AddSingleton<RecommendationPromptFormatter>();
         services.AddScoped<IQuestionTagLibrary, QuestionTagLibrary>();
         services.AddScoped<IProblemTagVocabulary>(sp => (QuestionTagLibrary)sp.GetRequiredService<IQuestionTagLibrary>());
 
