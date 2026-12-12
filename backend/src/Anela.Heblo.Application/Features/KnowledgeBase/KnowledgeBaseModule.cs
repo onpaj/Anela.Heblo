@@ -58,6 +58,7 @@ public static class KnowledgeBaseModule
         // Repository (real EF Core implementation lives in the Persistence layer)
         services.AddScoped<IKnowledgeBaseRepository, KnowledgeBaseRepository>();
         services.AddMemoryCache();
+        services.AddScoped<ProductFamilyMatcher>();
         services.AddScoped<IQuestionTagLibrary, QuestionTagLibrary>();
         services.AddScoped<IProblemTagVocabulary>(sp => (QuestionTagLibrary)sp.GetRequiredService<IQuestionTagLibrary>());
 
