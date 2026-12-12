@@ -57,7 +57,9 @@ Mapping: `CustomerGroup` ← `customerGroup.name`, `PriceList` ← `priceList.na
   based order lookup was removed and no GUID-based one exists.
 - Guest checkout dominates (69% of orders have no `customerGuid`, `shoptet-api.md` §3.16,
   2026-09-22), so most chat visitors cannot be resolved to a customer at all.
-- Live call on every card load, no caching, no retry.
+- Live call on every card load, no caching. The client retries `429 too-many-requests` only (up to
+  3 times, honouring `Retry-After`) and is paced by the shared `ShoptetApiThrottle` (#4545); other
+  failures are not retried.
 
 ## Code entry points
 - `backend/src/Anela.Heblo.Application/Features/ShoptetCustomers/IShoptetCustomerClient.cs` — contract

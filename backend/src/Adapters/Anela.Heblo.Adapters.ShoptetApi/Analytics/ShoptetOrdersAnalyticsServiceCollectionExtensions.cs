@@ -1,3 +1,4 @@
+using System.Globalization;
 using Anela.Heblo.Adapters.ShoptetApi.Orders;
 using Anela.Heblo.Domain.Features.BackgroundJobs;
 using Anela.Heblo.Persistence.ShoptetOrders;
@@ -44,12 +45,7 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
 
         services.AddShoptetOrdersPersistenceServices(connectionString, maxPoolSize);
 
-        var requestsPerSecond = configuration.GetValue<double?>(
-            $"{ShoptetOrdersSyncOptions.ConfigurationKey}:RequestsPerSecond") ?? 3.0;
-
-        // Singleton: the throttle is the process-wide pacer for the Shoptet API, so every call the
-        // sync makes has to queue behind the same clock.
-        services.AddSingleton(new ShoptetApiThrottle(requestsPerSecond));
+        services.TryAddShoptetApiThrottle(configuration);
         services.TryAddTimeProvider();
 
         services.AddHttpClient<IShoptetOrderAnalyticsClient, ShoptetOrderAnalyticsClient>((sp, client) =>
@@ -76,6 +72,48 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
         services.AddScoped<IRecurringJob, ShoptetOrdersSyncJob>();
 
         return services;
+    }
+
+    /// <summary>
+    /// Registers the process-wide Shoptet pacer once. Singleton: the API token has a single
+    /// rate-limit budget, so the sync and every adapter client (packing, shipments, order status)
+    /// have to queue behind the same clock. The rate stays on the existing
+    /// <c>ShoptetOrdersSync:RequestsPerSecond</c> knob so there is only one value to tune.
+    /// </summary>
+    public static IServiceCollection TryAddShoptetApiThrottle(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        if (services.Any(d => d.ServiceType == typeof(ShoptetApiThrottle)))
+            return services;
+
+        services.AddSingleton(new ShoptetApiThrottle(ReadRequestsPerSecond(configuration)));
+        return services;
+    }
+
+    private const double DefaultRequestsPerSecond = 3.0;
+
+    /// <summary>
+    /// The throttle now registers in every deployment (via <c>AddShoptetApiAdapter</c>), so a bad
+    /// value here must not take the API down at boot: anything that is not a positive finite number
+    /// falls back to the default with a warning instead of reaching the throwing constructor.
+    /// </summary>
+    private static double ReadRequestsPerSecond(IConfiguration configuration)
+    {
+        var key = $"{ShoptetOrdersSyncOptions.ConfigurationKey}:RequestsPerSecond";
+        var raw = configuration[key];
+        if (string.IsNullOrWhiteSpace(raw))
+            return DefaultRequestsPerSecond;
+
+        if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            && double.IsFinite(value)
+            && value > 0)
+            return value;
+
+        LogStartupWarning(
+            $"{key} is '{raw}', which is not a positive number; Shoptet API pacing falls back to "
+            + $"{DefaultRequestsPerSecond.ToString(CultureInfo.InvariantCulture)} requests/s.");
+        return DefaultRequestsPerSecond;
     }
 
     private static bool IsParseableConnectionString(string value, out string error)

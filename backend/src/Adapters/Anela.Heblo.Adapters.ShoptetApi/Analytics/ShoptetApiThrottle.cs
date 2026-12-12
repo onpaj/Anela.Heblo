@@ -26,6 +26,9 @@ public sealed class ShoptetApiThrottle
         _minInterval = TimeSpan.FromSeconds(1d / requestsPerSecond);
     }
 
+    /// <summary>Spacing between requests; exposed for registration tests.</summary>
+    internal TimeSpan MinInterval => _minInterval;
+
     public async Task WaitAsync(CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
