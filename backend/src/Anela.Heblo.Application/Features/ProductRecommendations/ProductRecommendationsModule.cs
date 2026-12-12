@@ -1,3 +1,5 @@
+using Anela.Heblo.Application.Features.KnowledgeBase.Contracts;
+using Anela.Heblo.Application.Features.ProductRecommendations.Infrastructure;
 using Anela.Heblo.Application.Features.ProductRecommendations.Services;
 using Anela.Heblo.Domain.Features.ProductRecommendations;
 using Anela.Heblo.Persistence.ProductRecommendations;
@@ -11,6 +13,7 @@ namespace Anela.Heblo.Application.Features.ProductRecommendations
         {
             services.AddScoped<IProductRecommendationRepository, ProductRecommendationRepository>();
             services.AddScoped<ProductFamilyKeyResolver>();
+            services.AddScoped<IRecommendationKnowledgeSource, ProductRecommendationKnowledgeSource>();
 
             // MediatR handlers are automatically registered by MediatR scan
 
