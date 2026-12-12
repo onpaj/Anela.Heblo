@@ -121,6 +121,7 @@ const KeywordChipInput: React.FC<KeywordChipInputProps> = ({ value, onChange }) 
             isListOpen && activeIndex >= 0 ? optionId(activeIndex) : undefined
           }
           type="text"
+          placeholder="např. atopická pokožka"
           value={input}
           maxLength={MAX_KEYWORD_LENGTH}
           onChange={(e) => {

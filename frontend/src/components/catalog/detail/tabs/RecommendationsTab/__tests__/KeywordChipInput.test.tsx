@@ -33,6 +33,11 @@ describe("KeywordChipInput", () => {
     });
   });
 
+  it("shows the tag-style placeholder", () => {
+    render(<Harness />);
+    expect(screen.getByPlaceholderText("např. atopická pokožka")).toBeInTheDocument();
+  });
+
   it("adds trimmed keyword on Enter", async () => {
     render(<Harness />);
     await userEvent.type(input(), "  mastná pleť  {enter}");

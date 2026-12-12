@@ -1,3 +1,4 @@
+using Anela.Heblo.Application.Features.ProductRecommendations.Contracts;
 using Anela.Heblo.Application.Features.Article.Contracts;
 using Anela.Heblo.Application.Features.Smartsupp.Contracts;
 using Anela.Heblo.Application.Features.KnowledgeBase.Pipeline;
@@ -58,6 +59,7 @@ public static class KnowledgeBaseModule
         services.AddScoped<IKnowledgeBaseRepository, KnowledgeBaseRepository>();
         services.AddMemoryCache();
         services.AddScoped<IQuestionTagLibrary, QuestionTagLibrary>();
+        services.AddScoped<IProblemTagVocabulary>(sp => (QuestionTagLibrary)sp.GetRequiredService<IQuestionTagLibrary>());
 
         services.AddSingleton<IProductEnrichmentCache, ProductEnrichmentCache>();
 
