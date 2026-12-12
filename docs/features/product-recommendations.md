@@ -7,7 +7,7 @@ Process doc: `docs/processes/module-product-recommendations.md`
 
 Customer care records lasting knowledge about a product family ("suitable for allergic skin", "not recommended during pregnancy", "pairs well with X"). It is customer-care knowledge meant to feed future knowledge-base answers, **not** an internal dated note, so it is deliberately separate from the Journal (Deník): own table, own permissions, own UI.
 
-This phase covers capturing only. Nothing reads recommendations back into the knowledge base yet.
+Recommendations are captured here and used in knowledge-base answers; see `docs/superpowers/specs/2026-12-12-recommendations-in-kb-answers-design.md` and `docs/processes/flow-knowledge-base-ask.md`.
 
 ## Family key rule
 
@@ -46,5 +46,5 @@ The permissions are **not seeded into any group**. After deploy, on **staging an
 
 ## Next phase
 
-- Use recommendations in knowledge-base answers (`AskKnowledgeBase`): inject the family's recommendations and match on keywords.
+- ~~Use recommendations in knowledge-base answers (`AskKnowledgeBase`)~~ — done, see `docs/superpowers/specs/2026-12-12-recommendations-in-kb-answers-design.md`.
 - Possibly a `Material` key type with full material code in `ProductKey`.
