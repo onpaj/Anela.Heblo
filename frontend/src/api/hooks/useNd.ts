@@ -6,7 +6,7 @@ import {
 } from "../generated/api-client";
 import { manufacturingStockAnalysisKeys } from "./useManufacturingStockAnalysis";
 
-export interface SetNdVariables {
+interface SetNdVariables {
   productCode: string;
   isNd: boolean;
 }

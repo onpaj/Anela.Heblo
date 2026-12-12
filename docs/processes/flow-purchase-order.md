@@ -22,7 +22,7 @@ owns:
   - frontend/src/components/pages/PurchaseOrder*.tsx
   - frontend/src/components/purchase-orders/**
   - frontend/src/api/hooks/usePurchaseOrders.ts
-verified_at: "5866d8dd9"
+verified_at: "776372bfa"
 related:
   - calc-purchase-stock-analysis
 ---
