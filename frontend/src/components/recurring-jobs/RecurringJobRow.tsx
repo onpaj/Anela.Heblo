@@ -1,6 +1,7 @@
 import React from 'react';
 import { RefreshCw, ToggleLeft, ToggleRight, Play, Pencil, Check, X } from 'lucide-react';
 import { RecurringJobDto } from '../../api/hooks/useRecurringJobs';
+import { describeCron } from './describeCron';
 
 export interface RecurringJobRowProps {
   job: RecurringJobDto;
@@ -36,6 +37,8 @@ const RecurringJobRow: React.FC<RecurringJobRowProps> = ({
   formatDate
 }) => {
   const jobLabel = job.displayName || job.jobName;
+  const cronDescription = describeCron(job.cronExpression, job.timeZoneId);
+  const draftDescription = isEditingCron ? describeCron(cronDraft, job.timeZoneId) : null;
 
   return (
     <tr data-testid="recurring-job-row" className="hover:bg-gray-50 dark:hover:bg-white/5">
@@ -83,13 +86,26 @@ const RecurringJobRow: React.FC<RecurringJobRowProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
+            {draftDescription && !cronEditError && (
+              <span
+                data-testid="cron-draft-description"
+                className={`text-xs ${draftDescription.isValid ? 'text-gray-500 dark:text-graphite-muted' : 'text-red-600 dark:text-red-400'}`}
+              >
+                {draftDescription.text}
+              </span>
+            )}
             {cronEditError && (
               <span className="text-xs text-red-600 dark:text-red-400">{cronEditError}</span>
             )}
           </div>
         ) : (
           <div className="flex items-center gap-1 group">
-            <span className="font-mono">{job.cronExpression || '-'}</span>
+            <span
+              className={`font-mono${cronDescription ? ' cursor-help underline decoration-dotted underline-offset-2' : ''}`}
+              title={cronDescription?.text}
+            >
+              {job.cronExpression || '-'}
+            </span>
             <button
               onClick={() => onStartCronEdit(job)}
               aria-label={`Upravit CRON výraz pro ${jobLabel}`}
