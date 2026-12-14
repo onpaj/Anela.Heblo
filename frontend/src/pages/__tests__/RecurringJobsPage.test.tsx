@@ -254,3 +254,41 @@ describe('RecurringJobsPage row actions', () => {
     expect(screen.queryByRole('textbox', { name: 'CRON výraz' })).not.toBeInTheDocument();
   });
 });
+
+describe('RecurringJobsPage CRON description', () => {
+  it('shows a human-readable CRON description as a tooltip with the job time zone', () => {
+    // Arrange & Act
+    render(<RecurringJobsPage />);
+
+    // Assert
+    expect(screen.getByText('0 2 * * *')).toHaveAttribute('title', 'At 02:00 (Europe/Prague)');
+  });
+
+  it('previews the description of the CRON draft while editing', async () => {
+    // Arrange
+    render(<RecurringJobsPage />);
+    await userEvent.click(screen.getByRole('button', { name: 'Upravit CRON výraz pro Photobank Index' }));
+    const input = screen.getByRole('textbox', { name: 'CRON výraz' });
+
+    // Act
+    await userEvent.clear(input);
+    await userEvent.type(input, '15 6 * * *');
+
+    // Assert
+    expect(screen.getByTestId('cron-draft-description')).toHaveTextContent('At 06:15 (Europe/Prague)');
+  });
+
+  it('flags an invalid CRON draft while editing', async () => {
+    // Arrange
+    render(<RecurringJobsPage />);
+    await userEvent.click(screen.getByRole('button', { name: 'Upravit CRON výraz pro Photobank Index' }));
+    const input = screen.getByRole('textbox', { name: 'CRON výraz' });
+
+    // Act
+    await userEvent.clear(input);
+    await userEvent.type(input, 'nonsense');
+
+    // Assert
+    expect(screen.getByTestId('cron-draft-description')).toHaveTextContent('Neplatný výraz CRON');
+  });
+});
