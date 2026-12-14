@@ -51,6 +51,7 @@ const mockJobs = [
 const statusCalls: unknown[] = [];
 const triggerCalls: unknown[] = [];
 const cronCalls: unknown[] = [];
+let mockCronSaveError: Error | null = null;
 
 jest.mock('../../api/hooks/useRecurringJobs', () => {
   const actual = jest.requireActual('../../api/generated/api-client');
@@ -71,7 +72,10 @@ jest.mock('../../api/hooks/useRecurringJobs', () => {
       isPending: false,
     }),
     useUpdateRecurringJobCronMutation: () => ({
-      mutateAsync: (args: unknown) => { cronCalls.push(args); return Promise.resolve(); },
+      mutateAsync: (args: unknown) => {
+        cronCalls.push(args);
+        return mockCronSaveError ? Promise.reject(mockCronSaveError) : Promise.resolve();
+      },
       isPending: false,
     }),
   };
@@ -256,6 +260,10 @@ describe('RecurringJobsPage row actions', () => {
 });
 
 describe('RecurringJobsPage CRON description', () => {
+  afterEach(() => {
+    mockCronSaveError = null;
+  });
+
   it('shows a human-readable CRON description as a tooltip with the job time zone', () => {
     // Arrange & Act
     render(<RecurringJobsPage />);
@@ -290,5 +298,23 @@ describe('RecurringJobsPage CRON description', () => {
 
     // Assert
     expect(screen.getByTestId('cron-draft-description')).toHaveTextContent('Neplatný výraz CRON');
+  });
+
+  it('clears a save error and resumes the draft preview once the draft is edited', async () => {
+    // Arrange
+    mockCronSaveError = new Error('Neplatný CRON výraz');
+    render(<RecurringJobsPage />);
+    await userEvent.click(screen.getByRole('button', { name: 'Upravit CRON výraz pro Photobank Index' }));
+    const input = screen.getByRole('textbox', { name: 'CRON výraz' });
+    await userEvent.type(input, '{Enter}');
+    expect(await screen.findByText('Neplatný CRON výraz')).toBeInTheDocument();
+
+    // Act
+    await userEvent.clear(input);
+    await userEvent.type(input, '15 6 * * *');
+
+    // Assert
+    expect(screen.queryByText('Neplatný CRON výraz')).not.toBeInTheDocument();
+    expect(screen.getByTestId('cron-draft-description')).toHaveTextContent('At 06:15 (Europe/Prague)');
   });
 });
