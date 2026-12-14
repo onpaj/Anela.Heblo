@@ -5,8 +5,12 @@ describe('describeCron', () => {
     expect(describeCron('30 1 * * *')).toEqual({ isValid: true, text: 'At 01:30' });
   });
 
-  test('describes a six-field (seconds) Hangfire expression', () => {
-    expect(describeCron('0 0 2 * * *')).toEqual({ isValid: true, text: 'At 02:00' });
+  test('rejects a six-field (seconds) expression the backend cannot parse', () => {
+    expect(describeCron('0 0 2 * * *')).toEqual({ isValid: false, text: 'Neplatný výraz CRON' });
+  });
+
+  test('rejects a @macro expression the backend cannot parse', () => {
+    expect(describeCron('@daily')).toEqual({ isValid: false, text: 'Neplatný výraz CRON' });
   });
 
   test('appends the time zone when provided', () => {

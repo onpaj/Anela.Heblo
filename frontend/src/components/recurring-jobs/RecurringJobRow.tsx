@@ -106,6 +106,7 @@ const RecurringJobRow: React.FC<RecurringJobRowProps> = ({
             >
               {job.cronExpression || '-'}
             </span>
+            {cronDescription && <span className="sr-only">{cronDescription.text}</span>}
             <button
               onClick={() => onStartCronEdit(job)}
               aria-label={`Upravit CRON výraz pro ${jobLabel}`}
