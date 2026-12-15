@@ -58,6 +58,20 @@ public class ShoptetCustomerOrderSourceTests
         result.Truncated.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "{}")]
+    [InlineData(HttpStatusCode.OK, "{\"data\":null}")]
+    public async Task FindByEmail_EmptyOrMissingPage_IsNotReportedAsTruncated(HttpStatusCode status, string body)
+    {
+        var source = Build(_ => Json(body, status));
+
+        var result = await source.FindByEmailAsync("jana@example.cz", maxPages: 4);
+
+        result.Orders.Should().BeEmpty();
+        result.Truncated.Should().BeFalse();
+        _requests.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task GetByCode_MapsDetail()
     {
@@ -132,6 +146,18 @@ public class ShoptetCustomerOrderSourceTests
 
         history.Should().ContainSingle().Which.Text.Should().Be("Stav změněn na Vyřizuje se");
         _requests.Single().RequestUri!.PathAndQuery.Should().Be("/api/orders/2026001/history?system=true");
+    }
+
+    [Fact]
+    public async Task GetSystemHistory_EntryWithoutSystemFlag_IsDropped()
+    {
+        var source = Build(_ => Json("""
+            {"data":{"orderHistory":[
+              {"id":3,"creationTime":"2026-12-01T12:00:00+0100","text":"Interní poznámka","type":"system","user":{"id":"x@anela.cz","name":"Staff"}}
+            ]}}
+            """));
+
+        (await source.GetSystemHistoryAsync("2026001")).Should().BeEmpty();
     }
 
     [Fact]

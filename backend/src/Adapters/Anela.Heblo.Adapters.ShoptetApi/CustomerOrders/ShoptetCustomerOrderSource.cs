@@ -44,8 +44,9 @@ public class ShoptetCustomerOrderSource : ICustomerOrderSource
             var url = $"/api/orders?email={encodedEmail}&itemsPerPage={ItemsPerPage}&page={page}";
             var parsed = await GetAsync<ShoptetCustomerOrderListResponse>(url, ct);
             var data = parsed?.Data;
+            // A 404 or empty body means there is nothing more to read, not that the page cap was hit.
             if (data is null)
-                break;
+                return result;
 
             result.Orders.AddRange(data.Orders.Select(o => new CustomerOrderListEntry
             {
