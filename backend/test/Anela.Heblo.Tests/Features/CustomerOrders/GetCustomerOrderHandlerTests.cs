@@ -108,6 +108,19 @@ public class GetCustomerOrderHandlerTests
     }
 
     [Fact]
+    public async Task ShipmentsFailure_StillReturnsOrderWithHistory_FlaggedTrackingUnavailable()
+    {
+        _source.Setup(s => s.GetActivePackagesAsync("2026001", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("503"));
+
+        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001" }, default);
+
+        result.Success.Should().BeTrue();
+        result.Order!.TrackingUnavailable.Should().BeTrue();
+        result.Order.StatusHistory.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task ShoptetFailure_ReturnsShoptetApiError()
     {
         _source.Setup(s => s.GetSystemHistoryAsync("2026001", It.IsAny<CancellationToken>()))

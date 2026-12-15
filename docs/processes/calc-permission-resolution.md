@@ -22,7 +22,7 @@ owns:
   - frontend/src/auth/PermissionsContext.tsx
   - frontend/src/auth/accessMatrix.generated.ts
   - frontend/src/api/hooks/usePermissions.ts
-verified_at: "3530b9b04"
+verified_at: "880b93ef5"
 related: [flow-user-access-onboarding]
 ---
 
@@ -65,7 +65,7 @@ Two developer-run steps produce the inputs (not scheduled, not run at deploy):
 ## Data flow
 **A. Catalogue of permissions (build time)**
 1. `access-matrix.json` (repo root) is the single hand-edited source: `baseRole`
-   (`heblo_user`), `features` (48 keys such as `Warehouse_Packaging`, each with Czech `label`,
+   (`heblo_user`), `features` (50 keys such as `Warehouse_Packaging`, each with Czech `label`,
    optional `hasWrite` / `hasAdmin`), `menuPaths` (frontend route → required permissions), and
    `seedGroups` (16 starter groups).
 2. `AccessMatrixGen` writes five generated files: `Feature.generated.cs` (the `Feature` enum),
@@ -143,7 +143,7 @@ super user's panel shows only their group permissions.
 | Key | Repo default | Meaning |
 |---|---|---|
 | `access-matrix.json` → `baseRole` | `heblo_user` | Permission every active user gets; required by the default policy |
-| `access-matrix.json` → `features[]` | 47 features | The catalogue; edit + regenerate to add a permission |
+| `access-matrix.json` → `features[]` | 50 features (latest: `Customer_Orders`, read-only, checked in the CustomerOrders MCP handlers) | The catalogue; edit + regenerate to add a permission |
 | `access-matrix.json` → `seedGroups[]` | 16 groups | Bootstrap content only (see quirks) |
 | `PermissionResolver.CacheTtl` (code constant) | 5 min | How long a user's permission set is reused |
 | Entra app role `super_user` on the API app registration | assigned in Entra, not in repo | Break-glass full access |

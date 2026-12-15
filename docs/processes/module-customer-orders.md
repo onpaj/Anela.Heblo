@@ -52,8 +52,9 @@ Shoptet REST API, GET only, through `ShoptetCustomerOrderSource` (its own typed 
 - `GET /api/orders/{code}/history?system=true`
 - `GET /api/shipments?orderCode=`
 
-A 404 means none (null or empty). Any other non-2xx raises `HttpRequestException`, which the handlers turn into
-`ShoptetApiError`. Exception messages never carry the query string, so the e-mail never reaches the logs.
+A 404 means none (null or empty). The handlers turn any other non-2xx, an unparsable body, or an HttpClient timeout into
+`ShoptetApiError` (`CustomerOrderShoptetCalls.IsStoreFailure`). A cancellation requested by the caller is passed through. The shipments call is best-effort:
+if it fails, the order is returned with `TrackingUnavailable = true`. Exception messages never carry the query string, so the e-mail never reaches the logs.
 
 ## Dependencies
 - Reads from: nothing in Heblo. It deliberately does not use `IEshopOrderClient`, which mixes reads with writes.
@@ -67,6 +68,8 @@ A 404 means none (null or empty). Any other non-2xx raises `HttpRequestException
   which Heblo creates in the Balení flow. Orders shipped outside that flow may have none.
 - History includes only entries with `system=true` (Shoptet-generated, e.g. status changes).
   Entries written by staff or by Heblo through the API are dropped, because they can hold internal notes.
+- E-mail input must be a plain ASCII address: no leading or doubled dots, a TLD of 2+ letters, no `/ # & = * % ?`.
+  An IDN domain is accepted only in punycode (`xn--`).
 - Cash-desk orders have no e-mail (`shoptet-api.md` §3.16) and can only be found by order number.
 - A new permission does not reach existing groups automatically; grant it in `/admin/access`.
 

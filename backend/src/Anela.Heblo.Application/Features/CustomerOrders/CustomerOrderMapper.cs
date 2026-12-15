@@ -23,7 +23,8 @@ public static class CustomerOrderMapper
     public static CustomerOrderDto ToDto(
         CustomerOrderRecord order,
         IReadOnlyList<CustomerOrderPackage> packages,
-        IReadOnlyList<CustomerOrderHistoryEntry>? history = null)
+        IReadOnlyList<CustomerOrderHistoryEntry>? history = null,
+        bool trackingUnavailable = false)
     {
         return new CustomerOrderDto
         {
@@ -55,6 +56,7 @@ public static class CustomerOrderMapper
                     ShipmentStatus = p.ShipmentStatus,
                 })
                 .ToList(),
+            TrackingUnavailable = trackingUnavailable,
             StatusHistory = (history ?? [])
                 .OrderBy(h => h.CreatedAt)
                 .Select(h => new CustomerOrderStatusChangeDto { At = h.CreatedAt, Text = h.Text })

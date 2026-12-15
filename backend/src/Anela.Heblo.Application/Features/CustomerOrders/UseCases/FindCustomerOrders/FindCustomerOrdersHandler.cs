@@ -48,7 +48,7 @@ public class FindCustomerOrdersHandler : IRequestHandler<FindCustomerOrdersReque
                 ? await FindByCodeAsync(orderCode, email, cancellationToken)
                 : await FindByEmailAsync(email!, CustomerOrderLookupRules.ClampLimit(request.Limit), cancellationToken);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (CustomerOrderShoptetCalls.IsStoreFailure(ex, cancellationToken))
         {
             _logger.LogWarning(ex, "Customer order lookup failed against Shoptet");
             return new FindCustomerOrdersResponse(ErrorCodes.ShoptetApiError, new Dictionary<string, string>
@@ -64,10 +64,10 @@ public class FindCustomerOrdersHandler : IRequestHandler<FindCustomerOrdersReque
         if (order is null || (email is not null && !CustomerOrderLookupRules.EmailMatches(order.Email, email)))
             return new FindCustomerOrdersResponse();
 
-        var packages = await _source.GetActivePackagesAsync(order.Code, ct);
+        var (packages, trackingUnavailable) = await CustomerOrderShoptetCalls.GetPackagesAsync(_source, order.Code, _logger, ct);
         return new FindCustomerOrdersResponse
         {
-            Orders = [CustomerOrderMapper.ToDto(order, packages)],
+            Orders = [CustomerOrderMapper.ToDto(order, packages, trackingUnavailable: trackingUnavailable)],
             TotalMatches = 1,
         };
     }
@@ -94,8 +94,8 @@ public class FindCustomerOrdersHandler : IRequestHandler<FindCustomerOrdersReque
             if (order is null || !CustomerOrderLookupRules.EmailMatches(order.Email, email))
                 continue;
 
-            var packages = await _source.GetActivePackagesAsync(order.Code, ct);
-            response.Orders.Add(CustomerOrderMapper.ToDto(order, packages));
+            var (packages, trackingUnavailable) = await CustomerOrderShoptetCalls.GetPackagesAsync(_source, order.Code, _logger, ct);
+            response.Orders.Add(CustomerOrderMapper.ToDto(order, packages, trackingUnavailable: trackingUnavailable));
         }
 
         return response;

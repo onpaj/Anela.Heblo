@@ -16,13 +16,19 @@ public static partial class CustomerOrderLookupRules
     public const int MaxListPages = 4;
 
     private const int MaxEmailLength = 254;
+    private const int MaxLocalPartLength = 64;
 
-    // One address: no whitespace, exactly one '@', a dot in the domain, and no wildcard or list characters.
-    [GeneratedRegex(@"^[^\s@*%?,;<>()\[\]\\""]+@[^\s@*%?,;<>()\[\]\\""]+\.[^\s@*%?,;<>()\[\]\\""]+$")]
+    // One plain ASCII address. Local part: dot-separated atoms of letters, digits and _ + ' -
+    // (no leading, trailing or doubled dots). Domain: dot-separated labels of letters, digits and
+    // inner hyphens, ending in an alphabetic TLD of 2+ letters or a punycode (xn--) TLD.
+    // Everything else is rejected, including wildcards (* % ?), lists (, ;), whitespace and
+    // URL/query characters (/ # & =). Unicode (IDN) domains in Unicode form are rejected;
+    // the punycode form is accepted.
+    [GeneratedRegex(@"^[A-Za-z0-9_+'\-]+(?:\.[A-Za-z0-9_+'\-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?\.)+(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9\-]{1,59})\z")]
     private static partial Regex EmailPattern();
 
     // Shoptet order codes are digits (e.g. 2026001234), occasionally with a letter prefix or dash.
-    [GeneratedRegex(@"^[A-Za-z0-9\-]{1,32}$")]
+    [GeneratedRegex(@"^[A-Za-z0-9\-]{1,32}\z")]
     private static partial Regex OrderCodePattern();
 
     /// <summary>Trimmed, lower-cased e-mail, or null when blank.</summary>
@@ -39,7 +45,10 @@ public static partial class CustomerOrderLookupRules
     }
 
     public static bool IsValidEmail(string normalizedEmail) =>
-        normalizedEmail.Length <= MaxEmailLength && EmailPattern().IsMatch(normalizedEmail);
+        normalizedEmail.Length <= MaxEmailLength
+        && normalizedEmail.All(char.IsAscii)
+        && normalizedEmail.IndexOf('@') is > 0 and <= MaxLocalPartLength
+        && EmailPattern().IsMatch(normalizedEmail);
 
     public static bool IsValidOrderCode(string normalizedCode) => OrderCodePattern().IsMatch(normalizedCode);
 

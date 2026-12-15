@@ -198,6 +198,56 @@ public class FindCustomerOrdersHandlerTests
     }
 
     [Fact]
+    public async Task ShipmentsFailure_StillReturnsOrder_FlaggedTrackingUnavailable()
+    {
+        SetupOrder(Order("2026001", "jana@example.cz"), "2026001");
+        _source.Setup(s => s.GetActivePackagesAsync("2026001", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("delivery api disabled"));
+
+        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001" }, default);
+
+        result.Success.Should().BeTrue();
+        var order = result.Orders.Should().ContainSingle().Subject;
+        order.TrackingUnavailable.Should().BeTrue();
+        order.Tracking.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task HttpClientTimeout_ReturnsShoptetApiError()
+    {
+        _source.Setup(s => s.GetByCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException("timeout"));
+
+        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001" }, default);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ShoptetApiError);
+    }
+
+    [Fact]
+    public async Task UnparsableResponse_ReturnsShoptetApiError()
+    {
+        _source.Setup(s => s.FindByEmailAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new System.Text.Json.JsonException("bad"));
+
+        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { CustomerEmail = "jana@example.cz" }, default);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ShoptetApiError);
+    }
+
+    [Fact]
+    public async Task CallerCancellation_IsNotSwallowed()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        _source.Setup(s => s.GetByCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException(cts.Token));
+
+        var act = () => CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001" }, cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
     public async Task ShoptetFailure_ReturnsShoptetApiError()
     {
         _source.Setup(s => s.GetByCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))

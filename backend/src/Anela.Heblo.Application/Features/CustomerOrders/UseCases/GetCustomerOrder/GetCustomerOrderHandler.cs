@@ -51,12 +51,12 @@ public class GetCustomerOrderHandler : IRequestHandler<GetCustomerOrderRequest, 
                 });
             }
 
-            var packages = await _source.GetActivePackagesAsync(order.Code, cancellationToken);
+            var (packages, trackingUnavailable) = await CustomerOrderShoptetCalls.GetPackagesAsync(_source, order.Code, _logger, cancellationToken);
             var history = await _source.GetSystemHistoryAsync(order.Code, cancellationToken);
 
-            return new GetCustomerOrderResponse { Order = CustomerOrderMapper.ToDto(order, packages, history) };
+            return new GetCustomerOrderResponse { Order = CustomerOrderMapper.ToDto(order, packages, history, trackingUnavailable) };
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (CustomerOrderShoptetCalls.IsStoreFailure(ex, cancellationToken))
         {
             _logger.LogWarning(ex, "Customer order {OrderCode} lookup failed against Shoptet", orderCode);
             return new GetCustomerOrderResponse(ErrorCodes.ShoptetApiError, new Dictionary<string, string>

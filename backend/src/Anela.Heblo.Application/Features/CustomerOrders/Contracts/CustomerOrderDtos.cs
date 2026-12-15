@@ -19,6 +19,9 @@ public class CustomerOrderDto
     public List<CustomerOrderItemDto> Items { get; set; } = new();
     public List<CustomerOrderTrackingDto> Tracking { get; set; } = new();
 
+    /// <summary>True when the shipments lookup failed, so an empty <see cref="Tracking"/> does not mean "not shipped yet".</summary>
+    public bool TrackingUnavailable { get; set; }
+
     /// <summary>Filled by GetCustomerOrder only; empty in FindCustomerOrders results.</summary>
     public List<CustomerOrderStatusChangeDto> StatusHistory { get; set; } = new();
 }
