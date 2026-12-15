@@ -87,6 +87,10 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 
 [module-configuration](module-configuration.md) — Tells the Heblo web app which version and environment it is talking to (shown in the status bar) and lets it notice a new deployment and offer a refresh.
 
+## customer-orders
+
+[module-customer-orders](module-customer-orders.md) — Read-only lookup of a customer's e-shop orders (status, items, payment, shipping, tracking, status history) for the Customer Care agent over Heblo MCP, by exact order number and/or exact e-mail.
+
 ## dashboard
 
 [module-dashboard](module-dashboard.md) — The personal home page (Dashboard) — a per-user, reorderable grid of tiles that each show one live number or short list from another Heblo module.

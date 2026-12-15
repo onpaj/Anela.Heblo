@@ -104,6 +104,7 @@ public class ErrorHandlingTests
         var reportingErrors = errorCodes.Where(code => code >= 3900 && code < 4000).ToList(); // 39XX range (Reporting)
         var marketingAdsErrors = errorCodes.Where(code => code >= 4000 && code < 4100).ToList(); // 40XX range (Marketing Ads proposals)
         var productRecommendationErrors = errorCodes.Where(code => code >= 4100 && code < 4200).ToList(); // 41XX range (Product Recommendations)
+        var customerOrdersErrors = errorCodes.Where(code => code >= 4200 && code < 4300).ToList(); // 42XX range (Customer orders lookup)
         var externalServiceErrors = errorCodes.Where(code => code >= 9000 && code < 9100).ToList(); // 90XX range
 
         // Ensure we have some errors in the expected categories
@@ -138,6 +139,7 @@ public class ErrorHandlingTests
         Assert.True(reportingErrors.Count > 0, "Should have Reporting errors in 39XX range");
         Assert.True(marketingAdsErrors.Count > 0, "Should have Marketing Ads errors in 40XX range");
         Assert.True(productRecommendationErrors.Count > 0, "Should have Product Recommendations errors in 41XX range");
+        Assert.True(customerOrdersErrors.Count > 0, "Should have Customer orders errors in 42XX range");
         Assert.True(externalServiceErrors.Count > 0, "Should have external service errors in 90XX range");
 
         // Ensure all error codes fall into defined module ranges
@@ -146,7 +148,7 @@ public class ErrorHandlingTests
                               configErrors.Count + journalErrors.Count + analyticsErrors.Count +
                               fileStorageErrors.Count + backgroundJobsErrors.Count + knowledgeBaseErrors.Count +
                               shoptetOrdersErrors.Count + dataQualityErrors.Count + marketingErrors.Count +
-                              articleErrors.Count + leafletErrors.Count + photobankErrors.Count + smartsuppErrors.Count + inventoryErrors.Count + range29xxErrors.Count + packagingErrors.Count + catalogDocumentsErrors.Count + authorizationErrors.Count + labelIdentificationErrors.Count + overtimeErrors.Count + mindMapErrors.Count + productPricingErrors.Count + marketingPerformanceErrors.Count + pricingErrors.Count + reportingErrors.Count + marketingAdsErrors.Count + productRecommendationErrors.Count + externalServiceErrors.Count;
+                              articleErrors.Count + leafletErrors.Count + photobankErrors.Count + smartsuppErrors.Count + inventoryErrors.Count + range29xxErrors.Count + packagingErrors.Count + catalogDocumentsErrors.Count + authorizationErrors.Count + labelIdentificationErrors.Count + overtimeErrors.Count + mindMapErrors.Count + productPricingErrors.Count + marketingPerformanceErrors.Count + pricingErrors.Count + reportingErrors.Count + marketingAdsErrors.Count + productRecommendationErrors.Count + customerOrdersErrors.Count + externalServiceErrors.Count;
 
         Assert.Equal(errorCodes.Count, categorizedCount);
     }

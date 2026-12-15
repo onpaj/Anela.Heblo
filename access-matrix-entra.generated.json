@@ -161,6 +161,16 @@
       "value": "customer.smartsupp.read"
     },
     {
+      "id": "b19326f7-b50f-5949-a17b-f30591c18210",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Customer_Orders Read",
+      "displayName": "customer.orders.read",
+      "isEnabled": true,
+      "value": "customer.orders.read"
+    },
+    {
       "id": "c808bc57-5064-5ad7-9265-07c2a93f0159",
       "allowedMemberTypes": [
         "User"
@@ -856,6 +866,7 @@
         "customer.knowledge_base.read",
         "customer.knowledge_base.write",
         "customer.smartsupp.read",
+        "customer.orders.read",
         "purchase.purchase_orders.read",
         "purchase.purchase_orders.write",
         "purchase.invoice_classification.read",

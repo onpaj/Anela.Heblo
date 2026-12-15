@@ -378,6 +378,21 @@ to. Same restriction as `GET /api/products/snapshot` (§4.3) and `GET /api/price
 **A full-history export therefore has to be paged**: `GET /api/orders` windowed by creation time
 to enumerate codes, then one `GET /api/orders/{code}` per order for the line items.
 
+### 3.11a Customer-care order lookup: endpoints relied on (2026-12-15, ANE-13)
+
+The MCP order lookup (`ShoptetCustomerOrderSource`, `docs/processes/module-customer-orders.md`) makes
+**GET calls only**, using shapes already documented here:
+
+| Call | Section | How the lookup uses it |
+|---|---|---|
+| `GET /api/orders?email=&itemsPerPage=50&page=` | §3.8 | `email` is an exact, case-insensitive match. Heblo re-checks every returned `email` anyway and caps the scan at 4 pages. The list is not ordered, so Heblo sorts by `creationTime`. |
+| `GET /api/orders/{code}` | §3.9 | Status, `paid` (nullable), `price.withVat`/`currencyCode`, `paymentMethod.name`, `shipping.name`, `items[]`. A 404 means no order. |
+| `GET /api/orders/{code}/history?system=true` | §7 | Only `system: true` entries are kept (Shoptet-generated status changes). Staff and API remarks can be internal, so they are dropped even if the filter is ignored. |
+| `GET /api/shipments?orderCode=` | §11 | Packages of non-dead shipments (`canceled`, `cancel_requested`, `deleted` and `request_failed` are excluded), with `trackingNumber`/`trackingUrl`. A 404 means no shipments. |
+
+Not yet exercised against the live store: the `system=true` query filter on the history endpoint. The
+client-side filter makes the lookup safe either way. Record the observed behaviour here after the first staging run.
+
 ### 3.12 GET /api/orders/changes — the edit/delete log
 
 ```

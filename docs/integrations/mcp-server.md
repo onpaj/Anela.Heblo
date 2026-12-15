@@ -1,6 +1,6 @@
 # MCP Server
 
-The application exposes MCP tools for AI assistants to query catalog data, manufacturing orders, perform batch calculations, user-directory lookups, meeting notes, pricing simulations, month-grain reporting data (GA4, Shoptet, Flexi), and marketing ads (agents' data, proposals, agent runs and approvals).
+The application exposes MCP tools for AI assistants to query catalog data, manufacturing orders, perform batch calculations, user-directory lookups, meeting notes, pricing simulations, month-grain reporting data (GA4, Shoptet, Flexi), read-only customer order lookups for customer care, and marketing ads (agents' data, proposals, agent runs and approvals).
 
 ## Available Tools
 
@@ -79,6 +79,14 @@ The application exposes MCP tools for AI assistants to query catalog data, manuf
 The catalogue (17 datasets) lives in `Application/Features/Reporting/Catalog/`. Payroll, raw tables, per-customer rows and `v_product_pair_monthly` (17 s per month — needs materialising) are deliberately not exposed.
 
 **Operations:** after deploy, grant the three roles in `/admin/access` (staging first, then production). `seedGroups` only apply to a fresh database.
+
+**Customer Orders (2)**: read-only, for the Customer Care agent answering customer e-mails. Both tools require the `Customer_Orders` permission (`customer.orders.read`). The permission is enforced in the MediatR handlers, not in the tool. Data is read live from Shoptet with GET requests only, so nothing in the store is ever changed. Lookups are **exact match only**: one complete order number and/or one complete e-mail (case-insensitive). Wildcards, partial values and listing across customers are rejected. When an order number and an e-mail are both given, they must belong to the same order. Otherwise `FindCustomerOrders` returns no orders and `GetCustomerOrder` returns `[CustomerOrderNotFound]`, the same answer as for a missing order.
+- `FindCustomerOrders`: `orderNumber` and/or `customerEmail`, optional `limit` (1-10, default 5). Returns the newest orders first, with `TotalMatches` and `MoreOrdersMayExist`. Each order has its number, date, status, items (name, variant, quantity), total + currency, paid flag, payment method, shipping method and tracking (number, URL, shipment status) once a carrier label exists.
+- `GetCustomerOrder`: `orderNumber`, optional `customerEmail`. Returns the same fields plus `StatusHistory`, which contains only the Shoptet-generated history entries (status changes). Entries written by staff are never returned.
+
+The tools never return the customer's e-mail, phone, addresses, notes or remarks, purchase prices or margins, the admin URL or the payment link. See `docs/processes/module-customer-orders.md`.
+
+**Operations:** after deploying this feature, grant `customer.orders.read` in `/admin/access` (staging first, then production) to the group or service identity used by the Customer Care agent. `seedGroups` adds it only to `Spravce` on a fresh database.
 
 ## Implementation
 

@@ -1,5 +1,6 @@
 using System.Text;
 using Anela.Heblo.Adapters.ShoptetApi.Analytics;
+using Anela.Heblo.Adapters.ShoptetApi.CustomerOrders;
 using Anela.Heblo.Adapters.ShoptetApi.Customers;
 using Anela.Heblo.Adapters.ShoptetApi.EshopUrl;
 using Anela.Heblo.Adapters.ShoptetApi.Expedition;
@@ -10,6 +11,7 @@ using Anela.Heblo.Adapters.ShoptetApi.Pricing;
 using Anela.Heblo.Adapters.ShoptetApi.Products;
 using Anela.Heblo.Adapters.ShoptetApi.Shipments;
 using Anela.Heblo.Adapters.ShoptetApi.Stock;
+using Anela.Heblo.Application.Features.CustomerOrders.Contracts;
 using Anela.Heblo.Application.Features.Packaging.Contracts;
 using Anela.Heblo.Application.Features.ShipmentLabels;
 using Anela.Heblo.Application.Features.ShoptetCustomers;
@@ -154,6 +156,14 @@ public static class ShoptetApiAdapterServiceCollectionExtensions
         });
 
         services.AddHttpClient<IShipmentClient, ShoptetShipmentClient>((sp, client) =>
+        {
+            var settings = sp.GetRequiredService<IOptions<ShoptetApiSettings>>().Value;
+            client.BaseAddress = new Uri(settings.BaseUrl);
+            client.DefaultRequestHeaders.Add("Shoptet-Private-API-Token", settings.ApiToken);
+        });
+
+        // Customer-care order lookups (MCP FindCustomerOrders / GetCustomerOrder) — GET-only client.
+        services.AddHttpClient<ICustomerOrderSource, ShoptetCustomerOrderSource>((sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<ShoptetApiSettings>>().Value;
             client.BaseAddress = new Uri(settings.BaseUrl);
