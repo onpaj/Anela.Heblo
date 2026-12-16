@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Anela.Heblo.Application.Features.MeetingTasks.Services;
+using Anela.Heblo.Domain.Features.MeetingTasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -13,13 +14,6 @@ public sealed class PlaudCliClient : IPlaudClient
     private readonly ILogger<PlaudCliClient> _logger;
     private readonly IOptions<PlaudOptions> _options;
     private readonly IPlaudTokenRefresher _tokenRefresher;
-
-    /// <summary>
-    /// Prefix Plaud's API puts on file ids (e.g. "of_61d13e01..."). Stored ids are kept bare so
-    /// recordings ingested before the prefix appeared stay recognisable, but the CLI only resolves
-    /// the prefixed form — a bare id returns NOT_FOUND.
-    /// </summary>
-    private const string CliIdPrefix = "of_";
 
     private static readonly Regex UpstreamStatusRegex =
         new(@"API error:\s*(5\d\d)\b", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -42,15 +36,17 @@ public sealed class PlaudCliClient : IPlaudClient
         _tokenRefresher = tokenRefresher;
     }
 
-    /// <summary>Converts a stored (bare) recording id into the prefixed form the CLI requires.</summary>
-    public static string ToCliRecordingId(string recordingId) =>
-        recordingId.StartsWith(CliIdPrefix, StringComparison.Ordinal) ? recordingId : CliIdPrefix + recordingId;
+    /// <summary>
+    /// Converts a stored recording id into the form the CLI requires: prefixed ids ("f_…", "of_…")
+    /// as is, legacy bare hex gets "of_" (the CLI returns NOT_FOUND for bare ids).
+    /// </summary>
+    public static string ToCliRecordingId(string recordingId) => PlaudRecordingId.ToCliId(recordingId);
 
     public async Task<List<PlaudRecordingSummary>> ListRecentAsync(int days, CancellationToken ct = default)
     {
         var args = new[] { "recent", "--days", days.ToString() };
         var output = await RunCliAsync(args, ct);
-        return ParseFilesOutput(output);
+        return ParseFilesOutput(output, _logger);
     }
 
     public async Task<string> GetTranscriptAsync(string recordingId, CancellationToken ct = default)
@@ -237,7 +233,7 @@ public sealed class PlaudCliClient : IPlaudClient
         }
     }
 
-    public static List<PlaudRecordingSummary> ParseFilesOutput(string output)
+    public static List<PlaudRecordingSummary> ParseFilesOutput(string output, ILogger? logger = null)
     {
         var result = new List<PlaudRecordingSummary>();
 
@@ -255,17 +251,23 @@ public sealed class PlaudCliClient : IPlaudClient
 
             // Need at least: ID, DATE, DURATION
             if (tokens.Length < 3)
+            {
+                // Log the shape only — never the name, date or id.
+                logger?.LogWarning("Plaud recent: skipped line {LineNumber}: too few tokens ({TokenCount})",
+                    i + 1, tokens.Length);
                 continue;
+            }
 
-            // Plaud returns ids prefixed with "of_"; store them bare to stay consistent with
-            // recordings ingested before the prefix existed.
-            var id = tokens[0].StartsWith(CliIdPrefix, StringComparison.Ordinal)
-                ? tokens[0][CliIdPrefix.Length..]
-                : tokens[0];
-
-            // Validate ID is a 32-char lowercase hex string
-            if (id.Length != 32 || !id.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            // Accepts "<letters>_<32 hex>" or bare 32 hex. "of_" ids are stored bare (legacy
+            // compatibility), other prefixes (e.g. "f_") are kept in full.
+            if (!PlaudRecordingId.IsValid(tokens[0]))
+            {
+                logger?.LogWarning("Plaud recent: skipped line {LineNumber}: invalid id shape ({Shape})",
+                    i + 1, DescribeIdShape(tokens[0]));
                 continue;
+            }
+
+            var id = PlaudRecordingId.ToStoredId(tokens[0]);
 
             // Second-to-last token is the recording date (yyyy-MM-dd); last token is duration (ignored)
             var dateStr = tokens[tokens.Length - 2];
@@ -284,6 +286,16 @@ public sealed class PlaudCliClient : IPlaudClient
         }
 
         return result;
+    }
+
+    /// <summary>Describes an id without revealing it: length and (letters-only) prefix.</summary>
+    private static string DescribeIdShape(string token)
+    {
+        var underscore = token.IndexOf('_');
+        var prefix = underscore > 0 && token[..(underscore + 1)].All(c => (c >= 'a' && c <= 'z') || c == '_')
+            ? $", prefix '{token[..(underscore + 1)]}'"
+            : string.Empty;
+        return $"length {token.Length}{prefix}";
     }
 
     public async Task<PlaudFileDetail> GetFileDetailAsync(string recordingId, CancellationToken ct = default)

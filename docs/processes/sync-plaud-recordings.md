@@ -48,15 +48,19 @@ meeting as input.
 ## Data flow
 Polling run (`PlaudPollingJob` → MediatR `IngestPlaudRecordingRequest` per recording):
 1. `plaud recent --days {MeetingTasks:MaxRecordingAgeDays}` (Plaud CLI, `PlaudCliClient`) lists
-   recordings of the last 7 days: id, name, date. Ids arrive as `of_<32 hex>` and are stored
-   **without** the `of_` prefix; rows whose id is not 32 lowercase hex chars are ignored.
+   recordings of the last 7 days: id, name, date. Ids arrive as `<prefix>_<32 hex>` (`of_` until 8 Dec 2026, `f_` since 9 Dec 2026) or bare 32 hex.
+   `of_` and bare ids are stored **bare** (legacy compatibility); any other prefix is stored in
+   full (`f_<hex>`) because the CLI needs it. Accepted shape: `^([a-z]+_)?[0-9a-f]{32}$`
+   (`PlaudRecordingId` in the Domain). A row with an invalid id or fewer than 3 columns is skipped
+   with one Warning `Plaud recent: skipped line {n}: {reason}` (shape only — never id, name or date).
 2. For each recording (`IngestPlaudRecordingHandler`):
-   1. Skip if `public."MeetingTranscripts"` already has that `PlaudRecordingId`.
-   2. Skip if `public."DeletedPlaudRecordings"` has it (a user deleted the meeting — never re-import).
-   3. `plaud file of_<id>` — skip ("not yet generated") unless both `transcript` and `summary`
+   1. Skip if `public."MeetingTranscripts"` already has that recording — matched by the 32-hex
+      part, so bare and prefixed stored ids are the same recording.
+   2. Skip if `public."DeletedPlaudRecordings"` has it (same hex matching; a user deleted the meeting — never re-import).
+   3. `plaud file <cli-id>` (`<cli-id>` = prefixed id as is; legacy bare id gets `of_`) — skip ("not yet generated") unless both `transcript` and `summary`
       report `available`.
-   4. `plaud transcript of_<id> -o <tmp>` → plain-text transcript.
-   5. `plaud summary of_<id> -o <tmp>` → JSON; `header.headline` = headline,
+   4. `plaud transcript <cli-id> -o <tmp>` → plain-text transcript.
+   5. `plaud summary <cli-id> -o <tmp>` → JSON; `header.headline` = headline,
       `ai_content` = Markdown summary (non-JSON output is taken as the summary verbatim).
    6. Claude extraction (`ClaudeMeetingTaskExtractor`, below) → participants + tasks.
    7. Insert one `MeetingTranscripts` row (status `PendingReview`, access `Private`,

@@ -516,6 +516,91 @@ public sealed class ReimportMeetingTranscriptHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WithFPrefixedStoredId_CallsCliWithFullIdAndFindsNameByHexPart()
+    {
+        // Arrange
+        const string storedId = "f_61d13e01b52688976a6e0b6f6d952888";
+        var id = Guid.NewGuid();
+        var entity = new MeetingTranscript
+        {
+            Id = id,
+            PlaudRecordingId = storedId,
+            PlaudCreatedAt = DateTime.UtcNow.AddDays(-1),
+            Subject = "Old Subject",
+            Summary = "Old summary",
+            RawTranscript = "Old transcript",
+            Tasks = new List<ProposedTask>()
+        };
+
+        _mockRepository.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(entity);
+        _mockPlaudClient
+            .Setup(c => c.GetFileDetailAsync(storedId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaudFileDetail { TranscriptAvailable = true, SummaryAvailable = true, AudioAvailable = true });
+        _mockPlaudClient
+            .Setup(c => c.GetTranscriptAsync(storedId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("New transcript");
+        _mockPlaudClient
+            .Setup(c => c.GetSummaryAsync(storedId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaudSummaryResult("Auto Headline", "New summary"));
+        _mockPlaudClient
+            .Setup(c => c.ListRecentAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<PlaudRecordingSummary>
+            {
+                new() { Id = storedId, Name = "Named F Meeting", CreatedAt = entity.PlaudCreatedAt }
+            });
+        _mockExtractor
+            .Setup(e => e.ExtractAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MeetingExtractionResult(new List<ExtractedTask>(), new List<string>()));
+        _mockRepository
+            .Setup(r => r.ReplacePendingTasksAsync(It.IsAny<MeetingTranscript>(), It.IsAny<IReadOnlyList<ProposedTask>>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _mockRepository.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        // Act
+        var response = await _handler.Handle(new ReimportMeetingTranscriptRequest { Id = id }, CancellationToken.None);
+
+        // Assert
+        response.Success.Should().BeTrue();
+        entity.Subject.Should().Be("Named F Meeting");
+        _mockPlaudClient.Verify(c => c.GetFileDetailAsync(storedId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenStoredIdIsBareAndListReturnsOfPrefixedHex_FindsNameByHexPart()
+    {
+        const string hex = "61d13e01b52688976a6e0b6f6d952888";
+        var id = Guid.NewGuid();
+        var entity = new MeetingTranscript
+        {
+            Id = id,
+            PlaudRecordingId = hex,
+            PlaudCreatedAt = DateTime.UtcNow.AddDays(-1),
+            Subject = "Old",
+            Summary = "Old",
+            RawTranscript = "Old",
+            Tasks = new List<ProposedTask>()
+        };
+        _mockRepository.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(entity);
+        _mockPlaudClient.Setup(c => c.GetFileDetailAsync(hex, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaudFileDetail { TranscriptAvailable = true, SummaryAvailable = true, AudioAvailable = true });
+        _mockPlaudClient.Setup(c => c.GetTranscriptAsync(hex, It.IsAny<CancellationToken>())).ReturnsAsync("T");
+        _mockPlaudClient.Setup(c => c.GetSummaryAsync(hex, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaudSummaryResult("Headline", "S"));
+        _mockPlaudClient.Setup(c => c.ListRecentAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<PlaudRecordingSummary> { new() { Id = "f_" + hex, Name = "By Hex", CreatedAt = entity.PlaudCreatedAt } });
+        _mockExtractor.Setup(e => e.ExtractAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MeetingExtractionResult(new List<ExtractedTask>(), new List<string>()));
+        _mockRepository.Setup(r => r.ReplacePendingTasksAsync(It.IsAny<MeetingTranscript>(), It.IsAny<IReadOnlyList<ProposedTask>>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _mockRepository.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var response = await _handler.Handle(new ReimportMeetingTranscriptRequest { Id = id }, CancellationToken.None);
+
+        response.Success.Should().BeTrue();
+        entity.Subject.Should().Be("By Hex");
+    }
+
+    [Fact]
     public async Task Handle_WhenListRecentThrows_StillSucceedsAndFallsBackToHeadline()
     {
         // Arrange
