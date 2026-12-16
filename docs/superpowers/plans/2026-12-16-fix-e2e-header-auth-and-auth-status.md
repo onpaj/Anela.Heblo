@@ -54,3 +54,14 @@
 1. Client-credentials token for the staging E2E SP → `GET /api/catalog?pageSize=1` with `X-E2E-Test-Token: <token>` → **200** (was 403).
 2. `POST /api/e2etest/auth` with `Authorization: Bearer <token>` → cookie → `GET /api/E2ETest/auth-status` with cookie → **200** `{authenticated:true, user:{claims:{<type>:[...]}}}` (was 400).
 3. Garbage `X-E2E-Test-Token` → still **401**.
+
+## Review Q&A (Thufir, head b536748)
+
+**Q: Do Staging and Production use separate databases, given that header requests now create or update the `e2e-test-object-id` AppUser row?**
+
+Yes, they are separate. Evidence:
+- `PersistenceModule.AddPersistenceServices` (`backend/src/Anela.Heblo.Persistence/PersistenceModule.cs:24`) reads `ConnectionStrings:<EnvironmentName>`. On Staging that key is `ConnectionStrings:Staging`.
+- `appsettings.Staging.json` and `appsettings.json` leave `ConnectionStrings:Staging` / `ConnectionStrings:Production` empty on purpose. The values come from Azure Key Vault, which `Program.cs:57-67` loads when the `KeyVault:Uri` app setting is set. Staging uses `kv-heblo-stg` and Production uses `kv-heblo-prod`, as separate secrets (`ConnectionStrings--Staging` / `ConnectionStrings--Production`, see `docs/architecture/development_guidelines.md:337-338`).
+- The staging database is `Heblo_TST` and production is `Heblo_V3` (`docs/architecture/development_guidelines.md:312`). A read-only check against the staging DB on 2026-12-16 returned `current_database() = Heblo_TST`. Its `AppUsers` row with `EntraObjectId = 'e2e-test-object-id'` was created on 2026-07-07, which predates this PR, and its `LastLoginAt` was 2026-12-16 10:05 UTC, during the Tester's run on `staging-PR4727-b536748`.
+- No new write target: the cookie path (`POST /api/e2etest/auth`, `E2ETestController.cs:66` → `E2ESessionService.cs:61` sign-in → `E2ETestAuthenticationMiddleware.cs:46` `AuthenticateAsync("E2ETestCookies")` → `PermissionClaimsTransformation.cs:54-57` `ResolveAsync`) already upserts this row and stamps `LastLoginAt` on every nightly E2E session. The header path (`E2ETestAuthenticationMiddleware.cs:102-103`) now runs the same transformation.
+- The middleware is never registered in Production (`E2ETestAuthenticationMiddleware.ShouldBeRegistered`), so this write cannot happen there.
