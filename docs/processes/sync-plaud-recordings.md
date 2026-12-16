@@ -171,6 +171,7 @@ refresh and Key Vault sync as the job) and never calls `transcript`, `summary`, 
   It is a separate feature so a service identity can get this endpoint without `Admin_Administration`.
 - **Callers**: a web user with the permission, or an app-only client-credentials token of a
   service identity that has the permission (set up like `docs/integrations/marketing-agents-identity.md`).
+  How a service identity gets the permission: not through the Entra app role (its `allowedMemberTypes` is `User`, like every generated role), but through a Heblo permission group. `PermissionClaimsTransformation` resolves the caller from the token `oid`, builds the `AppUser` from its group permissions and adds them as role claims for `[FeatureAuthorize]`. Put the service identity into a group that holds `admin.integration_diagnostics.read`.
 - **Lock**: waits up to 30 s for the CLI lock; if the polling job holds it → **409** with
   `{ "error": "PlaudBusy", "message": "Plaud polling is running, try again in a minute." }`.
   A running job call is never interrupted.
