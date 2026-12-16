@@ -75,7 +75,7 @@ Two developer-run steps produce the inputs (not scheduled, not run at deploy):
    `access-matrix-entra.generated.json` (Entra app-role manifest with deterministic role ids,
    `DeterministicGuid.ForRole`).
 3. `GET /api/admin/authorization/catalogue` (`GetPermissionCatalogueHandler`) serves the list
-   to the group editor's permission picker. With the current JSON that is **81** permission
+   to the group editor's permission picker. With the current JSON that is **82** permission
    strings (49 `.read`, 31 `.write`, 2 `.admin` — `marketing.photobank.admin`, `marketing.ad_approvals.admin`).
 
 **B. Groups in the database (one-off bootstrap)**

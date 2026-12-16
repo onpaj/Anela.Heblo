@@ -111,6 +111,20 @@ public sealed class PlaudCliClientParseStatsTests
     // ── Diagnostics rows ─────────────────────────────────────────────────────
 
     [Fact]
+    public void ParseDiagnosticOutput_TokensOfUnknownShape_AreNotEchoed()
+    {
+        var input = "\nRecordings in the last 14 days: 1\n\n  SecretWord  Private  Meeting  Notes  Confidential\n";
+
+        var result = PlaudCliClient.ParseDiagnosticOutput(input, isFiles: false);
+
+        var row = result.Rows.Should().ContainSingle().Subject;
+        row.IdRaw.Should().BeNull();
+        row.Date.Should().BeNull();
+        row.Duration.Should().BeNull();
+        row.NameMasked.Should().NotContain("Private");
+    }
+
+    [Fact]
     public void ParseDiagnosticRecent_StripsAnsi_ReturnsRowsWithMaskedNames()
     {
         var input = $"\nRecordings in the last 14 days: 2\n\n  \u001b[1mof_{Id1}\u001b[0m  Weekly Sync  2026-12-10  00:42:10\n  bad-id  Other  2026-12-09  00:01:00\n";

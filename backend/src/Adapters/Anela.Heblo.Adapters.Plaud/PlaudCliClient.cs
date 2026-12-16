@@ -406,6 +406,19 @@ public sealed class PlaudCliClient : IPlaudClient, IPlaudDiagnosticsClient
         return result;
     }
 
+    // Only tokens of a known, harmless shape are echoed back by the diagnostics endpoint; anything else
+    // (a changed CLI format, a non-row line) is returned as null so recording text can never leak.
+    private static readonly Regex DiagnosticIdRegex = new(
+        @"^(?:of_)?(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex DiagnosticDateRegex = new(
+        @"^\d{4}-\d{2}-\d{2}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex DiagnosticDurationRegex = new(
+        @"^(?:\d{1,3}h\d{2}m|\d{1,3}m\d{2}s|\d{1,3}[hms]|\d{1,3}(?::\d{2}){1,2})$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     /// <summary>Row-level view of <c>recent</c> / <c>files</c> output for the diagnostics endpoint (ANSI stripped).</summary>
     internal static PlaudDiagnosticParseResult ParseDiagnosticOutput(string output, bool isFiles)
     {
@@ -422,12 +435,12 @@ public sealed class PlaudCliClient : IPlaudClient, IPlaudDiagnosticsClient
             result.Rows.Add(new PlaudOutputRow
             {
                 LineNo = row.LineNo,
-                IdRaw = tokens[0],
+                IdRaw = DiagnosticIdRegex.IsMatch(tokens[0]) ? tokens[0] : null,
                 IdParsed = row.ParsedId,
                 IdShape = DescribeToken(tokens[0]),
                 NameMasked = name.Length > 0 ? PlaudOutputRedactor.MaskName(name) : null,
-                Date = hasFields ? tokens[^2] : null,
-                Duration = hasFields ? tokens[^1] : null,
+                Date = hasFields && DiagnosticDateRegex.IsMatch(tokens[^2]) ? tokens[^2] : null,
+                Duration = hasFields && DiagnosticDurationRegex.IsMatch(tokens[^1]) ? tokens[^1] : null,
                 Parsed = row.ParsedId != null
             });
         }

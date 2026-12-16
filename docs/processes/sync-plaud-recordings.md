@@ -139,12 +139,11 @@ them contains a recording name, id or meeting content.
 | Warning | `Plaud CLI version {Version} (commit {Commit}, built {Built})` | Once at start-up after `PlaudTokenBootstrapper` (Warning so it is visible in production). A failure to read the version is also a Warning and never stops start-up |
 | Information | per-run line with CLI version, days, `StdoutLength`, `NoRecordingsMessage`, `ReportedCount`, `RawRowCount`, `ParsedCount`, exit code | After every `plaud recent` (about every 5 minutes) |
 | Information | `{Ready} recording(s) found to ingest` and `{JobName} complete. {Ingested} new recordings ingested, {Skipped} already known, ...` | Every job run (visible in production since the override) |
-| Error | `Plaud CLI returned output but no recording could be parsed` | `StdoutLength > 0`, no `No recordings in the last` message and `ParsedCount = 0`; carries the diagnostics and up to 3 `DroppedRowShapes` (token count, first-token length and char-class pattern, ANSI flag; never text) |
+| Error | `Plaud CLI returned output but no recording could be parsed` | `StdoutLength > 0`, no `No recordings in the last` message, `ParsedCount = 0` and not (`ReportedCount = 0` with `RawRowCount = 0`); carries the diagnostics and up to 3 `DroppedRowShapes` (token count, first-token length and char-class pattern, ANSI flag; never text) |
 | Warning | `Plaud CLI rows dropped by parser` | `0 < ParsedCount < RawRowCount` |
 | Warning | output format changed (header count differs) | `ReportedCount` is not null and differs from `RawRowCount` |
 
-The false-positive exception: when the output is `No recordings in the last N days.` (header says
-0 recordings), `NoRecordingsMessage = true`, `ParsedCount = 0` and **no Error** is logged. The job
+The false-positive exceptions: when the output is `No recordings in the last N days.`, or the header says `Recordings in the last N days: 0` with no rows, `NoRecordingsMessage = true`, `ParsedCount = 0` and **no Error** is logged. The job
 still ingests whatever was parsed and still ends as Succeeded.
 
 App Insights (Logs) examples:
