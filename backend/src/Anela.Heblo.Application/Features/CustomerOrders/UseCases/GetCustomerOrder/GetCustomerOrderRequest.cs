@@ -9,7 +9,7 @@ public class GetCustomerOrderRequest : IRequest<GetCustomerOrderResponse>
     /// <summary>Exact order number (required).</summary>
     public string OrderNumber { get; set; } = string.Empty;
 
-    /// <summary>Optional e-mail the order must belong to (exact match). If it does not match, the response is not-found.</summary>
+    /// <summary>Required e-mail the order must belong to (exact match). If it does not match, the response is not-found.</summary>
     public string? CustomerEmail { get; set; }
 }
 

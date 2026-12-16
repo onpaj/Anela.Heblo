@@ -137,14 +137,14 @@ public class ShoptetCustomerOrderSourceTests
     {
         var source = Build(_ => Json("""
             {"data":{"orderHistory":[
-              {"id":1,"creationTime":"2026-12-01T10:00:00+0100","text":"Stav změněn na Vyřizuje se","system":true,"type":"system","user":{"id":"system","name":"Shoptet"}},
+              {"id":1,"creationTime":"2026-12-01T10:00:00+0100","text":"Stav objednávky změněn na \"Vyřizuje se\"","system":true,"type":"system","user":{"id":"system","name":"Shoptet"}},
               {"id":2,"creationTime":"2026-12-01T11:00:00+0100","text":"Interní: zákazník je problémový","system":false,"type":"system","user":{"id":"x@anela.cz","name":"Staff"}}
             ]}}
             """));
 
         var history = await source.GetSystemHistoryAsync("2026001");
 
-        history.Should().ContainSingle().Which.Text.Should().Be("Stav změněn na Vyřizuje se");
+        history.Should().ContainSingle().Which.Text.Should().Be("Stav objednávky změněn na \"Vyřizuje se\"");
         _requests.Single().RequestUri!.PathAndQuery.Should().Be("/api/orders/2026001/history?system=true");
     }
 
@@ -158,6 +158,25 @@ public class ShoptetCustomerOrderSourceTests
             """));
 
         (await source.GetSystemHistoryAsync("2026001")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetSystemHistory_KeepsOnlyStatusChanges_EvenWhenOtherEntriesAreFlaggedSystem()
+    {
+        // Mirrors the test-store probe: an API remark posted with type "system" and the e-mail notification
+        // both come back with system=true / type=system and must not reach the agent.
+        var source = Build(_ => Json("""
+            {"data":{"orderHistory":[
+              {"id":1,"creationTime":"2026-12-01T10:00:00+0100","text":"Stav objednávky změněn na \"Stornována\"","system":true,"type":"system","user":{"name":"Private API: TEST"}},
+              {"id":2,"creationTime":"2026-12-01T10:01:00+0100","text":"Informační e-mail \"[Anela.cz] Stornovaná objednávka 2026001\" odeslán na jana@example.cz","system":true,"type":"system","user":{"name":"Private API: TEST"}},
+              {"id":3,"creationTime":"2026-12-01T10:02:00+0100","text":"Interní: zákazník je problémový","system":true,"type":"system","user":{"name":"Private API: TEST"}},
+              {"id":4,"creationTime":"2026-12-01T10:03:00+0100","text":"Stav objednávky změněn na \"X\"\nInterní dovětek","system":true,"type":"system","user":{"name":"Private API: TEST"}}
+            ]}}
+            """));
+
+        var history = await source.GetSystemHistoryAsync("2026001");
+
+        history.Should().ContainSingle().Which.Text.Should().Be("Stav objednávky změněn na \"Stornována\"");
     }
 
     [Fact]

@@ -41,10 +41,10 @@ public class CustomerOrdersMcpToolsTests
     [Fact]
     public async Task GetCustomerOrder_ReturnsOrderJson()
     {
-        _mediator.Setup(m => m.Send(It.Is<GetCustomerOrderRequest>(r => r.OrderNumber == "2026001" && r.CustomerEmail == null), It.IsAny<CancellationToken>()))
+        _mediator.Setup(m => m.Send(It.Is<GetCustomerOrderRequest>(r => r.OrderNumber == "2026001" && r.CustomerEmail == "jana@example.cz"), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GetCustomerOrderResponse { Order = new CustomerOrderDto { OrderNumber = "2026001" } });
 
-        var json = await CreateTools().GetCustomerOrder("2026001");
+        var json = await CreateTools().GetCustomerOrder("2026001", "jana@example.cz");
 
         var order = JsonSerializer.Deserialize<CustomerOrderDto>(json, McpJsonOptions.Default);
         Assert.Equal("2026001", order!.OrderNumber);

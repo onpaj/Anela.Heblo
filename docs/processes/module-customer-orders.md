@@ -2,7 +2,7 @@
 process: module-customer-orders
 kind: module
 module: customer-orders
-summary: Read-only lookup of a customer's e-shop orders (status, items, payment, shipping, tracking, status history) for the Customer Care agent over Heblo MCP, by exact order number and/or exact e-mail.
+summary: Read-only lookup of a customer's e-shop orders (status, items, payment, shipping, tracking, status history) for the Customer Care agent over Heblo MCP, by exact customer e-mail, optionally narrowed to one exact order number.
 owns: []
 verified_at: "74c029175"
 related: [module-shoptet-orders, module-shipment-labels]
@@ -24,14 +24,17 @@ rule applies to any future entry point as well.
 
 ## Processes
 No process docs: the module only performs on-demand reads. The flow:
-- **FindCustomerOrders** looks up by order number and/or e-mail.
-  - With an order number, it fetches that order. If an e-mail is given too, the order's e-mail must match it
-    exactly (case-insensitive), otherwise the result is empty.
+The customer e-mail is **required** in both tools. It ties the lookup to the customer being helped, so an
+order number alone never reveals another customer's order. A missing e-mail is rejected as
+`CustomerOrdersInvalidLookup` before Shoptet is called.
+- **FindCustomerOrders** looks up by e-mail, optionally with an order number.
+  - With an order number, it fetches that order. The order's e-mail must match exactly (case-insensitive),
+    otherwise the result is empty, the same as for a missing order.
   - With only an e-mail, it calls `GET /api/orders?email=` (at most 4 pages × 50 orders). It keeps only the orders whose
     e-mail matches exactly, newest first, and takes `limit` of them (default 5, max 10). Each one costs a detail
     call and a shipments call.
-- **GetCustomerOrder** fetches one order by number (with an optional e-mail check). On top of the Find fields it returns the
-  Shoptet-generated history (`GET /api/orders/{code}/history?system=true`). An e-mail mismatch
+- **GetCustomerOrder** fetches one order by number and e-mail (both required). On top of the Find fields it returns the
+  status-change history (`GET /api/orders/{code}/history?system=true`, status-change lines only). An e-mail mismatch
   returns the same not-found as a missing order.
 
 Returned fields: order number, created at, status name, total with VAT and currency, paid
@@ -66,11 +69,14 @@ if it fails, the order is returned with `TrackingUnavailable = true`. Exception 
 - The `shoptet_raw` reporting mirror is not used. It syncs nightly and has no tracking or history.
 - Tracking appears only after the parcel has a carrier label; it comes from Shoptet shipments,
   which Heblo creates in the Balení flow. Orders shipped outside that flow may have none.
-- History includes only entries with `system=true` (Shoptet-generated, e.g. status changes).
-  Entries written by staff or by Heblo through the API are dropped, because they can hold internal notes.
+- History includes only status changes: entries with `system=true` whose text is exactly
+  `Stav objednávky změněn na "<status>"`. The `system` flag alone is not enough: a remark posted through the
+  API with `type: "system"` also comes back as `system=true` (verified on the test store, `shoptet-api.md` §3.11a).
+  All other entries, including internal remarks and "e-mail sent to …" lines, are dropped.
 - E-mail input must be a plain ASCII address: no leading or doubled dots, a TLD of 2+ letters, no `/ # & = * % ?`.
   An IDN domain is accepted only in punycode (`xn--`).
-- Cash-desk orders have no e-mail (`shoptet-api.md` §3.16) and can only be found by order number.
+- Cash-desk orders have no e-mail (`shoptet-api.md` §3.16), so these tools cannot return them. This is
+  intentional: a number-only lookup would let any holder of the permission read any order.
 - A new permission does not reach existing groups automatically; grant it in `/admin/access`.
 
 ## Code entry points

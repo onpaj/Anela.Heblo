@@ -12,6 +12,13 @@ public static partial class CustomerOrderLookupRules
     public const int DefaultLimit = 5;
     public const int MaxLimit = 10;
 
+    /// <summary>
+    /// Reason returned when an order number comes without an e-mail. The e-mail ties the lookup to the
+    /// customer being helped, so a number alone never reveals another customer's order.
+    /// </summary>
+    public const string EmailRequiredReason =
+        "The customer e-mail is required. An order is only returned to the e-mail it was placed with.";
+
     /// <summary>List pages of 50 scanned per e-mail (at most 200 orders).</summary>
     public const int MaxListPages = 4;
 

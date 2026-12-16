@@ -8,8 +8,8 @@ namespace Anela.Heblo.Application.Features.CustomerOrders.UseCases.GetCustomerOr
 
 /// <summary>
 /// One order by exact order number, with tracking and the Shoptet-generated status history.
-/// When an e-mail is supplied and does not match the order, the response is the same not-found
-/// as for a missing order.
+/// The customer e-mail is required: when it does not match the order, the response is the same
+/// not-found as for a missing order, so a number alone never reveals another customer's order.
 /// </summary>
 public class GetCustomerOrderHandler : IRequestHandler<GetCustomerOrderRequest, GetCustomerOrderResponse>
 {
@@ -37,13 +37,15 @@ public class GetCustomerOrderHandler : IRequestHandler<GetCustomerOrderRequest, 
 
         if (orderCode is null || !CustomerOrderLookupRules.IsValidOrderCode(orderCode))
             return Invalid("The order number must be a plain order code such as 2026001234.");
-        if (email is not null && !CustomerOrderLookupRules.IsValidEmail(email))
+        if (email is null)
+            return Invalid(CustomerOrderLookupRules.EmailRequiredReason);
+        if (!CustomerOrderLookupRules.IsValidEmail(email))
             return Invalid("The customer e-mail must be one complete address (exact match, no wildcards).");
 
         try
         {
             var order = await _source.GetByCodeAsync(orderCode, cancellationToken);
-            if (order is null || (email is not null && !CustomerOrderLookupRules.EmailMatches(order.Email, email)))
+            if (order is null || !CustomerOrderLookupRules.EmailMatches(order.Email, email))
             {
                 return new GetCustomerOrderResponse(ErrorCodes.CustomerOrderNotFound, new Dictionary<string, string>
                 {

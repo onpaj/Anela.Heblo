@@ -45,7 +45,7 @@ public class FindCustomerOrdersHandlerTests
     {
         _user.Setup(u => u.IsInRole(CustomerOrderAccess.RequiredRole)).Returns(false);
 
-        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001" }, default);
+        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
 
         result.Success.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
@@ -60,7 +60,7 @@ public class FindCustomerOrdersHandlerTests
     [InlineData(null, "%@example.cz")]
     [InlineData(null, "example.cz")]
     [InlineData(null, "jana@example.cz, petr@example.cz")]
-    [InlineData("2026/001", null)]
+    [InlineData("2026/001", "jana@example.cz")]
     public async Task InvalidInput_ReturnsInvalidLookup_AndDoesNotCallShoptet(string? orderNumber, string? email)
     {
         var result = await CreateHandler().Handle(
@@ -71,12 +71,26 @@ public class FindCustomerOrdersHandlerTests
         _source.Verify(s => s.GetByCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task ByOrderNumberWithoutEmail_IsRejected_AndDoesNotCallShoptet(string? email)
+    {
+        var result = await CreateHandler().Handle(
+            new FindCustomerOrdersRequest { OrderNumber = "2026001", CustomerEmail = email }, default);
+
+        result.ErrorCode.Should().Be(ErrorCodes.CustomerOrdersInvalidLookup);
+        result.Params!["Reason"].Should().Be(CustomerOrderLookupRules.EmailRequiredReason);
+        _source.VerifyNoOtherCalls();
+    }
+
     [Fact]
-    public async Task ByOrderNumber_ReturnsTheOrder_WithoutEmail()
+    public async Task ByOrderNumberAndEmail_ReturnsTheOrder()
     {
         SetupOrder(Order("2026001", "jana@example.cz"), "2026001");
 
-        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = " #2026001 " }, default);
+        var result = await CreateHandler().Handle(
+            new FindCustomerOrdersRequest { OrderNumber = " #2026001 ", CustomerEmail = "jana@example.cz" }, default);
 
         result.Success.Should().BeTrue();
         result.Orders.Should().ContainSingle().Which.OrderNumber.Should().Be("2026001");
@@ -113,7 +127,7 @@ public class FindCustomerOrdersHandlerTests
     {
         SetupOrder(null, "2026999");
 
-        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026999" }, default);
+        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026999", CustomerEmail = "jana@example.cz" }, default);
 
         result.Success.Should().BeTrue();
         result.Orders.Should().BeEmpty();
@@ -204,7 +218,7 @@ public class FindCustomerOrdersHandlerTests
         _source.Setup(s => s.GetActivePackagesAsync("2026001", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("delivery api disabled"));
 
-        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001" }, default);
+        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
 
         result.Success.Should().BeTrue();
         var order = result.Orders.Should().ContainSingle().Subject;
@@ -218,7 +232,7 @@ public class FindCustomerOrdersHandlerTests
         _source.Setup(s => s.GetByCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new TaskCanceledException("timeout"));
 
-        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001" }, default);
+        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
 
         result.ErrorCode.Should().Be(ErrorCodes.ShoptetApiError);
     }
@@ -242,7 +256,7 @@ public class FindCustomerOrdersHandlerTests
         _source.Setup(s => s.GetByCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new OperationCanceledException(cts.Token));
 
-        var act = () => CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001" }, cts.Token);
+        var act = () => CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, cts.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
@@ -253,7 +267,7 @@ public class FindCustomerOrdersHandlerTests
         _source.Setup(s => s.GetByCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("boom"));
 
-        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001" }, default);
+        var result = await CreateHandler().Handle(new FindCustomerOrdersRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
 
         result.ErrorCode.Should().Be(ErrorCodes.ShoptetApiError);
         result.Params!["Reason"].Should().NotContain("boom");

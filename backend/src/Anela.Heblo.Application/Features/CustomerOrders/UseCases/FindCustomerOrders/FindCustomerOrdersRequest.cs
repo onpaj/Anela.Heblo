@@ -6,10 +6,10 @@ namespace Anela.Heblo.Application.Features.CustomerOrders.UseCases.FindCustomerO
 
 public class FindCustomerOrdersRequest : IRequest<FindCustomerOrdersResponse>
 {
-    /// <summary>Exact order number. Optional when <see cref="CustomerEmail"/> is given.</summary>
+    /// <summary>Optional exact order number. When given, the order must belong to <see cref="CustomerEmail"/>.</summary>
     public string? OrderNumber { get; set; }
 
-    /// <summary>Exact customer e-mail. Optional when <see cref="OrderNumber"/> is given.</summary>
+    /// <summary>Exact customer e-mail (required).</summary>
     public string? CustomerEmail { get; set; }
 
     /// <summary>Most recent orders to return for an e-mail lookup, 1–10 (default 5).</summary>

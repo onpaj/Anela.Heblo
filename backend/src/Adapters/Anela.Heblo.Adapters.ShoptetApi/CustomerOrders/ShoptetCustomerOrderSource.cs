@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Anela.Heblo.Adapters.ShoptetApi.Analytics.Model;
 using Anela.Heblo.Adapters.ShoptetApi.CustomerOrders.Model;
 using Anela.Heblo.Adapters.ShoptetApi.Shipments.Dto;
@@ -12,7 +13,7 @@ namespace Anela.Heblo.Adapters.ShoptetApi.CustomerOrders;
 /// order list filtered by e-mail, the order detail, its history and its shipments. Endpoints
 /// and quirks are in docs/integrations/shoptet-api.md (§3.8, §3.9, §7 and §11).
 /// </summary>
-public class ShoptetCustomerOrderSource : ICustomerOrderSource
+public partial class ShoptetCustomerOrderSource : ICustomerOrderSource
 {
     /// <summary>Shoptet caps itemsPerPage at 50 on /api/orders.</summary>
     private const int ItemsPerPage = 50;
@@ -100,13 +101,19 @@ public class ShoptetCustomerOrderSource : ICustomerOrderSource
         var parsed = await GetAsync<ShoptetOrderHistoryResponse>(
             $"/api/orders/{Uri.EscapeDataString(orderCode)}/history?system=true", ct);
 
-        // The query filter already restricts the result to system entries. Filtering again keeps staff-written
-        // entries (which may hold internal notes) out even if Shoptet ignores the parameter.
+        // The system flag is NOT enough: a remark posted through the API with type "system" comes back as
+        // system=true / type=system, indistinguishable from a real status change (verified on the test store,
+        // shoptet-api.md §7). System entries also include "e-mail sent to <address>" lines. So only entries
+        // whose text is exactly Shoptet's status-change line are returned. Anything else is dropped (fail closed).
         return (parsed?.Data?.OrderHistory ?? [])
-            .Where(h => h.System == true)
+            .Where(h => h.System == true && h.Text is not null && StatusChangeText().IsMatch(h.Text))
             .Select(h => new CustomerOrderHistoryEntry { CreatedAt = h.CreationTime, Text = h.Text })
             .ToList();
     }
+
+    /// <summary>Shoptet's own status-change history line, e.g. <c>Stav objednávky změněn na "Vyřizuje se"</c>.</summary>
+    [GeneratedRegex("""^Stav objednávky změněn na "[^"\r\n]{1,100}"\z""", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex StatusChangeText();
 
     public async Task<IReadOnlyList<CustomerOrderPackage>> GetActivePackagesAsync(string orderCode, CancellationToken ct = default)
     {

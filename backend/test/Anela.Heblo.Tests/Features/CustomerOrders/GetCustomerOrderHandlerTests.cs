@@ -43,7 +43,7 @@ public class GetCustomerOrderHandlerTests
     {
         _user.Setup(u => u.IsInRole(CustomerOrderAccess.RequiredRole)).Returns(false);
 
-        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001" }, default);
+        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
 
         result.ErrorCode.Should().Be(ErrorCodes.Forbidden);
         _source.VerifyNoOtherCalls();
@@ -52,7 +52,7 @@ public class GetCustomerOrderHandlerTests
     [Fact]
     public async Task ReturnsOrderWithTrackingAndChronologicalHistory()
     {
-        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001" }, default);
+        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
 
         result.Success.Should().BeTrue();
         var order = result.Order!;
@@ -88,14 +88,14 @@ public class GetCustomerOrderHandlerTests
     {
         _source.Setup(s => s.GetByCodeAsync("2026999", It.IsAny<CancellationToken>())).ReturnsAsync((CustomerOrderRecord?)null);
 
-        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026999" }, default);
+        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026999", CustomerEmail = "jana@example.cz" }, default);
 
         result.ErrorCode.Should().Be(ErrorCodes.CustomerOrderNotFound);
     }
 
     [Theory]
-    [InlineData("", null)]
-    [InlineData("../2026001", null)]
+    [InlineData("", "jana@example.cz")]
+    [InlineData("../2026001", "jana@example.cz")]
     [InlineData("2026001", "not-an-email")]
     [InlineData("2026001", "*@example.cz")]
     public async Task InvalidInput_ReturnsInvalidLookup(string orderNumber, string? email)
@@ -107,13 +107,27 @@ public class GetCustomerOrderHandlerTests
         _source.Verify(s => s.GetByCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task WithoutEmail_IsRejected_AndDoesNotCallShoptet(string? email)
+    {
+        var result = await CreateHandler().Handle(
+            new GetCustomerOrderRequest { OrderNumber = "2026001", CustomerEmail = email }, default);
+
+        result.ErrorCode.Should().Be(ErrorCodes.CustomerOrdersInvalidLookup);
+        result.Params!["Reason"].Should().Be(CustomerOrderLookupRules.EmailRequiredReason);
+        _source.Verify(s => s.GetByCodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task ShipmentsFailure_StillReturnsOrderWithHistory_FlaggedTrackingUnavailable()
     {
         _source.Setup(s => s.GetActivePackagesAsync("2026001", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("503"));
 
-        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001" }, default);
+        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
 
         result.Success.Should().BeTrue();
         result.Order!.TrackingUnavailable.Should().BeTrue();
@@ -126,7 +140,7 @@ public class GetCustomerOrderHandlerTests
         _source.Setup(s => s.GetSystemHistoryAsync("2026001", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("503"));
 
-        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001" }, default);
+        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
 
         result.ErrorCode.Should().Be(ErrorCodes.ShoptetApiError);
     }
