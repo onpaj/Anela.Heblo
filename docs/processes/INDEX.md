@@ -89,7 +89,7 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 
 ## customer-orders
 
-[module-customer-orders](module-customer-orders.md) — Read-only lookup of a customer's e-shop orders (status, items, payment, shipping, tracking, status history) for the Customer Care agent over Heblo MCP, by exact order number and/or exact e-mail.
+[module-customer-orders](module-customer-orders.md) — Read-only lookup of a customer's e-shop orders (status, items, payment, shipping, tracking, status history) for the Customer Care agent over Heblo MCP, by exact customer e-mail, optionally narrowed to one exact order number.
 
 ## dashboard
 
