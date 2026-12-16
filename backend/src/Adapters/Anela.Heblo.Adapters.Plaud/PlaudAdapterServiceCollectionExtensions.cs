@@ -35,7 +35,13 @@ public static class PlaudAdapterServiceCollectionExtensions
             sp.GetRequiredService<ILogger<PlaudTokenRefresher>>(),
             sp.GetService<SecretClient>()));
 
-        services.AddSingleton<IPlaudClient, PlaudCliClient>();
+        // One singleton behind both interfaces: the process-wide CLI lock lives in the instance.
+        services.AddSingleton<PlaudCliClient>();
+        services.AddSingleton<IPlaudClient>(sp => sp.GetRequiredService<PlaudCliClient>());
+        services.AddSingleton<IPlaudDiagnosticsClient>(sp => sp.GetRequiredService<PlaudCliClient>());
+
+        // Must be registered after PlaudTokenBootstrapper (hosted services start in order).
+        services.AddHostedService<PlaudCliVersionLogger>();
 
         return services;
     }
