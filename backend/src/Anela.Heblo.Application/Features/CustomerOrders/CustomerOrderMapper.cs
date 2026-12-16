@@ -20,12 +20,22 @@ public static class CustomerOrderMapper
         "service",
     };
 
+    /// <summary>
+    /// How many status changes GetCustomerOrder returns. Noisy orders can flip status hundreds of
+    /// times (robots, back-office corrections); customer care only needs the recent ones.
+    /// </summary>
+    public const int MaxStatusHistoryEntries = 20;
+
     public static CustomerOrderDto ToDto(
         CustomerOrderRecord order,
         IReadOnlyList<CustomerOrderPackage> packages,
         IReadOnlyList<CustomerOrderHistoryEntry>? history = null,
         bool trackingUnavailable = false)
     {
+        var statusHistory = (history ?? [])
+            .OrderByDescending(h => h.CreatedAt)
+            .ToList();
+
         return new CustomerOrderDto
         {
             OrderNumber = order.Code,
@@ -57,10 +67,12 @@ public static class CustomerOrderMapper
                 })
                 .ToList(),
             TrackingUnavailable = trackingUnavailable,
-            StatusHistory = (history ?? [])
+            StatusHistory = statusHistory
+                .Take(MaxStatusHistoryEntries)
                 .OrderBy(h => h.CreatedAt)
                 .Select(h => new CustomerOrderStatusChangeDto { At = h.CreatedAt, Text = h.Text })
                 .ToList(),
+            StatusHistoryTruncated = statusHistory.Count > MaxStatusHistoryEntries,
         };
     }
 }

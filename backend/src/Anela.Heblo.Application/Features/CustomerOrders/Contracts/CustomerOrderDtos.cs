@@ -22,8 +22,14 @@ public class CustomerOrderDto
     /// <summary>True when the shipments lookup failed, so an empty <see cref="Tracking"/> does not mean "not shipped yet".</summary>
     public bool TrackingUnavailable { get; set; }
 
-    /// <summary>Filled by GetCustomerOrder only; empty in FindCustomerOrders results.</summary>
+    /// <summary>
+    /// Filled by GetCustomerOrder only; empty in FindCustomerOrders results. Oldest first, limited to
+    /// the most recent <see cref="CustomerOrderMapper.MaxStatusHistoryEntries"/> status changes.
+    /// </summary>
     public List<CustomerOrderStatusChangeDto> StatusHistory { get; set; } = new();
+
+    /// <summary>True when older status changes were left out of <see cref="StatusHistory"/>.</summary>
+    public bool StatusHistoryTruncated { get; set; }
 }
 
 public class CustomerOrderItemDto

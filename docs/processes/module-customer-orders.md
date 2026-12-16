@@ -34,8 +34,9 @@ order number alone never reveals another customer's order. A missing e-mail is r
     e-mail matches exactly, newest first, and takes `limit` of them (default 5, max 10). Each one costs a detail
     call and a shipments call.
 - **GetCustomerOrder** fetches one order by number and e-mail (both required). On top of the Find fields it returns the
-  status-change history (`GET /api/orders/{code}/history?system=true`, status-change lines only). An e-mail mismatch
-  returns the same not-found as a missing order.
+  status-change history (`GET /api/orders/{code}/history?system=true`, status-change lines only), oldest first and
+  capped at the 20 most recent changes; `StatusHistoryTruncated` is true when older ones were left out. An e-mail
+  mismatch returns the same not-found as a missing order.
 
 Returned fields: order number, created at, status name, total with VAT and currency, paid
 flag, payment method name, shipping method name, items (`product`, `product-set`, `gift`,

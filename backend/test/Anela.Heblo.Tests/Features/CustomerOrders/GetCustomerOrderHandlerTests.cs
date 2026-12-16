@@ -61,6 +61,43 @@ public class GetCustomerOrderHandlerTests
         order.Items.Should().ContainSingle().Which.Quantity.Should().Be(2);
         order.Tracking.Should().ContainSingle().Which.TrackingUrl.Should().Be("https://track/TRK1");
         order.StatusHistory.Select(h => h.Text).Should().Equal("Stav: Vyřizuje se", "Stav: Odesláno");
+        order.StatusHistoryTruncated.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task LongHistory_KeepsOnlyMostRecentEntries_OldestFirst_AndFlagsTruncation()
+    {
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var total = CustomerOrderMapper.MaxStatusHistoryEntries + 50;
+        _source.Setup(s => s.GetSystemHistoryAsync("2026001", It.IsAny<CancellationToken>())).ReturnsAsync(
+            Enumerable.Range(0, total)
+                .Reverse()
+                .Select(i => new CustomerOrderHistoryEntry { CreatedAt = start.AddHours(i), Text = $"Stav {i}" })
+                .ToList());
+
+        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
+
+        var order = result.Order!;
+        order.StatusHistoryTruncated.Should().BeTrue();
+        order.StatusHistory.Should().HaveCount(CustomerOrderMapper.MaxStatusHistoryEntries);
+        order.StatusHistory.First().Text.Should().Be($"Stav {total - CustomerOrderMapper.MaxStatusHistoryEntries}");
+        order.StatusHistory.Last().Text.Should().Be($"Stav {total - 1}");
+        order.StatusHistory.Select(h => h.At).Should().BeInAscendingOrder();
+    }
+
+    [Fact]
+    public async Task HistoryExactlyAtLimit_IsNotFlaggedTruncated()
+    {
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        _source.Setup(s => s.GetSystemHistoryAsync("2026001", It.IsAny<CancellationToken>())).ReturnsAsync(
+            Enumerable.Range(0, CustomerOrderMapper.MaxStatusHistoryEntries)
+                .Select(i => new CustomerOrderHistoryEntry { CreatedAt = start.AddHours(i), Text = $"Stav {i}" })
+                .ToList());
+
+        var result = await CreateHandler().Handle(new GetCustomerOrderRequest { OrderNumber = "2026001", CustomerEmail = "jana@example.cz" }, default);
+
+        result.Order!.StatusHistory.Should().HaveCount(CustomerOrderMapper.MaxStatusHistoryEntries);
+        result.Order.StatusHistoryTruncated.Should().BeFalse();
     }
 
     [Fact]
