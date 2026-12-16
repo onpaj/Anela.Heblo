@@ -407,7 +407,7 @@ const resources = {
         ProductRecommendationProductNotFound: "Produkt {{productCode}} nebyl v katalogu nalezen.",
         ProductRecommendationProductTypeNotSupported: "Doporučení lze přidávat jen k produktům a zboží.",
         ProductRecommendationUnauthorized: "Pro tuto akci nemáte oprávnění.",
-        CustomerOrdersInvalidLookup: "Zadejte přesné číslo objednávky nebo přesný e-mail zákazníka",
+        CustomerOrdersInvalidLookup: "Zadejte přesný e-mail zákazníka (případně doplňte přesné číslo objednávky)",
         CustomerOrderNotFound: "Objednávka nebyla nalezena",
 
         // External Service errors
