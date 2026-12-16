@@ -143,8 +143,9 @@ them contains a recording name, id or meeting content.
 | Warning | `Plaud CLI rows dropped by parser` | `0 < ParsedCount < RawRowCount` |
 | Warning | output format changed (header count differs) | `ReportedCount` is not null and differs from `RawRowCount` |
 
-The false-positive exceptions: when the output is `No recordings in the last N days.`, or the header says `Recordings in the last N days: 0` with no rows, `NoRecordingsMessage = true`, `ParsedCount = 0` and **no Error** is logged. The job
-still ingests whatever was parsed and still ends as Succeeded.
+The false-positive exceptions, where no Error is logged (the job still ingests whatever was parsed and still ends as Succeeded):
+- The output is `No recordings in the last N days.`: `NoRecordingsMessage = true`, `ParsedCount = 0`.
+- The header says `Recordings in the last N days: 0` and there are no rows: `NoRecordingsMessage` stays `false`, `ReportedCount = 0`, `RawRowCount = 0`, `ParsedCount = 0`; the Error is suppressed by that condition.
 
 App Insights (Logs) examples:
 ```kusto
