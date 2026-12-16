@@ -105,7 +105,7 @@ guessing a duration - a sleep tuned on an idle machine breaks under full-suite l
 | baleni | 2 passed |
 | leaflet-generator | 2 passed, 2 skipped |
 | terminal | 4 passed, 1 skipped (app bug #3) |
-| core | 72 passed, 8 skipped — **3/3 clean consecutive runs** |
+| core | 72 passed, 8 skipped — **3/3 clean consecutive runs** (measured before ANE-46; that fix un-skips one test, so the expected count is now 73 passed, 7 skipped) |
 
 ### core: resolved (was the last unstable module)
 
@@ -139,7 +139,7 @@ precondition, because a test that only passes on a clean account fails unpredict
 | Module | Result | Detail |
 | ------ | ------ | ------ |
 | catalog | ✅ **green** | 84 passed, 3 skipped, 0 failed (was ~70 failing pre-toaster-fix) |
-| core | ✅ **green** | 72 passed, 8 skipped, 0 failed |
+| core | ✅ **green** | 72 passed, 8 skipped, 0 failed (measured before ANE-46; expected 73 passed, 7 skipped now that the auth-status test is un-skipped) |
 | baleni | ✅ **green** | 2 passed, 0 failed — tests now pick a balič first (scan input is disabled until then); 3 stale shipment-creation tests removed after #1502 moved orchestration to the backend |
 | finance | ✅ **green** | 3 passed, 0 failed (was 0/3). Not a blank render and not stale labels — the page loads fine, it just takes 20-30s on staging, so the 5s assertion default expired first. Fixed with a data-ready gate in `beforeEach`. |
 | issued-invoices | ✅ **green** | 29 passed, 0 failed (was 9 failing) |
@@ -175,7 +175,7 @@ Filled in from the baseline run.
 | core/invoice-classification-history.spec.ts | ✅ | |
 | core/recurring-jobs-management.spec.ts | ✅ | |
 | core/sidebar-navigation.spec.ts | 🔧 | added `toHaveCount(3)` wait — `allTextContents()` does not auto-wait, ran before React rendered |
-| core/staging-auth.spec.ts | 🐛 | `should validate API authentication status` skipped — blocked by backend bug #2 |
+| core/staging-auth.spec.ts | ✅ | `should validate API authentication status` un-skipped and running — backend bug #2 fixed (ANE-46, PR #4727) |
 | finance/financial-overview-mobile.spec.ts | 🔧 | All 3 were missing a wait for the slow Financial Overview data query; added an auto-waiting data-ready gate in `beforeEach`. Labels/roles were all correct. |
 | issued-invoices/filters.spec.ts | ✅ | |
 | issued-invoices/navigation.spec.ts | 🔧 | scoped ambiguous `Celkem faktur` locator (heading rendered twice by design) |
