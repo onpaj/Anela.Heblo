@@ -67,7 +67,7 @@ Plain CRUD / on-demand actions (no own doc), all under `api/meeting-tasks` and r
 
 ## Data owned
 All in `public` schema of the Heblo DB:
-- `MeetingTranscripts` — one Plaud recording: `PlaudRecordingId` (bare 32-hex id, unique),
+- `MeetingTranscripts` — one Plaud recording: `PlaudRecordingId` (unique; legacy and `of_` recordings are stored as bare 32-hex, other prefixes such as `f_` in full — see `sync-plaud-recordings.md`),
   `PlaudCreatedAt` (date), `Subject`, `Summary` (Markdown), `RawTranscript`, `Participants`
   (jsonb list of names), `Status` (`PendingReview`/`Approved`/`PartiallyApproved`, stored as
   text), `ReceivedAt`, `ReviewedAt`, `ReviewedByUser`, `AccessLevel` (text, default `Private`).

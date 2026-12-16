@@ -292,7 +292,8 @@ public sealed class PlaudCliClient : IPlaudClient
     private static string DescribeIdShape(string token)
     {
         var underscore = token.IndexOf('_');
-        var prefix = underscore > 0 && token[..(underscore + 1)].All(c => (c >= 'a' && c <= 'z') || c == '_')
+        // Only a short letters-only prefix is echoed; anything longer could be free text.
+        var prefix = underscore is > 0 and <= 6 && token[..(underscore + 1)].All(c => (c >= 'a' && c <= 'z') || c == '_')
             ? $", prefix '{token[..(underscore + 1)]}'"
             : string.Empty;
         return $"length {token.Length}{prefix}";

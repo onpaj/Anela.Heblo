@@ -518,6 +518,7 @@ public sealed class ReimportMeetingTranscriptHandlerTests
     [Fact]
     public async Task Handle_WithFPrefixedStoredId_CallsCliWithFullIdAndFindsNameByHexPart()
     {
+        // Intent: the stored f_ id reaches the CLI unchanged (name matching by hex part is covered by the next test).
         // Arrange
         const string storedId = "f_61d13e01b52688976a6e0b6f6d952888";
         var id = Guid.NewGuid();

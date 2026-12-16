@@ -284,6 +284,17 @@ public sealed class PlaudCliClientParserTests
     }
 
     [Fact]
+    public void ParseFilesOutput_LongLowercaseWordWithUnderscore_IsNotEchoedAsPrefix()
+    {
+        var logger = new CapturingLogger();
+
+        PlaudCliClient.ParseFilesOutput("Recordings: 1\n  secretproject_x  2026-12-09  1m\n  secretproject_x  n  2026-12-09  1m", logger);
+
+        logger.Messages.Should().NotBeEmpty();
+        logger.Messages.Should().NotContain(m => m.Contains("secretproject"));
+    }
+
+    [Fact]
     public void ParseFilesOutput_EmptyOrHeaderOnly_LogsNoWarning()
     {
         var logger = new CapturingLogger();
