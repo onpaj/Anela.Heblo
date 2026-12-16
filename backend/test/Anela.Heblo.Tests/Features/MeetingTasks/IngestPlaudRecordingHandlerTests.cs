@@ -109,6 +109,53 @@ public sealed class IngestPlaudRecordingHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WithFPrefixedRecording_StoresFullIdAndSkipsOnSecondRun()
+    {
+        // Arrange
+        const string recordingId = "f_61d13e01b52688976a6e0b6f6d952888";
+        var request = new IngestPlaudRecordingRequest
+        {
+            PlaudRecordingId = recordingId,
+            Name = "F Meeting",
+            PlaudCreatedAt = DateTime.UtcNow
+        };
+        var known = new List<MeetingTranscript>();
+
+        _mockRepository
+            .Setup(r => r.ExistsByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => known.Any(t => t.PlaudRecordingId == recordingId));
+        _mockRepository
+            .Setup(r => r.AddAsync(It.IsAny<MeetingTranscript>(), It.IsAny<CancellationToken>()))
+            .Callback<MeetingTranscript, CancellationToken>((t, _) => known.Add(t))
+            .Returns(Task.CompletedTask);
+        _mockRepository
+            .Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _mockPlaudClient
+            .Setup(c => c.GetFileDetailAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaudFileDetail { TranscriptAvailable = true, SummaryAvailable = true, AudioAvailable = true });
+        _mockPlaudClient
+            .Setup(c => c.GetTranscriptAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("transcript");
+        _mockPlaudClient
+            .Setup(c => c.GetSummaryAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaudSummaryResult("Headline", "summary"));
+        _mockExtractor
+            .Setup(e => e.ExtractAsync("summary", "transcript", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MeetingExtractionResult(new List<ExtractedTask>(), new List<string>()));
+
+        // Act
+        var first = await _handler.Handle(request, CancellationToken.None);
+        var second = await _handler.Handle(request, CancellationToken.None);
+
+        // Assert
+        first.Skipped.Should().BeFalse();
+        known.Should().ContainSingle().Which.PlaudRecordingId.Should().Be(recordingId);
+        second.Skipped.Should().BeTrue();
+        _mockPlaudClient.Verify(c => c.GetTranscriptAsync(recordingId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_WhenRecordingAlreadyIngested_SkipsWithoutSaving()
     {
         // Arrange
