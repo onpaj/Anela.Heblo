@@ -17,8 +17,10 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/MeetingTasks/Services/Plaud*.cs
   - backend/src/Anela.Heblo.Application/Features/MeetingTasks/MeetingTasksOptions.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Plaud/**
+  - backend/src/Anela.Heblo.Application/Features/MeetingTasks/UseCases/GetPlaudDiagnostics/**
+  - backend/src/Anela.Heblo.API/Controllers/PlaudDiagnosticsController.cs
   - backend/src/Anela.Heblo.API/meeting-users.json
-verified_at: "46bf2256"
+verified_at: "48f04faf"
 related:
   - feed-meeting-tasks-to-planner
 ---
@@ -103,13 +105,94 @@ not changed.
 | `MeetingTasks:MaxRecordingAgeDays` | 7 | Polling look-back window in days |
 | `MeetingTasks:UpstreamFailureAlertThreshold` | 12 | Consecutive polling runs failing on a Plaud upstream 5xx before an Error is logged (and again at every multiple); `<= 0` disables the escalation |
 | `MeetingTasks:UserDirectoryPath` | `meeting-users.json` (21 users in repo) | People list for assignee matching; relative to the app directory, read once at start |
-| `Plaud:CliExecutablePath` | `plaud` | Plaud CLI (`npm install -g @plaud-ai/cli` in the Dockerfile) |
+| `Plaud:CliExecutablePath` | `plaud` | Plaud CLI, installed in the Dockerfile as `@plaud-ai/cli@${PLAUD_CLI_VERSION}` (pinned, see Plaud CLI pin) |
 | `Plaud:ProcessTimeoutSeconds` | 60 | Per CLI call; on timeout the process tree is killed |
 | `Plaud:TokensJson` | empty (secret, KV `Plaud--TokensJson`) | Seeds `~/.plaud/tokens.json` at startup (`PlaudTokenBootstrapper`) |
 | `Plaud:MaxRecordingAgeDays` | 7 | **Unused** — the job reads `MeetingTasks:MaxRecordingAgeDays` |
 | `KeyVault:Uri` | env-specific | When set, rotated Plaud tokens are written back to KV secret `Plaud--TokensJson` |
 | `KnowledgeBase:ChatModel` | `claude-sonnet-5-5` | Model of the shared Anthropic chat client used for extraction |
 | `Anthropic:ApiKey`, `Anthropic:HttpTimeoutSeconds` | secret, 180 | Claude access and per-call timeout |
+
+## Diagnostics, logging and CLI pin
+Added after the 2026-12-09 incident (no new meeting reached Heblo while `plaud-polling` kept
+ending as Succeeded). Diagnostics only; they do not change what is ingested.
+
+**Plaud CLI pin.** The Dockerfile (runtime stage) has `ARG PLAUD_CLI_VERSION=0.3.20` and runs
+`npm install -g @plaud-ai/cli@${PLAUD_CLI_VERSION} && plaud version` in one `RUN`, so the build
+fails if the CLI is missing or broken. The pin is deliberate: before it, the installed version
+depended on when the Docker layer cache was last rebuilt. Bump it on purpose and test the new
+version on staging first. `plaud version` makes a 2 s-bounded update check over the network and
+exits 0 even when a newer version exists, so it never fails the build for that reason.
+
+**Process-wide lock.** Every CLI call that may use the token (`recent`, `files`, `file`,
+`transcript`, `summary`, including the retry after a token refresh and the Key Vault sync) runs
+inside one process-wide `SemaphoreSlim(1,1)` in `PlaudCliClient`, so two CLI processes never
+rotate the refresh token at the same time. The job waits for the lock without a timeout.
+`plaud version` does not take the lock (it does not touch the token).
+
+**Log lines** (categories `PlaudCliClient` and `PlaudPollingJob` are set to `Information` in
+`appsettings.Production.json` and `appsettings.Staging.json`, both in `Logging:LogLevel` and
+`Logging:ApplicationInsights:LogLevel`; remove those two keys to go back to Warning). None of
+them contains a recording name, id or meeting content.
+| Level | Message | When |
+|---|---|---|
+| Warning | `Plaud CLI version {Version} (commit {Commit}, built {Built})` | Once at start-up after `PlaudTokenBootstrapper` (Warning so it is visible in production). A failure to read the version is also a Warning and never stops start-up |
+| Information | per-run line with CLI version, days, `StdoutLength`, `NoRecordingsMessage`, `ReportedCount`, `RawRowCount`, `ParsedCount`, exit code | After every `plaud recent` (about every 5 minutes) |
+| Information | `{Ready} recording(s) found to ingest` and `{JobName} complete. {Ingested} new recordings ingested, {Skipped} already known, ...` | Every job run (visible in production since the override) |
+| Error | `Plaud CLI returned output but no recording could be parsed` | `StdoutLength > 0`, no `No recordings in the last` message and `ParsedCount = 0`; carries the diagnostics and up to 3 `DroppedRowShapes` (token count, first-token length and char-class pattern, ANSI flag; never text) |
+| Warning | `Plaud CLI rows dropped by parser` | `0 < ParsedCount < RawRowCount` |
+| Warning | output format changed (header count differs) | `ReportedCount` is not null and differs from `RawRowCount` |
+
+The false-positive exception: when the output is `No recordings in the last N days.` (header says
+0 recordings), `NoRecordingsMessage = true`, `ParsedCount = 0` and **no Error** is logged. The job
+still ingests whatever was parsed and still ends as Succeeded.
+
+App Insights (Logs) examples:
+```kusto
+// CLI version at start-up
+traces | where message startswith "Plaud CLI version" | order by timestamp desc
+// per-run counts of plaud recent
+traces | where customDimensions.CategoryName == "Anela.Heblo.Adapters.Plaud.PlaudCliClient"
+       | where severityLevel == 1 | order by timestamp desc
+// parser problems
+traces | where message has_any ("no recording could be parsed", "rows dropped by parser")
+       | order by timestamp desc
+// job summary
+traces | where customDimensions.CategoryName endswith "PlaudPollingJob" and message has "complete."
+```
+
+**Diagnostics endpoint** `GET /api/admin/plaud/diagnostics?days=14&filesPageSize=50`
+(`PlaudDiagnosticsController`, handler `GetPlaudDiagnostics`). `days` 1-365 (default 14),
+`filesPageSize` 10-100 (default 50); out of range → 400. It runs `plaud version`, `plaud recent
+--days N` and `plaud files --page 1 --page-size N` through `PlaudCliClient` (same lock, token
+refresh and Key Vault sync as the job) and never calls `transcript`, `summary`, `audio` or `file`.
+- **Permission**: feature `Admin_IntegrationDiagnostics` (`admin.integration_diagnostics.read`,
+  read-only, label "Diagnostika integrací"), seeded for `Spravce` only. No permission → 403.
+  It is a separate feature so a service identity can get this endpoint without `Admin_Administration`.
+- **Callers**: a web user with the permission, or an app-only client-credentials token of a
+  service identity that has the permission (set up like `docs/integrations/marketing-agents-identity.md`).
+- **Lock**: waits up to 30 s for the CLI lock; if the polling job holds it → **409** with
+  `{ "error": "PlaudBusy", "message": "Plaud polling is running, try again in a minute." }`.
+  A running job call is never interrupted.
+- **Response** (200 even when a CLI call failed; the failure is in the body): `generatedAtUtc`;
+  `cli` (`version`, `commit`, `built`); `recent` (`args`, `exitCode`, `durationMs`, `error`,
+  `stderr`, `stats` = the counts above + `droppedRowShapes`, `rows`); `files` (same, with `rowCount`);
+  `heblo` (`lastIngestedAtUtc`, `transcriptCount` of `MeetingTranscripts`). Each row has `lineNo`,
+  `idRaw`, `idParsed`, `idShape`, `nameMasked`, `date`, `duration`, `parsed`, `alreadyInHeblo`,
+  `deletedInHeblo` (the last two null when the id was not parsed).
+- **Masking and redaction**: the recording name is never returned; `nameMasked` is
+  `name(len=N)#hex6` (N = length, hex6 = first 6 hex of SHA-256 of the name) so the same recording
+  can be recognised across calls. `stderr` (cut to 2,000 characters) and `error` are redacted:
+  JWT-like strings (`eyJ...`), `Bearer ...`, `access_token`/`refresh_token` values and base64/hex
+  strings over 40 characters. Read-only: nothing is written to the DB and no ingest is started.
+  One Information line per call is logged (caller id, `days`, exit codes; not the output).
+- **Rollout** (new permissions are not granted to existing groups automatically): after deploy,
+  in `/admin/access` grant `Admin_IntegrationDiagnostics` (read) to `Spravce` — never run the seed
+  with `--reset-group`. Creating a client-credentials service identity for an agent (e.g.
+  IT-ProductOwner) with only this permission is an operations step outside the repo; its
+  credentials go into Paperclip secrets, never into the repo.
+- On staging do not call it before confirming staging does not share the production Plaud refresh
+  token (a call can rotate it and break production polling).
 
 ## Runtime facts
 - `plaud-polling` is enabled in production; on 2026-09-29 12:05–13:50 Prague runs took
@@ -173,5 +256,6 @@ not changed.
 - `backend/src/Anela.Heblo.Application/Features/MeetingTasks/Services/ClaudeMeetingTaskExtractor.cs` — prompt, parsing, retries
 - `backend/src/Anela.Heblo.Application/Features/MeetingTasks/UseCases/ReimportMeetingTranscript/ReimportMeetingTranscriptHandler.cs` — manual re-import
 - `backend/src/Adapters/Anela.Heblo.Adapters.Plaud/PlaudCliClient.cs` — CLI commands, output parsing, auth retry
+- `backend/src/Anela.Heblo.Application/Features/MeetingTasks/UseCases/GetPlaudDiagnostics/` — diagnostics endpoint handler
 - `backend/src/Adapters/Anela.Heblo.Adapters.Plaud/PlaudTokenRefresher.cs` — token refresh and Key Vault mirroring
 - `backend/src/Anela.Heblo.Application/Features/MeetingTasks/Services/MeetingUserDirectory.cs` — name/alias → e-mail

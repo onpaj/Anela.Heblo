@@ -73,10 +73,18 @@ RUN apt-get update && apt-get install -y \
     && echo "Europe/Prague" > /etc/timezone \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js and Plaud CLI (@plaud-ai/cli is a Node.js tool)
+# Install Node.js and Plaud CLI (@plaud-ai/cli is a Node.js tool).
+# The CLI version is pinned on purpose: an unpinned install made the version in the image depend on
+# when the Docker layer cache was last rebuilt (Plaud ingest incident 2026-12-09). Bump
+# PLAUD_CLI_VERSION deliberately, and test the new version on staging first (recent/files output
+# format, token file handling). `plaud version` fails the build if the CLI is missing or broken;
+# it also makes a short (2 s) update check and exits 0 even when a newer version exists.
+# The ARG is declared in this (runtime) stage; an ARG from another stage is not visible here.
+ARG PLAUD_CLI_VERSION=0.3.20
 RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y nodejs \
-    && npm install -g @plaud-ai/cli \
+    && npm install -g @plaud-ai/cli@${PLAUD_CLI_VERSION} \
+    && plaud version \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Copy published backend

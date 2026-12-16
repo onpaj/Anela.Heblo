@@ -4,7 +4,7 @@ kind: module
 module: meeting-tasks
 summary: Meeting notes (Porady) — imports Plaud meeting recordings, lets Claude propose action items, has a manager review them and sends the approved ones to Microsoft Planner, with per-meeting visibility control.
 owns: []
-verified_at: "5e993f9e2"
+verified_at: "48f04faf"
 related:
   - sync-plaud-recordings
   - feed-meeting-tasks-to-planner
@@ -46,6 +46,9 @@ does not send it.
 - `feed-meeting-tasks-to-planner` — button "Odeslat do TODO": approved tasks → Microsoft Graph
   Planner tasks; recomputes meeting status.
 
+Admin diagnostics: `GET /api/admin/plaud/diagnostics` (feature `Admin_IntegrationDiagnostics`,
+read-only; Plaud CLI version, masked `recent`/`files` output, counts) — see `sync-plaud-recordings`.
+
 Plain CRUD / on-demand actions (no own doc), all under `api/meeting-tasks` and requiring
 `anela.meetings.write` unless noted:
 - List / detail / meeting-users (`GET`, read permission) — the user list comes from
@@ -81,7 +84,8 @@ All in `public` schema of the Heblo DB:
 
 ## External systems
 - **Plaud** (read) — `@plaud-ai/cli` run as a child process: `recent --days N`, `file`,
-  `transcript`, `summary`; OAuth token refresh at `platform.plaud.ai`. See `sync-plaud-recordings`.
+  `transcript`, `summary` (CLI version pinned in the Dockerfile; calls serialised by one lock);
+  OAuth token refresh at `platform.plaud.ai`. See `sync-plaud-recordings`.
 - **Anthropic Claude** (read/derive) — task extraction (`sync-plaud-recordings`) and the
   explain action; shared chat client, model from `KnowledgeBase:ChatModel`.
 - **Microsoft Graph** (write) — `GET /users` and `POST /planner/tasks` + `PATCH …/details`.
