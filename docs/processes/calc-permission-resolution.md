@@ -65,7 +65,7 @@ Two developer-run steps produce the inputs (not scheduled, not run at deploy):
 ## Data flow
 **A. Catalogue of permissions (build time)**
 1. `access-matrix.json` (repo root) is the single hand-edited source: `baseRole`
-   (`heblo_user`), `features` (48 keys such as `Warehouse_Packaging`, each with Czech `label`,
+   (`heblo_user`), `features` (49 keys such as `Warehouse_Packaging`, each with Czech `label`,
    optional `hasWrite` / `hasAdmin`), `menuPaths` (frontend route → required permissions), and
    `seedGroups` (16 starter groups).
 2. `AccessMatrixGen` writes five generated files: `Feature.generated.cs` (the `Feature` enum),
@@ -76,7 +76,7 @@ Two developer-run steps produce the inputs (not scheduled, not run at deploy):
    `DeterministicGuid.ForRole`).
 3. `GET /api/admin/authorization/catalogue` (`GetPermissionCatalogueHandler`) serves the list
    to the group editor's permission picker. With the current JSON that is **81** permission
-   strings (48 `.read`, 31 `.write`, 2 `.admin` — `marketing.photobank.admin`, `marketing.ad_approvals.admin`).
+   strings (49 `.read`, 31 `.write`, 2 `.admin` — `marketing.photobank.admin`, `marketing.ad_approvals.admin`).
 
 **B. Groups in the database (one-off bootstrap)**
 4. `JsonGroupSeeder.AddMissingGroupsAsync` inserts every `seedGroups` entry whose `Name` does
@@ -143,14 +143,14 @@ super user's panel shows only their group permissions.
 | Key | Repo default | Meaning |
 |---|---|---|
 | `access-matrix.json` → `baseRole` | `heblo_user` | Permission every active user gets; required by the default policy |
-| `access-matrix.json` → `features[]` | 47 features | The catalogue; edit + regenerate to add a permission |
+| `access-matrix.json` → `features[]` | 49 features | The catalogue; edit + regenerate to add a permission |
 | `access-matrix.json` → `seedGroups[]` | 16 groups | Bootstrap content only (see quirks) |
 | `PermissionResolver.CacheTtl` (code constant) | 5 min | How long a user's permission set is reused |
 | Entra app role `super_user` on the API app registration | assigned in Entra, not in repo | Break-glass full access |
 | `UseMockAuth` / E2E session | `false` (`true` in `appsettings.Test.json`) | Mock and E2E users carry `super_user` and so see everything |
 
 Seed groups (`seedGroups`, as written in the JSON — production may differ):
-Spravce (76 of 81 permissions; lacks `anela.org_chart.write`, `finance.price_analysis.read`, `finance.price_analysis.write`, `marketing.ad_approvals.read`, `warehouse.stock_override.read`), Vedeni (40), Vedouci_vyroby (15), Marketer (14),
+Spravce (77 of 82 permissions; lacks `anela.org_chart.write`, `finance.price_analysis.read`, `finance.price_analysis.write`, `marketing.ad_approvals.read`, `warehouse.stock_override.read`), Vedeni (40), Vedouci_vyroby (15), Marketer (14),
 Vedouci_skladu (14), Skladnik (11), Ucetni (9), Nakupci (6), Pracovnik_vyroby (6),
 Eshop_Administrator (5), Marketing_Chief (4), Marketing_Specialist (3), Poradenstvi (3),
 AccessManager (3: `admin.administration.read/.write`, `anela.process_docs.read`),

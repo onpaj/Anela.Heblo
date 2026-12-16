@@ -29,4 +29,10 @@ public class MeetingTasksOptions
     /// Error is logged (and then repeated every further N runs). 0 disables the escalation.
     /// </summary>
     public int UpstreamFailureAlertThreshold { get; set; } = 12;
+
+    /// <summary>
+    /// How long the Plaud diagnostics endpoint waits for the process-wide Plaud CLI lock
+    /// (held by plaud-polling) before answering 409 PlaudBusy.
+    /// </summary>
+    public int DiagnosticsLockTimeoutSeconds { get; set; } = 30;
 }

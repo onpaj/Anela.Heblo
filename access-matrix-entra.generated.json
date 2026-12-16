@@ -821,6 +821,16 @@
       "value": "admin.feature_flags.write"
     },
     {
+      "id": "930d4324-b067-5bf3-b0a4-3bd0a2396581",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Admin_IntegrationDiagnostics Read",
+      "displayName": "admin.integration_diagnostics.read",
+      "isEnabled": true,
+      "value": "admin.integration_diagnostics.read"
+    },
+    {
       "id": "52e9147e-b803-522c-8faa-dc5296fda879",
       "allowedMemberTypes": [
         "User"
@@ -915,6 +925,7 @@
         "admin.administration.write",
         "admin.feature_flags.read",
         "admin.feature_flags.write",
+        "admin.integration_diagnostics.read",
         "jobs.trigger.read",
         "jobs.disable.read",
         "anela.process_docs.read",

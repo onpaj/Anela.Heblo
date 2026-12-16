@@ -142,6 +142,7 @@ export const ACCESS_ROLES = [
   "admin.administration.write",
   "admin.feature_flags.read",
   "admin.feature_flags.write",
+  "admin.integration_diagnostics.read",
   "jobs.trigger.read",
   "jobs.disable.read",
 ] as const;

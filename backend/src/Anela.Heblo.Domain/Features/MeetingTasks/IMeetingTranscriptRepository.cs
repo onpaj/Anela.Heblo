@@ -42,5 +42,14 @@ public interface IMeetingTranscriptRepository
 
     Task<bool> IsPlaudRecordingDeletedAsync(string plaudRecordingId, CancellationToken ct = default);
 
+    /// <summary>Subset of <paramref name="plaudRecordingIds"/> (stored form, no "of_" prefix) that exist as transcripts.</summary>
+    Task<HashSet<string>> GetExistingPlaudIdsAsync(IReadOnlyCollection<string> plaudRecordingIds, CancellationToken ct = default);
+
+    /// <summary>Subset of <paramref name="plaudRecordingIds"/> (stored form, no "of_" prefix) that have a deletion tombstone.</summary>
+    Task<HashSet<string>> GetDeletedPlaudIdsAsync(IReadOnlyCollection<string> plaudRecordingIds, CancellationToken ct = default);
+
+    /// <summary>Newest <c>ReceivedAt</c> (UTC, null when there are no transcripts) and the transcript count.</summary>
+    Task<(DateTime? LastReceivedAtUtc, int Count)> GetIngestStatsAsync(CancellationToken ct = default);
+
     Task SaveChangesAsync(CancellationToken ct = default);
 }

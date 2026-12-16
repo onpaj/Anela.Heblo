@@ -137,6 +137,44 @@ public class MeetingTranscriptRepository : IMeetingTranscriptRepository
             .AnyAsync(x => x.PlaudRecordingId == plaudRecordingId, ct);
     }
 
+    public async Task<HashSet<string>> GetExistingPlaudIdsAsync(
+        IReadOnlyCollection<string> plaudRecordingIds, CancellationToken ct = default)
+    {
+        if (plaudRecordingIds.Count == 0)
+            return new HashSet<string>();
+
+        var ids = plaudRecordingIds.ToList();
+        var found = await _context.MeetingTranscripts
+            .Where(x => ids.Contains(x.PlaudRecordingId))
+            .Select(x => x.PlaudRecordingId)
+            .ToListAsync(ct);
+        return found.ToHashSet();
+    }
+
+    public async Task<HashSet<string>> GetDeletedPlaudIdsAsync(
+        IReadOnlyCollection<string> plaudRecordingIds, CancellationToken ct = default)
+    {
+        if (plaudRecordingIds.Count == 0)
+            return new HashSet<string>();
+
+        var ids = plaudRecordingIds.ToList();
+        var found = await _context.DeletedPlaudRecordings
+            .Where(x => ids.Contains(x.PlaudRecordingId))
+            .Select(x => x.PlaudRecordingId)
+            .ToListAsync(ct);
+        return found.ToHashSet();
+    }
+
+    public async Task<(DateTime? LastReceivedAtUtc, int Count)> GetIngestStatsAsync(CancellationToken ct = default)
+    {
+        var count = await _context.MeetingTranscripts.CountAsync(ct);
+        var last = await _context.MeetingTranscripts
+            .OrderByDescending(x => x.ReceivedAt)
+            .Select(x => (DateTime?)x.ReceivedAt)
+            .FirstOrDefaultAsync(ct);
+        return (last, count);
+    }
+
     public Task SaveChangesAsync(CancellationToken ct = default)
     {
         return _context.SaveChangesAsync(ct);

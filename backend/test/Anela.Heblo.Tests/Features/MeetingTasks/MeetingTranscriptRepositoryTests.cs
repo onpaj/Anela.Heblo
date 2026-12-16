@@ -186,6 +186,71 @@ public class MeetingTranscriptRepositoryTests : IDisposable
         (await _repository.IsPlaudRecordingDeletedAsync("plaud-never-deleted")).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task GetExistingPlaudIdsAsync_ReturnsOnlyRequestedIdsThatExist()
+    {
+        _context.MeetingTranscripts.Add(BuildTranscript("aaa", taskCount: 0));
+        _context.MeetingTranscripts.Add(BuildTranscript("bbb", taskCount: 0));
+        await _context.SaveChangesAsync();
+
+        var result = await _repository.GetExistingPlaudIdsAsync(new[] { "aaa", "ccc" });
+
+        result.Should().BeEquivalentTo(new[] { "aaa" });
+    }
+
+    [Fact]
+    public async Task GetExistingPlaudIdsAsync_ReturnsEmpty_WhenNoIdsRequested()
+    {
+        _context.MeetingTranscripts.Add(BuildTranscript("aaa", taskCount: 0));
+        await _context.SaveChangesAsync();
+
+        var result = await _repository.GetExistingPlaudIdsAsync(Array.Empty<string>());
+
+        result.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetDeletedPlaudIdsAsync_ReturnsOnlyRequestedIdsThatAreDeleted()
+    {
+        _context.DeletedPlaudRecordings.Add(new DeletedPlaudRecording
+        {
+            Id = Guid.NewGuid(),
+            PlaudRecordingId = "del-1",
+            DeletedAt = DateTime.UtcNow,
+            DeletedByUserEmail = "ondra@anela.cz"
+        });
+        await _context.SaveChangesAsync();
+
+        var result = await _repository.GetDeletedPlaudIdsAsync(new[] { "del-1", "other" });
+
+        result.Should().BeEquivalentTo(new[] { "del-1" });
+    }
+
+    [Fact]
+    public async Task GetIngestStatsAsync_ReturnsNullAndZero_WhenEmpty()
+    {
+        var stats = await _repository.GetIngestStatsAsync();
+
+        stats.LastReceivedAtUtc.Should().BeNull();
+        stats.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetIngestStatsAsync_ReturnsLatestReceivedAtAndCount()
+    {
+        var older = BuildTranscript("old", taskCount: 0);
+        older.ReceivedAt = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+        var newer = BuildTranscript("new", taskCount: 0);
+        newer.ReceivedAt = new DateTime(2026, 12, 9, 12, 30, 0, DateTimeKind.Utc);
+        _context.MeetingTranscripts.AddRange(older, newer);
+        await _context.SaveChangesAsync();
+
+        var stats = await _repository.GetIngestStatsAsync();
+
+        stats.LastReceivedAtUtc.Should().Be(newer.ReceivedAt);
+        stats.Count.Should().Be(2);
+    }
+
     private static MeetingTranscript BuildTranscript(string plaudId, int taskCount)
     {
         var now = DateTime.UtcNow;
