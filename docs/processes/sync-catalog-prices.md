@@ -87,8 +87,10 @@ BackgroundRefresh tasks, tier 1, first run at start-up:
 - **Expired actions stay in Shoptet's list**; only the date check above stops them being used.
 - **A product with VAT missing in Flexi** is priced at 21 % for the without-VAT figure, and
   Flexi price writes for it are refused (logged once per load).
-- **No resilience wrapper or stale guard**: a failed call leaves the previous list in place and
-  the BackgroundRefresh run fails.
+- **429-only retry, no stale guard**: the price-list client retries `429 too-many-requests` only
+  (up to 3 times, honouring `Retry-After`) and is paced by the shared `ShoptetApiThrottle`
+  (#4545). Any other failed call leaves the previous list in place and the BackgroundRefresh run
+  fails.
 - The Heureka feed only lists products exported to Heureka; others have no URL.
 
 ## Code entry points
