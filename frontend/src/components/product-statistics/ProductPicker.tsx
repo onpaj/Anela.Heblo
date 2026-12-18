@@ -206,7 +206,7 @@ const ProductPicker: React.FC<ProductPickerProps> = ({
       </div>
 
       {hasSearchTerm && (
-        <div className="mt-1 max-h-64 overflow-y-auto border border-gray-200 dark:border-graphite-border rounded-md bg-white dark:bg-graphite-surface">
+        <div className="mt-1 max-h-48 overflow-y-auto border border-gray-200 dark:border-graphite-border rounded-md bg-white dark:bg-graphite-surface">
           {renderResults()}
           {results.length >= PRODUCT_PICKER_RESULT_LIMIT && (
             <p className="px-2 py-2 text-xs text-gray-500 dark:text-graphite-muted">
@@ -218,11 +218,11 @@ const ProductPicker: React.FC<ProductPickerProps> = ({
       )}
 
       {selectedProducts.length > 0 && (
-        <ul aria-label="Vybrané produkty" className="mt-2 flex flex-wrap gap-1.5">
+        <ul aria-label="Vybrané produkty" className="mt-2 flex flex-wrap gap-1.5 max-h-16 overflow-y-auto">
           {selectedProducts.map((product) => (
             <li
               key={product.productCode}
-              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 text-xs rounded-full bg-indigo-50 text-indigo-700 dark:bg-graphite-surface-2 dark:text-graphite-accent"
+              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 text-xs whitespace-nowrap rounded-full bg-indigo-50 text-indigo-700 dark:bg-graphite-surface-2 dark:text-graphite-accent"
             >
               <span>
                 {product.productName} ({product.productCode})

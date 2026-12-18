@@ -93,8 +93,8 @@ const ProductStatisticsFilter: React.FC<ProductStatisticsFilterProps> = ({
 
   return (
     <div className="flex-shrink-0 bg-white dark:bg-graphite-surface border border-gray-200 dark:border-graphite-border rounded-lg p-4 mb-4">
-      <div className="flex flex-col lg:flex-row lg:items-start gap-4">
-        <div className="flex-1 min-w-0">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="basis-full min-w-0">
           <ProductPicker
             selectedProducts={selectedProducts}
             onProductsChange={onProductsChange}
