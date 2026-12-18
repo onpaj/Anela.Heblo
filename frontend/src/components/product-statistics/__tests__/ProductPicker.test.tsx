@@ -2,15 +2,18 @@ import React from "react";
 import { render, screen, fireEvent, within, act } from "@testing-library/react";
 import ProductPicker from "../ProductPicker";
 
-const items = [
+let mockItems: any[] = [];
+const baseItems = [
   { productCode: "KREM01001", productName: "Krém", productNameSuffix: "30 ml" },
   { productCode: "KREM01002", productName: "Krém", productNameSuffix: "50 ml" },
   { productCode: "MYDL02001", productName: "Mýdlo", productNameSuffix: "100 g" },
 ];
 
+mockItems = baseItems;
+
 jest.mock("../../../api/hooks/useCatalogAutocomplete", () => ({
   useCatalogAutocomplete: () => ({
-    data: { items },
+    data: { items: mockItems },
     isLoading: false,
     isError: false,
   }),
@@ -28,6 +31,10 @@ const search = () => {
 };
 
 describe("ProductPicker", () => {
+  beforeEach(() => {
+    mockItems = baseItems;
+  });
+
   test("groups results by product family with a family checkbox", () => {
     render(<ProductPicker selectedProducts={[]} onProductsChange={jest.fn()} />);
     search();
@@ -97,5 +104,52 @@ describe("ProductPicker", () => {
     expect(
       screen.getByText(/Porovnat lze nejvýše 10 produktů/),
     ).toBeInTheDocument();
+  });
+
+  test("ignores catalog rows without a product code", () => {
+    mockItems = [
+      { productCode: "", productName: "Bez kódu" },
+      { productCode: "KREM01001", productName: "Krém", productNameSuffix: "30 ml" },
+    ];
+    render(<ProductPicker selectedProducts={[]} onProductsChange={jest.fn()} />);
+    search();
+
+    expect(screen.queryByText("Bez kódu")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("group")).toHaveLength(1);
+  });
+
+  test("family checkbox is indeterminate and unchecked when only some sizes are selected", () => {
+    render(
+      <ProductPicker
+        selectedProducts={[{ productCode: "KREM01001", productName: "Krém" }]}
+        onProductsChange={jest.fn()}
+      />,
+    );
+    search();
+
+    const family = screen.getByRole("checkbox", {
+      name: "Všechny velikosti: Krém",
+    }) as HTMLInputElement;
+    expect(family.checked).toBe(false);
+    expect(family.indeterminate).toBe(true);
+  });
+
+  test("family checkbox is checked and not indeterminate when all sizes are selected", () => {
+    render(
+      <ProductPicker
+        selectedProducts={[
+          { productCode: "KREM01001", productName: "Krém" },
+          { productCode: "KREM01002", productName: "Krém" },
+        ]}
+        onProductsChange={jest.fn()}
+      />,
+    );
+    search();
+
+    const family = screen.getByRole("checkbox", {
+      name: "Všechny velikosti: Krém",
+    }) as HTMLInputElement;
+    expect(family.checked).toBe(true);
+    expect(family.indeterminate).toBe(false);
   });
 });
