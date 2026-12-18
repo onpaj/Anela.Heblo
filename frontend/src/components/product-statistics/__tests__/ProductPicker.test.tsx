@@ -152,4 +152,26 @@ describe("ProductPicker", () => {
     expect(family.checked).toBe(true);
     expect(family.indeterminate).toBe(false);
   });
+
+  test("clicking a fully selected family removes its sizes and keeps others", () => {
+    const onChange = jest.fn();
+    const other = { productCode: "MYDL02001", productName: "Mýdlo" };
+    render(
+      <ProductPicker
+        selectedProducts={[
+          { productCode: "KREM01001", productName: "Krém" },
+          { productCode: "KREM01002", productName: "Krém" },
+          other,
+        ]}
+        onProductsChange={onChange}
+      />,
+    );
+    search();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Všechny velikosti: Krém" }),
+    );
+
+    expect(onChange).toHaveBeenCalledWith([other]);
+  });
 });
