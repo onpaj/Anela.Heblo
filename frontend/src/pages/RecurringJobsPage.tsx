@@ -94,6 +94,11 @@ const RecurringJobsPage: React.FC = () => {
     setCronEditError(null);
   };
 
+  const handleCronDraftChange = (value: string) => {
+    setEditingCronValue(value);
+    setCronEditError(null);
+  };
+
   const handleCancelCronEdit = () => {
     setEditingCronJobName(null);
     setEditingCronValue('');
@@ -270,7 +275,7 @@ const RecurringJobsPage: React.FC = () => {
                     isSavingCron={updateCron.isPending}
                     cronDraft={editingCronValue}
                     cronEditError={cronEditError}
-                    onCronDraftChange={setEditingCronValue}
+                    onCronDraftChange={handleCronDraftChange}
                     onStartCronEdit={handleEditCron}
                     onSaveCron={handleSaveCron}
                     onCancelCronEdit={handleCancelCronEdit}
