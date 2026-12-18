@@ -21,6 +21,7 @@ public static class AccessRoles
     public const string CustomerProductRecommendationsRead = "customer.product_recommendations.read";
     public const string CustomerProductRecommendationsWrite = "customer.product_recommendations.write";
     public const string CustomerSmartsuppRead = "customer.smartsupp.read";
+    public const string CustomerOrdersRead = "customer.orders.read";
     public const string PurchasePurchaseOrdersRead = "purchase.purchase_orders.read";
     public const string PurchasePurchaseOrdersWrite = "purchase.purchase_orders.write";
     public const string PurchaseInvoiceClassificationRead = "purchase.invoice_classification.read";
@@ -107,6 +108,7 @@ public static class AccessRoles
         (Feature.Customer_ProductRecommendations, AccessLevel.Read) => CustomerProductRecommendationsRead,
         (Feature.Customer_ProductRecommendations, AccessLevel.Write) => CustomerProductRecommendationsWrite,
         (Feature.Customer_Smartsupp, AccessLevel.Read) => CustomerSmartsuppRead,
+        (Feature.Customer_Orders, AccessLevel.Read) => CustomerOrdersRead,
         (Feature.Purchase_PurchaseOrders, AccessLevel.Read) => PurchasePurchaseOrdersRead,
         (Feature.Purchase_PurchaseOrders, AccessLevel.Write) => PurchasePurchaseOrdersWrite,
         (Feature.Purchase_InvoiceClassification, AccessLevel.Read) => PurchaseInvoiceClassificationRead,

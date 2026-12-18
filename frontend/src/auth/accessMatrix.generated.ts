@@ -76,6 +76,7 @@ export const ACCESS_ROLES = [
   "customer.product_recommendations.read",
   "customer.product_recommendations.write",
   "customer.smartsupp.read",
+  "customer.orders.read",
   "purchase.purchase_orders.read",
   "purchase.purchase_orders.write",
   "purchase.invoice_classification.read",
