@@ -1,7 +1,5 @@
-import React, { useState } from "react";
-import { AlertCircle, ListChecks } from "lucide-react";
-import { CatalogAutocomplete } from "../common/CatalogAutocomplete";
-import { CatalogItemDto } from "../../api/generated/api-client";
+import React from "react";
+import { AlertCircle } from "lucide-react";
 import {
   getMonthRangeError,
   HISTORY_FLOOR_MONTH,
@@ -11,15 +9,11 @@ import {
   resolveTimePeriod,
   getTimePeriodDisplayText,
 } from "../../utils/timePeriod";
-import ProductPickerModal from "./ProductPickerModal";
+import ProductPicker from "./ProductPicker";
+import { MAX_SELECTED_PRODUCTS, SelectedProduct } from "./productSelection";
 
-export const MAX_SELECTED_PRODUCTS = 10;
-
-export interface SelectedProduct {
-  productCode: string;
-  productName: string;
-  productNameSuffix?: string;
-}
+export { MAX_SELECTED_PRODUCTS };
+export type { SelectedProduct };
 
 export interface ProductStatisticsFilterProps {
   selectedProducts: SelectedProduct[];
@@ -91,86 +85,20 @@ const ProductStatisticsFilter: React.FC<ProductStatisticsFilterProps> = ({
 }) => {
   // Same rule the query enforces, so a range the filter accepts always fires a request.
   const rangeError = getMonthRangeError(dateFrom, dateTo);
-  const isAtCap = selectedProducts.length >= MAX_SELECTED_PRODUCTS;
-
-  // react-select appends new picks, so the product dropped by the cap is the one just
-  // clicked. Without this the click looks like a broken control rather than a refusal.
-  const [wasCapExceeded, setWasCapExceeded] = useState(false);
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
-
-  // The picker enforces the same cap, so a confirmed selection never trips the warning.
-  const handlePickerConfirm = (products: SelectedProduct[]) => {
-    setWasCapExceeded(false);
-    onProductsChange(products);
-    setIsPickerOpen(false);
-  };
 
   const handleQuickPeriod = (range: QuickPeriodRange) => {
     onDateFromChange(range.dateFrom);
     onDateToChange(range.dateTo);
   };
 
-  const handleProductsChange = (items: CatalogItemDto[]) => {
-    const mapped = items
-      .filter((item) => Boolean(item.productCode))
-      .map((item) => ({
-        productCode: item.productCode as string,
-        productName: item.productName ?? (item.productCode as string),
-        productNameSuffix: item.productNameSuffix,
-      }));
-
-    setWasCapExceeded(mapped.length > MAX_SELECTED_PRODUCTS);
-
-    // Cap defensively: the backend rejects more than MAX_SELECTED_PRODUCTS anyway.
-    onProductsChange(mapped.slice(0, MAX_SELECTED_PRODUCTS));
-  };
-
   return (
     <div className="flex-shrink-0 bg-white dark:bg-graphite-surface border border-gray-200 dark:border-graphite-border rounded-lg p-4 mb-4">
       <div className="flex flex-col lg:flex-row lg:items-start gap-4">
         <div className="flex-1 min-w-0">
-          <label
-            htmlFor="product-statistics-products"
-            className="block text-sm font-medium text-gray-700 dark:text-graphite-text mb-1"
-          >
-            Produkty
-          </label>
-          <CatalogAutocomplete<CatalogItemDto>
-            isMulti
-            inputId="product-statistics-products"
-            values={selectedProducts.map(
-              (product) =>
-                new CatalogItemDto({
-                  productCode: product.productCode,
-                  productName: product.productName,
-                  productNameSuffix: product.productNameSuffix,
-                }),
-            )}
-            onSelect={() => {}}
-            onSelectMany={handleProductsChange}
-            placeholder="Vyberte produkty..."
+          <ProductPicker
+            selectedProducts={selectedProducts}
+            onProductsChange={onProductsChange}
           />
-          <button
-            type="button"
-            onClick={() => setIsPickerOpen(true)}
-            className="mt-2 inline-flex items-center px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-graphite-text bg-white dark:bg-graphite-surface-2 border border-gray-300 dark:border-graphite-border rounded-md hover:bg-gray-50 dark:hover:bg-graphite-hover"
-          >
-            <ListChecks className="h-4 w-4 mr-1.5" />
-            Vybrat z katalogu
-          </button>
-          {wasCapExceeded ? (
-            <div className="mt-1 flex items-center text-sm text-red-600 dark:text-red-400">
-              <AlertCircle className="h-4 w-4 mr-1" />
-              Porovnat lze nejvýše {MAX_SELECTED_PRODUCTS} produktů, další výběr
-              byl ignorován.
-            </div>
-          ) : (
-            isAtCap && (
-              <div className="mt-1 text-sm text-gray-500 dark:text-graphite-muted">
-                Maximálně {MAX_SELECTED_PRODUCTS} produktů.
-              </div>
-            )
-          )}
         </div>
 
         <div>
@@ -243,14 +171,6 @@ const ProductStatisticsFilter: React.FC<ProductStatisticsFilterProps> = ({
           </div>
         </div>
       </div>
-
-      <ProductPickerModal
-        isOpen={isPickerOpen}
-        selectedProducts={selectedProducts}
-        maxProducts={MAX_SELECTED_PRODUCTS}
-        onConfirm={handlePickerConfirm}
-        onClose={() => setIsPickerOpen(false)}
-      />
 
       {rangeError && (
         <div className="mt-2 flex items-center text-sm text-red-600 dark:text-red-400">
