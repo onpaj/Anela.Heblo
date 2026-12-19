@@ -194,6 +194,19 @@ public static class ApplicationBuilderExtensions
         // SPA fallback - must be after MapControllers
         if (!app.Environment.IsDevelopment())
         {
+            // Unmatched /api/* routes do not exist: answer 404 for every HTTP method, so routes that are
+            // not mapped in this environment (e.g. /api/E2ETest/* outside Staging, issue #4659) are
+            // indistinguishable from any other unknown API path — not 405 (POST) or 503 (no index.html).
+            app.Use(async (context, next) =>
+            {
+                if (context.GetEndpoint() is null && context.Request.Path.StartsWithSegments("/api"))
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+                await next();
+            });
+
             // Reject non-GET/HEAD requests before the SPA fallback to avoid a 500 when
             // index.html is absent (e.g. scanners POSTing to /index.html). Standards-
             // compliant clients receive 405 Method Not Allowed instead of an unhandled exception.

@@ -314,6 +314,89 @@ public class LeafletGenerationRepositoryTests : IDisposable
         Assert.Equal(expectedTopics, items.Select(g => g.Topic));
     }
 
+    private async Task SeedMultiUserAsync()
+    {
+        var u1First = NewGeneration("u1-first", precision: null, style: null, minutesOffset: 0);
+        var u2Only = NewGeneration("u2-only", precision: null, style: null, minutesOffset: 1);
+        u2Only.UserId = "u2";
+        var u1Second = NewGeneration("u1-second", precision: 4, style: null, minutesOffset: 2);
+        _context.LeafletGenerations.AddRange(u1First, u2Only, u1Second);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+    }
+
+    [Fact]
+    public async Task GetGenerationsPagedAsync_userId_filter_returns_only_that_users_rows()
+    {
+        // Arrange
+        await SeedMultiUserAsync();
+
+        // Act
+        var (items, total) = await _repository.GetGenerationsPagedAsync(
+            hasFeedback: null, userId: "u1", sortBy: "CreatedAt", descending: false,
+            page: 1, pageSize: 50, default);
+
+        // Assert
+        Assert.Equal(2, total);
+        Assert.Equal(new[] { "u1-first", "u1-second" }, items.Select(g => g.Topic));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task GetGenerationsPagedAsync_blank_userId_does_not_filter(string? userId)
+    {
+        // Arrange
+        await SeedMultiUserAsync();
+
+        // Act
+        var (items, total) = await _repository.GetGenerationsPagedAsync(
+            hasFeedback: null, userId: userId, sortBy: "CreatedAt", descending: false,
+            page: 1, pageSize: 50, default);
+
+        // Assert
+        Assert.Equal(3, total);
+        Assert.Equal(new[] { "u1-first", "u2-only", "u1-second" }, items.Select(g => g.Topic));
+    }
+
+    [Fact]
+    public async Task GetGenerationsPagedAsync_combines_userId_and_hasFeedback_filters()
+    {
+        // Arrange
+        await SeedMultiUserAsync();
+
+        // Act
+        var (items, total) = await _repository.GetGenerationsPagedAsync(
+            hasFeedback: false, userId: "u1", sortBy: "CreatedAt", descending: false,
+            page: 1, pageSize: 50, default);
+
+        // Assert
+        Assert.Equal(1, total);
+        Assert.Equal(new[] { "u1-first" }, items.Select(g => g.Topic));
+    }
+
+    [Theory]
+    [InlineData(1, new[] { "both", "precision-only" })]
+    [InlineData(2, new[] { "style-only", "none-1" })]
+    [InlineData(3, new[] { "none-2" })]
+    [InlineData(4, new string[0])]
+    public async Task GetGenerationsPagedAsync_pages_results_and_reports_total_before_paging(
+        int page, string[] expectedTopics)
+    {
+        // Arrange
+        await SeedFeedbackMixAsync();
+
+        // Act
+        var (items, total) = await _repository.GetGenerationsPagedAsync(
+            hasFeedback: null, userId: null, sortBy: "CreatedAt", descending: false,
+            page: page, pageSize: 2, default);
+
+        // Assert
+        Assert.Equal(5, total);
+        Assert.Equal(expectedTopics, items.Select(g => g.Topic));
+    }
+
     public void Dispose()
     {
         _context.Dispose();

@@ -55,7 +55,7 @@ jobs:
   backend-coverage:
     name: 📊 Backend Coverage
     if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # pinned: Playwright does not support ubuntu 26.04 (ubuntu-latest)
     timeout-minutes: 45
     steps:
       - name: 📥 Checkout code
@@ -125,7 +125,7 @@ jobs:
   frontend-coverage:
     name: 📊 Frontend Coverage
     if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: 📥 Checkout code
@@ -170,7 +170,7 @@ jobs:
   # Deploy current main to staging so E2E tests run against fresh code, not stale deployments
   deploy-staging:
     name: 🚀 Deploy main to Staging
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Without a cap, a wedged deploy inherits the 360-min default and reports
     # `cancelled` rather than `failure`, which sends no notification on a scheduled run.
     timeout-minutes: 30
@@ -274,7 +274,7 @@ jobs:
   # Validate staging health before running tests
   validate-staging-health:
     name: 🏥 Validate Staging Health
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Health polling only. Its curl calls have no --max-time, so a stalled connection
     # would otherwise wedge this job — and it gates the whole nightly via `needs`.
     timeout-minutes: 15
@@ -344,7 +344,7 @@ jobs:
   # Run E2E tests against staging with optional parallel module execution
   run-e2e-tests:
     name: 🎭 Run E2E Tests (${{ matrix.module }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: validate-staging-health
     # Outer backstop only — these caps MUST stay above Playwright's globalTimeout
     # (90 min, see frontend/playwright.config.ts). globalTimeout truncates the run but still
@@ -560,7 +560,7 @@ jobs:
   # Aggregate results from all modules
   aggregate-results:
     name: 📊 Aggregate Test Results
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Pure artifact download + shell aggregation; minutes at most.
     timeout-minutes: 15
     needs: run-e2e-tests

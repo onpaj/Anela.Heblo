@@ -1,5 +1,7 @@
 namespace Anela.Heblo.Domain.Features.KnowledgeBase;
 
+public sealed record KnowledgeBaseDocumentRef(Guid Id, string SourcePath, DocumentStatus Status, DateTime CreatedAt);
+
 public interface IKnowledgeBaseRepository
 {
     Task AddDocumentAsync(KnowledgeBaseDocument document, CancellationToken ct = default);
@@ -21,6 +23,7 @@ public interface IKnowledgeBaseRepository
     Task<KnowledgeBaseDocument?> GetDocumentByHashAsync(string contentHash, CancellationToken ct = default);
     Task<KnowledgeBaseDocument?> GetDocumentBySourcePathAsync(string sourcePath, CancellationToken ct = default);
     Task<KnowledgeBaseDocument?> GetDocumentByGraphItemIdAsync(string driveId, string graphItemId, CancellationToken ct = default);
+    Task<List<KnowledgeBaseDocumentRef>> GetDocumentRefsBySourcePathPrefixAsync(string prefix, CancellationToken ct = default);
     Task DeleteDocumentAsync(Guid documentId, CancellationToken ct = default);
     Task<KnowledgeBaseChunk?> GetChunkByIdAsync(Guid chunkId, CancellationToken ct = default);
     Task<Dictionary<Guid, Guid>> GetFirstChunkIdsByDocumentIdsAsync(IEnumerable<Guid> documentIds, CancellationToken ct = default);

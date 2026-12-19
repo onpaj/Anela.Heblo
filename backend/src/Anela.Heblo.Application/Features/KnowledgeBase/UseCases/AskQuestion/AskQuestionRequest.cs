@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Anela.Heblo.Application.Features.KnowledgeBase.Contracts;
 using Anela.Heblo.Application.Shared;
 using MediatR;
 
@@ -18,6 +19,16 @@ public class AskQuestionResponse : BaseResponse
     public Guid? Id { get; set; }
     public string Answer { get; set; } = string.Empty;
     public List<SourceReference> Sources { get; set; } = [];
+    public List<UsedRecommendation> Recommendations { get; set; } = [];
+}
+
+public class UsedRecommendation
+{
+    public int Id { get; set; }
+    public string ProductFamily { get; set; } = string.Empty;
+    public string Excerpt { get; set; } = string.Empty;
+    public RecommendationMatchKind MatchedOn { get; set; }
+    public string MatchedValue { get; set; } = string.Empty;
 }
 
 public class SourceReference

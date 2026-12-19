@@ -39,6 +39,8 @@ public class RagInteractionLogConfiguration : IEntityTypeConfiguration<RagIntera
         builder.Property(x => x.ProductTags).HasColumnType("text[]").IsRequired().HasDefaultValueSql("'{}'::text[]");
         builder.Property(x => x.RecommendedProductCodes).HasColumnType("text[]").IsRequired().HasDefaultValueSql("'{}'::text[]");
 
+        builder.Property(x => x.RecommendationIds).HasColumnType("integer[]").IsRequired().HasDefaultValueSql("'{}'::integer[]");
+
         builder.HasIndex(x => new { x.Feature, x.CreatedAt });
         builder.HasIndex(x => x.UserId);
         builder.HasIndex(x => x.ConversationId);

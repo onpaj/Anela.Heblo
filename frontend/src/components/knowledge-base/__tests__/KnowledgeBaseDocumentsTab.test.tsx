@@ -178,6 +178,13 @@ describe('KnowledgeBaseDocumentsTab URL sync', () => {
       await waitFor(() => expect(search()).toContain('kbStatus=failed'));
     });
 
+    it('offers a "Přeskočeno" status filter that requests statusFilter=skipped', async () => {
+      renderTab('/');
+      fireEvent.change(screen.getByDisplayValue('Vše (stav)'), { target: { value: 'skipped' } });
+      await waitFor(() => expect(lastQueryArgs().statusFilter).toBe('skipped'));
+      expect(screen.getByRole('option', { name: 'Přeskočeno' })).toBeInTheDocument();
+    });
+
     it('writes content-type select to URL', async () => {
       renderTab('/');
       fireEvent.change(screen.getByDisplayValue('Vše (typ)'), {

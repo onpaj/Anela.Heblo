@@ -4968,6 +4968,12 @@ namespace Anela.Heblo.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<List<int>>("RecommendationIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer[]")
+                        .HasDefaultValueSql("'{}'::integer[]");
+
                     b.Property<List<string>>("RecommendedProductCodes")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

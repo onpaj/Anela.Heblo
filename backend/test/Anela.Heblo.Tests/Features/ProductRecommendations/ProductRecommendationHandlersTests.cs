@@ -10,6 +10,7 @@ using Anela.Heblo.Domain.Features.Catalog;
 using Anela.Heblo.Domain.Features.ProductRecommendations;
 using Anela.Heblo.Domain.Features.Users;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
@@ -191,16 +192,60 @@ public class ProductRecommendationHandlersTests
         result.ErrorCode.Should().Be(ErrorCodes.ProductRecommendationNotFound);
     }
 
+    private readonly Mock<IProblemTagVocabulary> _tags = new();
+
+    private GetRecommendationKeywordsHandler CreateKeywordsHandler() =>
+        new(_repo.Object, _tags.Object, NullLogger<GetRecommendationKeywordsHandler>.Instance);
+
+    private void SetupKeywords(string? search, params string[] keywords) =>
+        _repo.Setup(x => x.GetDistinctKeywordsAsync(search, 20, It.IsAny<CancellationToken>())).ReturnsAsync(keywords);
+
+    private void SetupTags(params string[] tags) =>
+        _tags.Setup(x => x.GetProblemTagsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(tags);
+
     [Fact]
-    public async Task Keywords_PassesSearchAndLimit20()
+    public async Task GetKeywords_MergesRecommendationKeywordsFirstThenTags()
     {
-        _repo.Setup(x => x.GetDistinctKeywordsAsync("ab", 20, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new[] { "abc" });
-        var handler = new GetRecommendationKeywordsHandler(_repo.Object);
+        SetupKeywords(null, "Atopie");
+        SetupTags("akné", "atopie");
 
-        var result = await handler.Handle(new GetRecommendationKeywordsRequest { Search = "ab" }, CancellationToken.None);
+        var result = await CreateKeywordsHandler().Handle(new GetRecommendationKeywordsRequest { Search = null }, CancellationToken.None);
 
-        result.Keywords.Should().Equal("abc");
+        result.Keywords.Should().Equal("Atopie", "akné");
+    }
+
+    [Fact]
+    public async Task GetKeywords_FiltersTagsBySearchCaseInsensitively()
+    {
+        SetupKeywords("AKN");
+        SetupTags("akné", "ekzém");
+
+        var result = await CreateKeywordsHandler().Handle(new GetRecommendationKeywordsRequest { Search = "AKN" }, CancellationToken.None);
+
+        result.Keywords.Should().Equal("akné");
+    }
+
+    [Fact]
+    public async Task GetKeywords_CapsAt20()
+    {
+        SetupKeywords(null, Enumerable.Range(0, 15).Select(i => $"kw{i}").ToArray());
+        SetupTags(Enumerable.Range(0, 15).Select(i => $"tag{i}").ToArray());
+
+        var result = await CreateKeywordsHandler().Handle(new GetRecommendationKeywordsRequest { Search = null }, CancellationToken.None);
+
+        result.Keywords.Should().HaveCount(20);
+        result.Keywords.Take(15).Should().OnlyContain(k => k.StartsWith("kw"));
+    }
+
+    [Fact]
+    public async Task GetKeywords_TagSourceFailure_ReturnsRecommendationKeywordsOnly()
+    {
+        SetupKeywords(null, "Atopie");
+        _tags.Setup(x => x.GetProblemTagsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new TimeoutException("db"));
+
+        var result = await CreateKeywordsHandler().Handle(new GetRecommendationKeywordsRequest { Search = null }, CancellationToken.None);
+
+        result.Keywords.Should().Equal("Atopie");
     }
 
     [Fact]

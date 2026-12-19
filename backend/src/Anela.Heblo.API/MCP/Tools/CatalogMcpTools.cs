@@ -36,7 +36,7 @@ public class CatalogMcpTools
 
     [McpServerTool]
     public async Task<string> GetCatalogList(
-        [Description("Search term to filter by product name or code")]
+        [Description("Search term matched (diacritics-insensitive, substring) against the ERP product name, its suffix, the e-shop (Shoptet) product name, or product code")]
         string? searchTerm = null,
         [Description("Filter by product types (Product, Material, SemiProduct)")]
         ProductType[]? productTypes = null,
@@ -117,7 +117,7 @@ public class CatalogMcpTools
 
     [McpServerTool]
     public async Task<string> GetAutocomplete(
-        [Description("Search term to match against product name or code")]
+        [Description("Search term matched (diacritics-insensitive, substring) against the ERP product name, its suffix, the e-shop (Shoptet) product name, or product code")]
         string? searchTerm = null,
         [Description("Maximum number of results to return (default: 20)")]
         int limit = 20,

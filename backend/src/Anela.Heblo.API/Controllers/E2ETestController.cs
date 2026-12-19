@@ -153,7 +153,11 @@ public class E2ETestController : ControllerBase
             });
         }
 
-        var claims = User.Claims.ToDictionary(c => c.Type, c => c.Value);
+        // Group by type: the E2E identity carries many ClaimTypes.Role claims, so a plain
+        // ToDictionary(c => c.Type) throws on the duplicate key.
+        var claims = User.Claims
+            .GroupBy(c => c.Type)
+            .ToDictionary(g => g.Key, g => g.Select(c => c.Value).ToArray());
 
         return Ok(new
         {

@@ -42,7 +42,7 @@ Fixed in tests (not app — the toaster is intended behavior for real users) via
 | 5 | catalog — sorting | Changing sort while on page 2 keeps `page=2`, so sorted results start at record 21 instead of 1. User sees the middle of the sorted list. | ⏭️ **Inherited skip**, pre-existing. `catalog/sorting-with-filters.spec.ts` "should reset to page 1 when changing sort". |
 | 6 | catalog — combined text filters | Name **and** code filters applied simultaneously return 0 results, though each works alone. May be by design; needs backend confirmation. | ⏭️ **Inherited skip**, unconfirmed. `catalog/text-search-filters.spec.ts`. |
 | 3 | Terminal lot identification — **user-facing** | Scanning an already-assigned (or unknown) container label tells the operator **"Chyba připojení."** (connection error). Backend is correct: `POST /api/material-containers` returns `409` with `{"errorCode":"MaterialContainerCodeExists","params":{...}}`. But the NSwag client (`api-client.ts:8140`) throws for any status other than 200/204, so React Query routes it to `onError` (`ReceiveScreen.tsx:124-127`) which cannot read the body and emits the generic message. This makes `ReceiveScreen.tsx:106-118` **dead code** — both the `MaterialContainerCodeExists` and `UnknownMaterialContainerCode` branches are unreachable, since `ErrorCodes.cs:351` maps the former to 409 and the latter to 400. A warehouse operator scanning a duplicate label is told their internet is down. | 🐛 **Confirmed**, not fixed. Test skipped with pointer. |
-| 2 | `GET /api/e2etest/auth-status` | Returns **HTTP 400** `"An item with the same key has already been added. Key: .../claims/role"`. `E2ETestController.cs:150` does `User.Claims.ToDictionary(c => c.Type, c => c.Value)`; `ToDictionary` throws on duplicate keys and the E2E identity carries 11+ `ClaimTypes.Role` claims (`E2ESessionService.CreateSyntheticUserClaims`), plus one per permission from `PermissionClaimsTransformation`. Endpoint has been unreachable since the 2nd role claim landed. Fix: group by type into `string[]`. | 🐛 **Confirmed**, not fixed. Test `core/staging-auth.spec.ts` "should validate API authentication status" marked `.skip()` with pointer. |
+| 2 | `GET /api/e2etest/auth-status` | Returns **HTTP 400** `"An item with the same key has already been added. Key: .../claims/role"`. `E2ETestController.cs:150` does `User.Claims.ToDictionary(c => c.Type, c => c.Value)`; `ToDictionary` throws on duplicate keys and the E2E identity carries 11+ `ClaimTypes.Role` claims (`E2ESessionService.CreateSyntheticUserClaims`), plus one per permission from `PermissionClaimsTransformation`. Endpoint has been unreachable since the 2nd role claim landed. Fix: group by type into `string[]`. | ✅ **Fixed** (ANE-46): claims are grouped by type. Test `core/staging-auth.spec.ts` "should validate API authentication status" un-skipped. |
 
 ## Dominant defect classes in this suite
 
@@ -105,7 +105,7 @@ guessing a duration - a sleep tuned on an idle machine breaks under full-suite l
 | baleni | 2 passed |
 | leaflet-generator | 2 passed, 2 skipped |
 | terminal | 4 passed, 1 skipped (app bug #3) |
-| core | 72 passed, 8 skipped — **3/3 clean consecutive runs** |
+| core | 72 passed, 8 skipped — **3/3 clean consecutive runs** (measured before ANE-46; that fix un-skips one test, so the expected count is now 73 passed, 7 skipped) |
 
 ### core: resolved (was the last unstable module)
 
@@ -139,7 +139,7 @@ precondition, because a test that only passes on a clean account fails unpredict
 | Module | Result | Detail |
 | ------ | ------ | ------ |
 | catalog | ✅ **green** | 84 passed, 3 skipped, 0 failed (was ~70 failing pre-toaster-fix) |
-| core | ✅ **green** | 72 passed, 8 skipped, 0 failed |
+| core | ✅ **green** | 72 passed, 8 skipped, 0 failed (measured before ANE-46; expected 73 passed, 7 skipped now that the auth-status test is un-skipped) |
 | baleni | ✅ **green** | 2 passed, 0 failed — tests now pick a balič first (scan input is disabled until then); 3 stale shipment-creation tests removed after #1502 moved orchestration to the backend |
 | finance | ✅ **green** | 3 passed, 0 failed (was 0/3). Not a blank render and not stale labels — the page loads fine, it just takes 20-30s on staging, so the 5s assertion default expired first. Fixed with a data-ready gate in `beforeEach`. |
 | issued-invoices | ✅ **green** | 29 passed, 0 failed (was 9 failing) |
@@ -175,7 +175,7 @@ Filled in from the baseline run.
 | core/invoice-classification-history.spec.ts | ✅ | |
 | core/recurring-jobs-management.spec.ts | ✅ | |
 | core/sidebar-navigation.spec.ts | 🔧 | added `toHaveCount(3)` wait — `allTextContents()` does not auto-wait, ran before React rendered |
-| core/staging-auth.spec.ts | 🐛 | `should validate API authentication status` skipped — blocked by backend bug #2 |
+| core/staging-auth.spec.ts | ✅ | `should validate API authentication status` un-skipped and running — backend bug #2 fixed (ANE-46, PR #4727) |
 | finance/financial-overview-mobile.spec.ts | 🔧 | All 3 were missing a wait for the slow Financial Overview data query; added an auto-waiting data-ready gate in `beforeEach`. Labels/roles were all correct. |
 | issued-invoices/filters.spec.ts | ✅ | |
 | issued-invoices/navigation.spec.ts | 🔧 | scoped ambiguous `Celkem faktur` locator (heading rendered twice by design) |

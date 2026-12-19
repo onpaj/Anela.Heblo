@@ -24,6 +24,9 @@ public interface IRagInteractionRecorder
     IReadOnlyList<string> ProductTags { get; }
     IReadOnlyList<string> RecommendedProductCodes { get; }
 
+    /// <summary>Ids of customer-care recommendations injected into the prompt.</summary>
+    IReadOnlyList<int> RecommendationIds { get; }
+
     /// <summary>True once a feature handler has recorded question/prompt/answer for this interaction.</summary>
     bool HasInteraction { get; }
 
@@ -34,6 +37,9 @@ public interface IRagInteractionRecorder
 
     /// <summary>Catalog codes the generated answer linked to.</summary>
     void RecordRecommendedProducts(IReadOnlyList<string> productCodes);
+
+    /// <summary>Ids of customer-care recommendations injected into the prompt.</summary>
+    void RecordRecommendations(IReadOnlyList<int> ids);
 
     void RecordInteraction(
         RagFeature feature,
@@ -58,6 +64,7 @@ public class RagInteractionRecorder : IRagInteractionRecorder
     public IReadOnlyList<string> ProblemTags { get; private set; } = [];
     public IReadOnlyList<string> ProductTags { get; private set; } = [];
     public IReadOnlyList<string> RecommendedProductCodes { get; private set; } = [];
+    public IReadOnlyList<int> RecommendationIds { get; private set; } = [];
 
     public bool HasInteraction { get; private set; }
 
@@ -77,6 +84,11 @@ public class RagInteractionRecorder : IRagInteractionRecorder
     public void RecordRecommendedProducts(IReadOnlyList<string> productCodes)
     {
         RecommendedProductCodes = productCodes;
+    }
+
+    public void RecordRecommendations(IReadOnlyList<int> ids)
+    {
+        RecommendationIds = ids;
     }
 
     public void RecordInteraction(
