@@ -155,7 +155,7 @@ public sealed class SmartsuppRepository : ISmartsuppRepository
                         ""LocationCode""        = EXCLUDED.""LocationCode"",
                         ""VariablesJson""       = EXCLUDED.""VariablesJson"",
                         ""TagsJson""            = EXCLUDED.""TagsJson"",
-                        ""LastMessageAt""       = EXCLUDED.""LastMessageAt"",
+                        ""LastMessageAt""       = COALESCE(EXCLUDED.""LastMessageAt"", ""SmartsuppConversations"".""LastMessageAt""),
                         ""LastMessagePreview""  = EXCLUDED.""LastMessagePreview"",
                         ""UpdatedAt""           = EXCLUDED.""UpdatedAt"",
                         ""SyncedAt""            = EXCLUDED.""SyncedAt"",
@@ -228,11 +228,18 @@ public sealed class SmartsuppRepository : ISmartsuppRepository
     public async Task<List<SettledConversationRef>> ListSettledConversationRefsAsync(
         DateTime lastMessageBeforeUtc,
         CancellationToken cancellationToken) =>
+        // Last activity = newest stored message. LastMessageAt is only a fallback for chats with no
+        // stored messages: in prod it is NULL on every conversation (webhooks don't keep it filled).
         await _db.SmartsuppConversations
             .AsNoTracking()
-            .Where(c => c.LastMessageAt != null && c.LastMessageAt <= lastMessageBeforeUtc)
-            .OrderBy(c => c.LastMessageAt)
-            .Select(c => new SettledConversationRef(c.Id, c.LastMessageAt!.Value))
+            .Select(c => new
+            {
+                c.Id,
+                LastActivityAt = c.Messages.Max(m => (DateTime?)m.CreatedAt) ?? c.LastMessageAt,
+            })
+            .Where(c => c.LastActivityAt != null && c.LastActivityAt <= lastMessageBeforeUtc)
+            .OrderBy(c => c.LastActivityAt)
+            .Select(c => new SettledConversationRef(c.Id, c.LastActivityAt!.Value))
             .ToListAsync(cancellationToken);
 
     public async Task<List<SmartsuppConversation>> ListConversationsForContactAsync(

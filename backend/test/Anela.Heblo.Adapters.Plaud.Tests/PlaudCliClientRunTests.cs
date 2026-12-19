@@ -93,6 +93,41 @@ public sealed class PlaudCliClientRunTests
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(tokens));
     }
 
+    // ── Recording id is passed to the CLI unchanged for prefixed ids ─────
+
+    [SkippableTheory]
+    [InlineData("f_61d13e01b52688976a6e0b6f6d952888", "f_61d13e01b52688976a6e0b6f6d952888")]
+    [InlineData("61d13e01b52688976a6e0b6f6d952888", "of_61d13e01b52688976a6e0b6f6d952888")]
+    public async Task RecordingCalls_PassExpectedIdToCli(string storedId, string expectedCliId)
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");
+
+        var (dir, shimPath, tokensPath) = CreateTestDir();
+        try
+        {
+            var argsFile = Path.Combine(dir, "args.log");
+            await File.WriteAllTextAsync(shimPath, $"#!/bin/sh\necho \"$@\" >> \"{argsFile}\"\nexit 0\n");
+            File.SetUnixFileMode(shimPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            await WriteTokensAsync(tokensPath);
+            var client = CreateClient(shimPath, FakeRefreshClient.Succeeds(
+                new PlaudTokens("a", "b", FutureExpiresAt, "Bearer")), tokensPath);
+
+            await client.GetFileDetailAsync(storedId);
+            await client.GetTranscriptAsync(storedId);
+            await client.GetSummaryAsync(storedId);
+
+            var lines = await File.ReadAllLinesAsync(argsFile);
+            lines.Should().HaveCount(3);
+            lines[0].Should().Be($"file {expectedCliId}");
+            lines[1].Should().StartWith($"transcript {expectedCliId} -o ");
+            lines[2].Should().StartWith($"summary {expectedCliId} -o ");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     // ── Auth-failed: retry succeeds after refresh ─────────────────────────
 
     [SkippableFact]

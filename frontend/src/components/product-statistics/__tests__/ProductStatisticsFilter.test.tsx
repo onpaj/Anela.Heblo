@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import ProductStatisticsFilter, {
   defaultDateFrom,
   defaultDateTo,
@@ -7,31 +7,14 @@ import ProductStatisticsFilter, {
 } from "../ProductStatisticsFilter";
 import { TimePeriod, resolveTimePeriod, getTimePeriodDisplayText } from "../../../utils/timePeriod";
 
-// The mock exposes onSelectMany so tests can drive the real handleProductsChange —
-// the cap and the blank-code filter live there, not in react-select.
-let mockLastOnSelectMany: ((items: any[]) => void) | undefined;
-
-const mockAutocomplete = ({ values, onSelectMany }: any) => {
-  mockLastOnSelectMany = onSelectMany;
-  return (
-    <div data-testid="catalog-autocomplete">{values?.length ?? 0} vybráno</div>
-  );
-};
-
-// The picker modal queries the catalog; these tests have no QueryClientProvider and
-// only exercise products that are already selected, so an empty result set is enough.
+// The picker queries the catalog; these tests have no QueryClientProvider, so an empty
+// result set is enough.
 jest.mock("../../../api/hooks/useCatalogAutocomplete", () => ({
   useCatalogAutocomplete: () => ({
     data: { items: [] },
     isLoading: false,
     isError: false,
   }),
-}));
-
-jest.mock("../../common/CatalogAutocomplete", () => ({
-  __esModule: true,
-  default: (props: any) => mockAutocomplete(props),
-  CatalogAutocomplete: (props: any) => mockAutocomplete(props),
 }));
 
 const baseProps = {
@@ -182,53 +165,6 @@ describe("ProductStatisticsFilter", () => {
     ).toBeInTheDocument();
   });
 
-  test("caps the selection and says the extra pick was ignored", () => {
-    const onProductsChange = jest.fn();
-    render(
-      <ProductStatisticsFilter
-        {...baseProps}
-        onProductsChange={onProductsChange}
-      />,
-    );
-
-    const eleven = Array.from({ length: 11 }, (_, index) => ({
-      productCode: `PROD-${index}`,
-      productName: `Produkt ${index}`,
-    }));
-
-    act(() => mockLastOnSelectMany?.(eleven));
-
-    expect(onProductsChange).toHaveBeenCalledWith(
-      eleven.slice(0, MAX_SELECTED_PRODUCTS),
-    );
-    expect(
-      screen.getByText(
-        `Porovnat lze nejvýše ${MAX_SELECTED_PRODUCTS} produktů, další výběr byl ignorován.`,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  test("drops items without a product code and falls back to the code for a missing name", () => {
-    const onProductsChange = jest.fn();
-    render(
-      <ProductStatisticsFilter
-        {...baseProps}
-        onProductsChange={onProductsChange}
-      />,
-    );
-
-    act(() =>
-      mockLastOnSelectMany?.([
-        { productCode: "", productName: "Bez kódu" },
-        { productCode: "PROD-A", productName: undefined },
-      ]),
-    );
-
-    expect(onProductsChange).toHaveBeenCalledWith([
-      { productCode: "PROD-A", productName: "PROD-A" },
-    ]);
-  });
-
   describe("quick period buckets", () => {
     // The buckets resolve against the real clock, so expectations are derived from the
     // same helper the page uses rather than hardcoded months.
@@ -298,39 +234,14 @@ describe("ProductStatisticsFilter", () => {
     });
   });
 
-  describe("catalog picker", () => {
-    test("opens the picker modal", () => {
+  describe("product picker", () => {
+    test("renders exactly one picker and no catalog modal button", () => {
       render(<ProductStatisticsFilter {...baseProps} />);
 
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole("button", { name: /Vybrat z katalogu/ }));
-
+      expect(screen.getAllByLabelText("Produkty")).toHaveLength(1);
       expect(
-        screen.getByRole("dialog", { name: "Vybrat produkty" }),
-      ).toBeInTheDocument();
-    });
-
-    test("confirming the picker applies its selection", () => {
-      const onProductsChange = jest.fn();
-      render(
-        <ProductStatisticsFilter
-          {...baseProps}
-          selectedProducts={[
-            { productCode: "AKL027", productName: "Demineralizovaná voda" },
-          ]}
-          onProductsChange={onProductsChange}
-        />,
-      );
-
-      fireEvent.click(screen.getByRole("button", { name: /Vybrat z katalogu/ }));
-      fireEvent.click(
-        screen.getByRole("checkbox", { name: "Demineralizovaná voda (AKL027)" }),
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Potvrdit" }));
-
-      expect(onProductsChange).toHaveBeenCalledWith([]);
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        screen.queryByRole("button", { name: /Vybrat z katalogu/ }),
+      ).not.toBeInTheDocument();
     });
   });
 });

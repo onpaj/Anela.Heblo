@@ -161,7 +161,7 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 
 - [job-knowledge-base-ingestion](job-knowledge-base-ingestion.md) (job) — Every 15 minutes picks up new files from the SharePoint knowledge-base Documents inbox (and any file uploaded by hand), turns them into LLM-summarised, OpenAI-embedded chunks in KnowledgeBaseDocuments/KnowledgeBaseChunks, and moves the processed files to the archive folder. Related: flow-knowledge-base-ask, job-knowledge-base-smartsupp-learning
 - [job-knowledge-base-smartsupp-learning](job-knowledge-base-smartsupp-learning.md) (job) — Weekly, feeds settled Smartsupp customer chats from the Heblo database into the knowledge base, keeping only chats that contain skincare or product advice. Related: job-knowledge-base-ingestion, flow-knowledge-base-ask
-- [flow-knowledge-base-ask](flow-knowledge-base-ask.md) (workflow) — Answers a staff question from the knowledge base — expands the query with Claude, finds the closest chunks by vector similarity, lets Claude write a Czech answer with product links resolved from the catalog, tags the question with problem and product tags, logs the interaction to RagInteractionLogs and collects 1–5 star feedback. Related: job-knowledge-base-ingestion, flow-article-generation
+- [flow-knowledge-base-ask](flow-knowledge-base-ask.md) (workflow) — Answers a staff question from the knowledge base — expands the query with Claude, finds the closest chunks by vector similarity, lets Claude write a Czech answer with product links resolved from the catalog, tags the question with problem and product tags, injects matching customer-care recommendations (Doporučení) into the prompt, logs the interaction to RagInteractionLogs and collects 1–5 star feedback. Related: job-knowledge-base-ingestion, flow-article-generation
 
 ## label-identification
 
@@ -285,7 +285,7 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 
 ## product-recommendations
 
-[module-product-recommendations](module-product-recommendations.md) — Customer-care recommendations (text plus keywords) recorded per product family on the catalog detail, kept as future knowledge-base input.
+[module-product-recommendations](module-product-recommendations.md) — Customer-care recommendations (text plus keywords) recorded per product family on the catalog detail and injected into knowledge-base answers.
 
 ## purchase
 

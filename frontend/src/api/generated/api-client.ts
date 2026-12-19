@@ -27439,6 +27439,7 @@ export class AskQuestionResponse extends BaseResponse implements IAskQuestionRes
     id?: string | undefined;
     answer?: string;
     sources?: SourceReference[];
+    recommendations?: UsedRecommendation[];
 
     constructor(data?: IAskQuestionResponse) {
         super(data);
@@ -27453,6 +27454,11 @@ export class AskQuestionResponse extends BaseResponse implements IAskQuestionRes
                 this.sources = [] as any;
                 for (let item of _data["sources"])
                     this.sources!.push(SourceReference.fromJS(item));
+            }
+            if (Array.isArray(_data["recommendations"])) {
+                this.recommendations = [] as any;
+                for (let item of _data["recommendations"])
+                    this.recommendations!.push(UsedRecommendation.fromJS(item));
             }
         }
     }
@@ -27473,6 +27479,11 @@ export class AskQuestionResponse extends BaseResponse implements IAskQuestionRes
             for (let item of this.sources)
                 data["sources"].push(item.toJSON());
         }
+        if (Array.isArray(this.recommendations)) {
+            data["recommendations"] = [];
+            for (let item of this.recommendations)
+                data["recommendations"].push(item.toJSON());
+        }
         super.toJSON(data);
         return data;
     }
@@ -27482,6 +27493,7 @@ export interface IAskQuestionResponse extends IBaseResponse {
     id?: string | undefined;
     answer?: string;
     sources?: SourceReference[];
+    recommendations?: UsedRecommendation[];
 }
 
 export class SourceReference implements ISourceReference {
@@ -27534,6 +27546,63 @@ export interface ISourceReference {
     filename?: string;
     excerpt?: string;
     score?: number;
+}
+
+export class UsedRecommendation implements IUsedRecommendation {
+    id?: number;
+    productFamily?: string;
+    excerpt?: string;
+    matchedOn?: RecommendationMatchKind;
+    matchedValue?: string;
+
+    constructor(data?: IUsedRecommendation) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.productFamily = _data["productFamily"];
+            this.excerpt = _data["excerpt"];
+            this.matchedOn = _data["matchedOn"];
+            this.matchedValue = _data["matchedValue"];
+        }
+    }
+
+    static fromJS(data: any): UsedRecommendation {
+        data = typeof data === 'object' ? data : {};
+        let result = new UsedRecommendation();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["productFamily"] = this.productFamily;
+        data["excerpt"] = this.excerpt;
+        data["matchedOn"] = this.matchedOn;
+        data["matchedValue"] = this.matchedValue;
+        return data;
+    }
+}
+
+export interface IUsedRecommendation {
+    id?: number;
+    productFamily?: string;
+    excerpt?: string;
+    matchedOn?: RecommendationMatchKind;
+    matchedValue?: string;
+}
+
+export enum RecommendationMatchKind {
+    Product = "Product",
+    Tag = "Tag",
 }
 
 export class AskQuestionRequest implements IAskQuestionRequest {

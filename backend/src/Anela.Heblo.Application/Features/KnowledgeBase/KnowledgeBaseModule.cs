@@ -1,3 +1,4 @@
+using Anela.Heblo.Application.Features.ProductRecommendations.Contracts;
 using Anela.Heblo.Application.Features.Article.Contracts;
 using Anela.Heblo.Application.Features.Smartsupp.Contracts;
 using Anela.Heblo.Application.Features.KnowledgeBase.Pipeline;
@@ -57,7 +58,10 @@ public static class KnowledgeBaseModule
         // Repository (real EF Core implementation lives in the Persistence layer)
         services.AddScoped<IKnowledgeBaseRepository, KnowledgeBaseRepository>();
         services.AddMemoryCache();
+        services.AddScoped<ProductFamilyMatcher>();
+        services.AddSingleton<RecommendationPromptFormatter>();
         services.AddScoped<IQuestionTagLibrary, QuestionTagLibrary>();
+        services.AddScoped<IProblemTagVocabulary>(sp => (QuestionTagLibrary)sp.GetRequiredService<IQuestionTagLibrary>());
 
         services.AddSingleton<IProductEnrichmentCache, ProductEnrichmentCache>();
 

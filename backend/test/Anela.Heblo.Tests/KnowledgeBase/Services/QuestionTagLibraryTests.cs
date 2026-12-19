@@ -1,3 +1,4 @@
+using Anela.Heblo.Application.Features.KnowledgeBase.Contracts;
 using Anela.Heblo.Application.Features.KnowledgeBase.Services;
 using Anela.Heblo.Application.Shared.Rag;
 using Anela.Heblo.Domain.Features.Rag;
@@ -12,11 +13,14 @@ namespace Anela.Heblo.Tests.KnowledgeBase.Services;
 public class QuestionTagLibraryTests
 {
     private readonly Mock<IRagInteractionLogRepository> _repository = new();
+    private readonly Mock<IRecommendationKnowledgeSource> _recommendations = new();
     private readonly Mock<ILogger<QuestionTagLibrary>> _logger = new();
 
     private readonly IMemoryCache _cache = new MemoryCache(new MemoryCacheOptions());
 
-    private QuestionTagLibrary Create() => new(_repository.Object, _cache, _logger.Object);
+    public QuestionTagLibraryTests() => SetupVocabulary();
+
+    private QuestionTagLibrary Create() => new(_repository.Object, _recommendations.Object, _cache, _logger.Object);
 
     private static RagQueryExpansionConfig Config(string prompt) => new(Enabled: true, Model: "m", Prompt: prompt);
 
@@ -24,6 +28,89 @@ public class QuestionTagLibraryTests
         _repository
             .Setup(r => r.GetTagCountsAsync(RagFeature.KnowledgeBase, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(counts);
+
+    private void SetupVocabulary(params string[] keywords) =>
+        _recommendations.Setup(r => r.GetVocabularyAsync(It.IsAny<CancellationToken>())).ReturnsAsync(keywords);
+
+    private static string ProblemsLine(RagQueryExpansionConfig config) => config.Prompt.Split('\n')[0];
+
+    [Fact]
+    public async Task BuildExpansionConfig_ListsRecommendationKeywordsFirst()
+    {
+        // Arrange
+        SetupCounts(new RagTagCount(RagTagKind.Problem, "akné", 5));
+        SetupVocabulary("atopická pokožka");
+
+        // Act
+        var result = await Create().BuildExpansionConfigAsync(Config("{EXISTING_TAGS}"), CancellationToken.None);
+
+        // Assert
+        result.Prompt.Should().Contain("Problémy: atopická pokožka, akné");
+    }
+
+    [Fact]
+    public async Task BuildExpansionConfig_DeduplicatesKeywordAlsoUsedAsTag()
+    {
+        // Arrange
+        SetupCounts(new RagTagCount(RagTagKind.Problem, "akné", 5));
+        SetupVocabulary("akné");
+
+        // Act
+        var result = await Create().BuildExpansionConfigAsync(Config("{EXISTING_TAGS}"), CancellationToken.None);
+
+        // Assert
+        ProblemsLine(result).Should().Be("Problémy: akné");
+    }
+
+    [Fact]
+    public async Task BuildExpansionConfig_KeywordsNotCountedInTagCap()
+    {
+        // Arrange
+        SetupCounts(Enumerable.Range(0, 200)
+            .Select(i => new RagTagCount(RagTagKind.Problem, $"tag{i:D3}", 200 - i)).ToArray());
+        SetupVocabulary("kw1", "kw2", "kw3");
+
+        // Act
+        var result = await Create().BuildExpansionConfigAsync(Config("{EXISTING_TAGS}"), CancellationToken.None);
+
+        // Assert
+        ProblemsLine(result)["Problémy: ".Length..].Split(", ").Should().HaveCount(203);
+    }
+
+    [Fact]
+    public async Task BuildExpansionConfig_VocabularyFailure_StillListsKbTags()
+    {
+        // Arrange
+        SetupCounts(new RagTagCount(RagTagKind.Problem, "akné", 5));
+        _recommendations.Setup(r => r.GetVocabularyAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TimeoutException("db"));
+
+        // Act
+        var result = await Create().BuildExpansionConfigAsync(Config("{EXISTING_TAGS}"), CancellationToken.None);
+
+        // Assert
+        ProblemsLine(result).Should().Be("Problémy: akné");
+        _logger.Verify(
+            l => l.Log(LogLevel.Error, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetProblemTagsAsync_ReturnsKbProblemTagsByFrequency()
+    {
+        // Arrange
+        SetupCounts(
+            new RagTagCount(RagTagKind.Problem, "ekzém", 1),
+            new RagTagCount(RagTagKind.Problem, "akné", 3),
+            new RagTagCount(RagTagKind.Product, "hořčíkové máslo", 9));
+        SetupVocabulary("atopická pokožka");
+
+        // Act
+        var result = await Create().GetProblemTagsAsync(CancellationToken.None);
+
+        // Assert
+        result.Should().Equal("akné", "ekzém");
+    }
 
     [Fact]
     public async Task BuildExpansionConfigAsync_SubstitutesTagsOrderedByCountThenName()

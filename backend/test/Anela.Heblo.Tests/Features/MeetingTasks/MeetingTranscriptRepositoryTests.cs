@@ -107,6 +107,38 @@ public class MeetingTranscriptRepositoryTests : IDisposable
         (await _repository.ExistsByPlaudIdAsync("plaud-missing")).Should().BeFalse();
     }
 
+    private const string DedupeHex = "61d13e01b52688976a6e0b6f6d952888";
+
+    [Theory]
+    [InlineData(DedupeHex, "f_" + DedupeHex)]
+    [InlineData(DedupeHex, "of_" + DedupeHex)]
+    [InlineData("f_" + DedupeHex, DedupeHex)]
+    [InlineData("f_" + DedupeHex, "of_" + DedupeHex)]
+    [InlineData("f_" + DedupeHex, "f_" + DedupeHex)]
+    public async Task ExistsByPlaudIdAsync_MatchesByHexPart_AcrossPrefixes(string stored, string queried)
+    {
+        _context.MeetingTranscripts.Add(BuildTranscript(stored, 0));
+        await _context.SaveChangesAsync();
+
+        (await _repository.ExistsByPlaudIdAsync(queried)).Should().BeTrue();
+        (await _repository.ExistsByPlaudIdAsync("f_" + new string('a', 32))).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(DedupeHex, "f_" + DedupeHex)]
+    [InlineData("f_" + DedupeHex, DedupeHex)]
+    public async Task IsPlaudRecordingDeletedAsync_MatchesByHexPart_AcrossPrefixes(string stored, string queried)
+    {
+        var transcript = BuildTranscript(stored, 0);
+        _context.MeetingTranscripts.Add(transcript);
+        await _context.SaveChangesAsync();
+        var loaded = await _repository.GetByIdAsync(transcript.Id);
+        await _repository.DeleteAsync(loaded!, "ondra@anela.cz");
+
+        (await _repository.IsPlaudRecordingDeletedAsync(queried)).Should().BeTrue();
+        (await _repository.IsPlaudRecordingDeletedAsync("f_" + new string('a', 32))).Should().BeFalse();
+    }
+
     [Fact]
     public async Task AddAsync_PersistsAggregateAndChildren_AfterSaveChanges()
     {

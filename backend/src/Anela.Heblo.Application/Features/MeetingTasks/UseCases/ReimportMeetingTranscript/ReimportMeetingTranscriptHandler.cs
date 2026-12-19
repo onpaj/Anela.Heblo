@@ -67,7 +67,8 @@ public sealed class ReimportMeetingTranscriptHandler
                 (int)(DateTime.UtcNow.Date - transcript.PlaudCreatedAt.Date).TotalDays + 1,
                 1, maxLookbackDays);
             var recent = await _plaudClient.ListRecentAsync(days, cancellationToken);
-            recordingName = recent.FirstOrDefault(r => r.Id == transcript.PlaudRecordingId)?.Name;
+            var storedHex = PlaudRecordingId.HexPart(transcript.PlaudRecordingId);
+            recordingName = recent.FirstOrDefault(r => PlaudRecordingId.HexPart(r.Id) == storedHex)?.Name;
         }
         catch (OperationCanceledException)
         {

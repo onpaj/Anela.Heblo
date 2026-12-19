@@ -106,6 +106,14 @@ public class KnowledgeBaseSmartsuppLearningJob : IRecurringJob
     {
         var cutoff = _timeProvider.GetUtcNow().UtcDateTime.AddHours(-_options.SettleDelayHours);
         var settled = await _exportSource.ListSettledConversationsAsync(cutoff, cancellationToken);
+        if (settled.Count == 0)
+        {
+            // Warning, not Information: prod keeps only Warning+ and an empty source is never normal.
+            _logger.LogWarning(
+                "{JobName} found no settled conversations before {Cutoff}. Nothing to index.",
+                Metadata.JobName, cutoff);
+        }
+
         var documents = (await _knowledgeBaseRepository.GetDocumentRefsBySourcePathPrefixAsync(SourcePathPrefix, cancellationToken))
             .GroupBy(d => d.SourcePath)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.CreatedAt).First());
