@@ -180,12 +180,20 @@ runtime in the admin UI (table `FeatureFlagOverrides`).
 - The note append is read-modify-write without concurrency control (see `module-shoptet-orders`).
 
 ## Rollout
-Order matters: a hold rule switched on while Heblo is in dry run parks orders forever.
-1. Merge with the flag off: production logs planned swaps (dry run).
-2. Once the V variants exist in Shoptet, check the dry-run log on a real V order for the exact
-   V -> S pairs.
-3. Turn `is-double-shot-order-swap-enabled` on.
-4. Only then switch on the add-on's hold rule (V order -> status 88).
+Actual state (as validated in ANE-304):
+- The add-on's hold rule has been parking V orders in status 88 since 2026-10-13.
+- The sweep has been running in production since 2026-10-21, not as a dry run. Production works
+  only because the App Service setting `ShoptetOrders__DoubleShotSwapHoldStatusId=88` overrides
+  the config value; before this change `appsettings.Production.json` still held 23.
+- The state of the `is-double-shot-order-swap-enabled` flag is to be verified (not checked from
+  this repo).
+
+Order that must hold in general: a hold rule switched on while Heblo is in dry run parks orders
+forever, so Heblo must be live before the add-on's rule is on.
+
+After deploying this change (manual step): delete the App Service setting
+`ShoptetOrders__DoubleShotSwapHoldStatusId`, then check the logs that the sweep still reads
+hold status 88.
 
 Before enabling the flag, check on the test store that the S line remark
 (`auto-swap SA015030V #123`) is not printed on the invoice PDF / order e-mail (unverified).
