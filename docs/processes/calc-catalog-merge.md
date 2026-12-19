@@ -17,7 +17,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/Catalog/ICatalogRepository.cs
   - backend/src/Anela.Heblo.Domain/Features/Catalog/BundleProductRule.cs
   - backend/src/Anela.Heblo.Domain/Features/Catalog/Stock/StockData.cs
-verified_at: "0b7b902c9"
+verified_at: "45b9cfc7c"
 related: [sync-catalog-stock, sync-catalog-history, sync-catalog-prices, sync-catalog-master-data, calc-bundle-sales-expansion, calc-margins]
 ---
 
@@ -97,7 +97,7 @@ Field origin per aggregate (`CatalogMergeService`):
 | `Stock.Erp` | ERP stock row `Stock` | — |
 | `Stock.StockPrice` | ERP `Price` (Flexi average stock price) | only when ERP stock > 0 and price > 0, else null |
 | `Stock.Eshop`, `Location` | Shoptet supplies row | only when the code is in the supplies list; also sets `PrimaryStockSource = Eshop` |
-| `Image`, `DefaultImage`, `GrossWeight` (grams), `Height`, `Width`, `Depth`, `AtypicalShipping`, `EshopFlags` | Shoptet REST product sweep (`CachedEshopProductData`) | always assigned: from the sweep when the code is in it, otherwise null / false / no flags (no fallback) |
+| `EshopProductName` (Shoptet name + variant name; searched by the catalog list/autocomplete), `Image`, `DefaultImage`, `GrossWeight` (grams), `Height`, `Width`, `Depth`, `AtypicalShipping`, `EshopFlags` | Shoptet REST product sweep (`CachedEshopProductData`) | always assigned: from the sweep when the code is in it, otherwise null / false / no flags (no fallback) |
 | `Stock.Transport`, `Reserve`, `Quarantine`, `Ordered`, `Planned`, `Manufactured` | Heblo | always set, 0 when the code is absent |
 | `SalesHistory` | query 37 + bundle expansion | replaced when present |
 | `PurchaseHistory`, `ConsumedHistory`, `ManufactureHistory` | Flexi | replaced when present |
