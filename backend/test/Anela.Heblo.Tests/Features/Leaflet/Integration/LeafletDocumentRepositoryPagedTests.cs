@@ -164,6 +164,36 @@ public class LeafletDocumentRepositoryPagedTests : IAsyncLifetime
         Assert.Equal("50%_off.pdf", single.Filename);
     }
 
+    // Each case pairs a filter containing a LIKE metacharacter with a literal match and a decoy
+    // that would only match if the character were treated as a wildcard (% / _) or, for \, as
+    // an escape that swallows the following character.
+    [Theory]
+    [InlineData("50%off", "promo-50%off.pdf", "promo-50Xoff.pdf", "100")]
+    [InlineData("a_b", "photo-a_b.jpg", "photo-aXb.jpg", "101")]
+    [InlineData("dir\\file", "dir\\file.pdf", "dirfile.pdf", "102")]
+    [InlineData("x\\%y", "x\\%y.pdf", "x%y.pdf", "103")]
+    [InlineData("100%_\\", "100%_\\.pdf", "100XY.pdf", "104")]
+    public async Task GetDocumentsPagedAsync_FilenameFilter_TreatsEachLikeMetacharacterLiterally(
+        string filter, string literalMatch, string decoy, string hashSuffix)
+    {
+        // Arrange
+        var docMatch = MakeDocument(literalMatch, $"leaflet-paged-hash-{hashSuffix}a");
+        var docDecoy = MakeDocument(decoy, $"leaflet-paged-hash-{hashSuffix}b");
+        await _repository.AddDocumentAsync(docMatch);
+        await _repository.AddDocumentAsync(docDecoy);
+
+        // Act
+        var (items, total) = await _repository.GetDocumentsPagedAsync(
+            pageNumber: 1, pageSize: 10, sortBy: "Filename", sortDescending: false,
+            filenameFilter: filter, statusFilter: null, contentTypeFilter: null);
+
+        // Assert
+        Assert.Equal(1, total);
+        var single = Assert.Single(items);
+        Assert.Equal(docMatch.Id, single.Id);
+        Assert.Equal(literalMatch, single.Filename);
+    }
+
     [Fact]
     public async Task GetDocumentsPagedAsync_FilenameFilter_NoMatch_ReturnsEmptyPageAndZeroTotal()
     {

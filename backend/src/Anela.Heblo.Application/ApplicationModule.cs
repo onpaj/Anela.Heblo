@@ -32,6 +32,7 @@ using Anela.Heblo.Application.Features.MindMaps;
 using Anela.Heblo.Application.Features.Purchase;
 using Anela.Heblo.Application.Features.FinancialOverview;
 using Anela.Heblo.Application.Features.Journal;
+using Anela.Heblo.Application.Features.ProductRecommendations;
 using Anela.Heblo.Application.Features.Marketing;
 using Anela.Heblo.Application.Features.MarketingAds;
 using Anela.Heblo.Application.Features.MarketingPerformance;
@@ -102,6 +103,7 @@ public static class ApplicationModule
         services.AddPurchaseModule();
         services.AddFinancialOverviewModule(configuration);
         services.AddJournalModule();
+        services.AddProductRecommendationsModule();
         services.AddMarketingModule(configuration);
         services.AddMarketingPerformanceModule(configuration);
         services.AddMarketingAdsModule(configuration);

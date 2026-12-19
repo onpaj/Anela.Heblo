@@ -8,12 +8,14 @@ import {
   DocumentSummary,
 } from '../../api/hooks/useKnowledgeBase';
 import ChunkDetailModal from './ChunkDetailModal';
+import { getPageWindow } from './pageWindow';
 
 const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   const colorMap: Record<string, string> = {
     indexed: 'bg-green-100 text-green-800 dark:bg-emerald-900/30 dark:text-emerald-300',
     processing: 'bg-yellow-100 text-yellow-800 dark:bg-amber-900/30 dark:text-amber-300',
     failed: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+    skipped: 'bg-gray-100 text-gray-600 dark:bg-graphite-surface-2 dark:text-graphite-muted',
   };
   const classes = colorMap[status.toLowerCase()] ?? 'bg-gray-100 text-gray-800 dark:bg-graphite-surface-2 dark:text-graphite-muted';
   return (
@@ -290,6 +292,7 @@ const KnowledgeBaseDocumentsTab: React.FC<Props> = ({ canDelete }) => {
                 <option value="indexed">Indexováno</option>
                 <option value="processing">Zpracovává se</option>
                 <option value="failed">Selhalo</option>
+                <option value="skipped">Přeskočeno</option>
               </select>
             </div>
 
@@ -437,17 +440,7 @@ const KnowledgeBaseDocumentsTab: React.FC<Props> = ({ canDelete }) => {
                     <ChevronLeft className="h-3 w-3" />
                   </button>
 
-                  {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                    let pageNum: number;
-                    if (totalPages <= 5) {
-                      pageNum = i + 1;
-                    } else if (pageNumber <= 3) {
-                      pageNum = i + 1;
-                    } else if (pageNumber >= totalPages - 2) {
-                      pageNum = totalPages - 4 + i;
-                    } else {
-                      pageNum = pageNumber - 2 + i;
-                    }
+                  {getPageWindow(totalPages, pageNumber).map((pageNum) => {
                     return (
                       <button
                         key={pageNum}

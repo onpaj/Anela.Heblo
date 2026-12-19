@@ -50,10 +50,12 @@ public class E2ETestAuthenticationMiddlewareTests
     private static IServiceProvider BuildServices(
         Mock<IAuthenticationService>? authService = null,
         Mock<IServicePrincipalTokenValidator>? tokenValidator = null,
-        Mock<IE2ESessionService>? sessionService = null)
+        Mock<IE2ESessionService>? sessionService = null,
+        Mock<IClaimsTransformation>? claimsTransformation = null)
     {
         var services = new ServiceCollection();
         if (authService != null) services.AddSingleton(authService.Object);
+        if (claimsTransformation != null) services.AddSingleton(claimsTransformation.Object);
         if (tokenValidator != null) services.AddSingleton(tokenValidator.Object);
         if (sessionService != null) services.AddSingleton(sessionService.Object);
         return services.BuildServiceProvider();
@@ -72,6 +74,22 @@ public class E2ETestAuthenticationMiddlewareTests
             context.Request.Headers["X-E2E-Test-Token"] = e2eTestToken;
 
         return context;
+    }
+
+    // Pass-through IClaimsTransformation, optionally adding one role claim to the principal
+    // (stands in for PermissionClaimsTransformation expanding super_user into AccessMatrix roles).
+    private static Mock<IClaimsTransformation> CreateClaimsTransformation(string? addedRole = null)
+    {
+        var transformation = new Mock<IClaimsTransformation>();
+        transformation
+            .Setup(t => t.TransformAsync(It.IsAny<ClaimsPrincipal>()))
+            .ReturnsAsync((ClaimsPrincipal p) =>
+            {
+                if (addedRole != null)
+                    ((ClaimsIdentity)p.Identity!).AddClaim(new Claim(ClaimTypes.Role, addedRole));
+                return p;
+            });
+        return transformation;
     }
 
     private static async Task<string> ReadResponseBodyAsync(HttpContext context)
@@ -271,7 +289,8 @@ public class E2ETestAuthenticationMiddlewareTests
             BuildServices(
                 authService: CreateFailingCookieAuthService(),
                 tokenValidator: tokenValidator,
-                sessionService: sessionService),
+                sessionService: sessionService,
+                claimsTransformation: CreateClaimsTransformation()),
             e2eTestToken: "good-token");
 
         await middleware.InvokeAsync(context);
@@ -282,6 +301,40 @@ public class E2ETestAuthenticationMiddlewareTests
         context.User.Identity.Name.Should().Be("E2E Test User");
 
         context.Response.Headers["Set-Cookie"].ToString().Should().Contain("E2E-Auth-Override=true");
+    }
+
+    // ANE-46: the header path must run IClaimsTransformation like AuthenticateAsync does for the
+    // cookie path; otherwise super_user is never expanded and every [FeatureAuthorize] returns 403.
+    [Fact]
+    public async Task InvokeAsync_ValidToken_RunsClaimsTransformationOnSyntheticUser()
+    {
+        var tokenValidator = new Mock<IServicePrincipalTokenValidator>();
+        tokenValidator.Setup(v => v.ValidateAsync("good-token")).ReturnsAsync(true);
+
+        var sessionService = new Mock<IE2ESessionService>();
+        sessionService.Setup(s => s.CreateSyntheticUserClaims("Staging")).Returns(new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, "e2e-test-user-id"),
+            new Claim(ClaimTypes.Name, "E2E Test User"),
+            new Claim(ClaimTypes.Role, "super_user"),
+        });
+
+        var transformation = CreateClaimsTransformation(addedRole: "products.catalog.read");
+
+        var middleware = CreateMiddleware(_ => Task.CompletedTask, CreateEnvironment("Staging").Object);
+        var context = CreateContext(
+            BuildServices(
+                authService: CreateFailingCookieAuthService(),
+                tokenValidator: tokenValidator,
+                sessionService: sessionService,
+                claimsTransformation: transformation),
+            e2eTestToken: "good-token");
+
+        await middleware.InvokeAsync(context);
+
+        transformation.Verify(t => t.TransformAsync(It.IsAny<ClaimsPrincipal>()), Times.Once);
+        context.User.IsInRole("products.catalog.read").Should().BeTrue();
+        context.User.IsInRole("super_user").Should().BeTrue();
     }
 
     // ── exception path (FR-7) ─────────────────────────────────────────────

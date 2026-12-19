@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using Anela.Heblo.Application.Features.FeatureFlags;
 using Anela.Heblo.Application.Features.Packaging.Contracts;
 using Anela.Heblo.Application.Features.Packaging.UseCases.GetPackageLabelPdf;
 using Anela.Heblo.Application.Features.ShipmentLabels;
@@ -27,13 +26,13 @@ public class GetPackageLabelPdfHandlerTests
     private readonly Mock<HttpMessageHandler> _httpMessageHandler = new(MockBehavior.Strict);
     private readonly Mock<IHttpClientFactory> _httpClientFactory = new();
     private readonly Mock<ILogger<GetPackageLabelPdfHandler>> _logger = new();
-    private readonly Mock<IFeatureFlagChecker> _featureFlags = new();
+    private string? _offsets;
     private readonly Mock<IPackingOrderShippingSource> _orderShippingSource = new();
     private readonly Mock<IShippingMethodCatalog> _shippingCatalog = new();
 
     public GetPackageLabelPdfHandlerTests()
     {
-        SetupCarrier(Carriers.PPL);
+        SetupCarrier(Carriers.Zasilkovna);
         _httpClientFactory
             .Setup(f => f.CreateClient(GetPackageLabelPdfHandler.HttpClientName))
             .Returns(() => new HttpClient(_httpMessageHandler.Object));
@@ -45,7 +44,6 @@ public class GetPackageLabelPdfHandlerTests
             _httpClientFactory.Object,
             _orderShippingSource.Object,
             _shippingCatalog.Object,
-            _featureFlags.Object,
             _logger.Object);
 
     private void SetupCarrier(Carriers? carrier)
@@ -58,10 +56,11 @@ public class GetPackageLabelPdfHandlerTests
             .Returns(carrier);
     }
 
-    private static GetPackageLabelPdfRequest Request() => new()
+    private GetPackageLabelPdfRequest Request() => new()
     {
         OrderCode = OrderCode,
         PackageNumber = PackageNumber,
+        Offsets = _offsets,
     };
 
     private void VerifyLogged(LogLevel level, Times times) =>
@@ -238,10 +237,10 @@ public class GetPackageLabelPdfHandlerTests
         ms.ToArray().Should().BeEquivalentTo(pdfBytes);
     }
 
-    private void SetupOffsetFlags(params string[] enabledFlagKeys) =>
-        _featureFlags
-            .Setup(f => f.IsEnabledAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string key, CancellationToken _) => enabledFlagKeys.Contains(key));
+    /// <summary>Sends these offsets with the request, the way the packing-desk browser does.</summary>
+    private void SetupOffsets(params string[] entries) => _offsets = string.Join(",", entries);
+
+    private static string Offset(Carriers carrier, int xMm, int yMm) => $"{carrier}:{xMm}:{yMm}";
 
     private void SetupLabelPdf(byte[] pdfBytes)
     {
@@ -278,24 +277,36 @@ public class GetPackageLabelPdfHandlerTests
         return ms.ToArray();
     }
 
-    // 10 mm in PDF points. Content moves by sliding the MediaBox the opposite way.
-    private static readonly double Offset = Math.Round(10 / 25.4 * 72, 3);
+    private const double PointsPerMm = 72 / 25.4;
 
-    private static IReadOnlyList<(double X, double Y)> MediaBoxOrigins(byte[] pdfBytes)
+    /// <summary>Asserts how far each MediaBox edge of every page moved compared with the source PDF, in mm.</summary>
+    private static void AssertMediaBoxEdgesMovedMm(
+        byte[] original, byte[] shifted, double x1Mm, double y1Mm, double x2Mm, double y2Mm)
+    {
+        var before = MediaBoxes(original);
+        var after = MediaBoxes(shifted);
+
+        after.Should().HaveSameCount(before);
+        foreach (var (was, now) in before.Zip(after))
+        {
+            now.X1.Should().BeApproximately(was.X1 + x1Mm * PointsPerMm, 0.01);
+            now.Y1.Should().BeApproximately(was.Y1 + y1Mm * PointsPerMm, 0.01);
+            now.X2.Should().BeApproximately(was.X2 + x2Mm * PointsPerMm, 0.01);
+            now.Y2.Should().BeApproximately(was.Y2 + y2Mm * PointsPerMm, 0.01);
+        }
+    }
+
+    private static IReadOnlyList<PdfRectangle> MediaBoxes(byte[] pdfBytes)
     {
         using var document = PdfReader.Open(new MemoryStream(pdfBytes), PdfDocumentOpenMode.Import);
-        return document.Pages.Cast<PdfPage>()
-            .Select(p => p.Elements.GetRectangle("/MediaBox"))
-            .Select(box => (Math.Round(box.X1, 3), Math.Round(box.Y1, 3)))
-            .ToList();
+        return document.Pages.Cast<PdfPage>().Select(p => p.Elements.GetRectangle("/MediaBox")).ToList();
     }
 
     [Fact]
-    public async Task Handle_AllOffsetFlagsOff_ReturnsPdfUnchanged()
+    public async Task Handle_NoOffsetsSent_ReturnsPdfUnchanged()
     {
         var pdfBytes = CreatePdf(pageCount: 1);
         SetupLabelPdf(pdfBytes);
-        SetupOffsetFlags();
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 
@@ -303,40 +314,62 @@ public class GetPackageLabelPdfHandlerTests
     }
 
     [Theory]
-    [InlineData(FeatureFlagKeys.LabelOffsetLeft, 1, 0)]
-    [InlineData(FeatureFlagKeys.LabelOffsetRight, -1, 0)]
-    [InlineData(FeatureFlagKeys.LabelOffsetUp, 0, -1)]
-    [InlineData(FeatureFlagKeys.LabelOffsetDown, 0, 1)]
-    public async Task Handle_OneOffsetFlagOn_ShiftsEveryPage10MmThatWay(string flagKey, int boxX, int boxY)
+    [InlineData(5, 0, -5, 0, 0, 0)]
+    [InlineData(-5, 0, 5, 0, 5, 0)]
+    [InlineData(0, 7, 0, -7, 0, -7)]
+    [InlineData(0, -3, 0, 0, 0, 3)]
+    [InlineData(4, -6, -4, 0, 0, 6)]
+    public async Task Handle_CarrierHasOffset_ShiftsEveryPageByThatManyMm(
+        int xMm, int yMm, double x1Mm, double y1Mm, double x2Mm, double y2Mm)
     {
-        SetupLabelPdf(CreatePdf(pageCount: 2));
-        SetupOffsetFlags(flagKey);
+        var original = CreatePdf(pageCount: 2);
+        SetupLabelPdf(original);
+        SetupOffsets(Offset(Carriers.Zasilkovna, xMm, yMm));
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 
         response.Success.Should().BeTrue();
         response.ContentType.Should().Be("application/pdf");
-        var expected = (boxX * Offset, boxY * Offset);
-        MediaBoxOrigins(await ReadContentAsync(response)).Should().Equal(expected, expected);
+        AssertMediaBoxEdgesMovedMm(original, await ReadContentAsync(response), x1Mm, y1Mm, x2Mm, y2Mm);
     }
 
-    [Fact]
-    public async Task Handle_LeftAndUpFlagsOn_ShiftsDiagonally()
+    [Theory]
+    [InlineData(Carriers.Zasilkovna, -2, 0, 0, 5)]
+    [InlineData(Carriers.PPL, 4, -3, 4, -3)]
+    [InlineData(Carriers.GLS, -6, -1, 0, -1)]
+    public async Task Handle_SeveralCarriersConfigured_UsesTheOrdersCarrierOffset(
+        Carriers carrier, double x1Mm, double y1Mm, double x2Mm, double y2Mm)
     {
-        SetupLabelPdf(CreatePdf(pageCount: 1));
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft, FeatureFlagKeys.LabelOffsetUp);
+        var original = CreatePdf(pageCount: 1);
+        SetupCarrier(carrier);
+        SetupLabelPdf(original);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 2, -5), Offset(Carriers.PPL, -4, 3), Offset(Carriers.GLS, 6, 1));
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 
-        MediaBoxOrigins(await ReadContentAsync(response)).Should().Equal((Offset, -Offset));
+        AssertMediaBoxEdgesMovedMm(original, await ReadContentAsync(response), x1Mm, y1Mm, x2Mm, y2Mm);
     }
 
     [Fact]
-    public async Task Handle_OppositeFlagsOn_CancelOutAndReturnPdfUnchanged()
+    public async Task Handle_OtherCarrierHasOffset_OrdersCarrierHasNone_ReturnsPdfUnchanged()
     {
         var pdfBytes = CreatePdf(pageCount: 1);
+        SetupCarrier(Carriers.PPL);
         SetupLabelPdf(pdfBytes);
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft, FeatureFlagKeys.LabelOffsetRight);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 0, -5));
+
+        var response = await CreateHandler().Handle(Request(), CancellationToken.None);
+
+        (await ReadContentAsync(response)).Should().BeEquivalentTo(pdfBytes);
+    }
+
+    [Fact]
+    public async Task Handle_OrdersCarrierOffsetIsZero_ReturnsPdfUnchanged()
+    {
+        var pdfBytes = CreatePdf(pageCount: 1);
+        SetupCarrier(Carriers.PPL);
+        SetupLabelPdf(pdfBytes);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 0, -5), Offset(Carriers.PPL, 0, 0));
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 
@@ -344,28 +377,14 @@ public class GetPackageLabelPdfHandlerTests
     }
 
     [Theory]
-    [InlineData(Carriers.PPL)]
-    [InlineData(Carriers.Zasilkovna)]
-    public async Task Handle_OffsetFlagOn_OffsetCarrier_ShiftsLabel(Carriers carrier)
-    {
-        SetupCarrier(carrier);
-        SetupLabelPdf(CreatePdf(pageCount: 1));
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft);
-
-        var response = await CreateHandler().Handle(Request(), CancellationToken.None);
-
-        MediaBoxOrigins(await ReadContentAsync(response)).Should().Equal((Offset, 0));
-    }
-
-    [Theory]
-    [InlineData(Carriers.GLS)]
     [InlineData(Carriers.Osobak)]
-    public async Task Handle_OffsetFlagOn_OtherCarrier_ReturnsPdfUnchanged(Carriers carrier)
+    [InlineData(null)]
+    public async Task Handle_CarrierWithoutOffsetOrUnresolvable_ReturnsPdfUnchanged(Carriers? carrier)
     {
         var pdfBytes = CreatePdf(pageCount: 1);
         SetupCarrier(carrier);
         SetupLabelPdf(pdfBytes);
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 0, -5));
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 
@@ -373,27 +392,14 @@ public class GetPackageLabelPdfHandlerTests
     }
 
     [Fact]
-    public async Task Handle_OffsetFlagOn_CarrierUnresolvable_ReturnsPdfUnchanged()
-    {
-        var pdfBytes = CreatePdf(pageCount: 1);
-        SetupCarrier(null);
-        SetupLabelPdf(pdfBytes);
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft);
-
-        var response = await CreateHandler().Handle(Request(), CancellationToken.None);
-
-        (await ReadContentAsync(response)).Should().BeEquivalentTo(pdfBytes);
-    }
-
-    [Fact]
-    public async Task Handle_OffsetFlagOn_OrderHasNoShippingMethod_ReturnsPdfUnchanged()
+    public async Task Handle_OrderHasNoShippingMethod_ReturnsPdfUnchanged()
     {
         var pdfBytes = CreatePdf(pageCount: 1);
         _orderShippingSource
             .Setup(s => s.GetShippingMethodGuidAsync(OrderCode, It.IsAny<CancellationToken>()))
             .ReturnsAsync((string?)null);
         SetupLabelPdf(pdfBytes);
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 0, -5));
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 
@@ -401,14 +407,14 @@ public class GetPackageLabelPdfHandlerTests
     }
 
     [Fact]
-    public async Task Handle_OffsetFlagOn_CarrierLookupThrows_ReturnsPdfUnchangedAndWarns()
+    public async Task Handle_CarrierLookupThrows_ReturnsPdfUnchangedAndWarns()
     {
         var pdfBytes = CreatePdf(pageCount: 1);
         _orderShippingSource
             .Setup(s => s.GetShippingMethodGuidAsync(OrderCode, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("shoptet down"));
         SetupLabelPdf(pdfBytes);
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 0, -5));
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 
@@ -418,14 +424,14 @@ public class GetPackageLabelPdfHandlerTests
     }
 
     [Fact]
-    public async Task Handle_OffsetFlagOn_CarrierLookupTimesOut_ReturnsPdfUnchangedAndWarns()
+    public async Task Handle_CarrierLookupTimesOut_ReturnsPdfUnchangedAndWarns()
     {
         var pdfBytes = CreatePdf(pageCount: 1);
         _orderShippingSource
             .Setup(s => s.GetShippingMethodGuidAsync(OrderCode, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new TaskCanceledException("http timeout"));
         SetupLabelPdf(pdfBytes);
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 0, -5));
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 
@@ -435,7 +441,7 @@ public class GetPackageLabelPdfHandlerTests
     }
 
     [Fact]
-    public async Task Handle_OffsetFlagOn_CancelledDuringLookup_Propagates()
+    public async Task Handle_CancelledDuringCarrierLookup_Propagates()
     {
         using var cts = new CancellationTokenSource();
         _orderShippingSource
@@ -443,7 +449,7 @@ public class GetPackageLabelPdfHandlerTests
             .Callback(() => cts.Cancel())
             .ThrowsAsync(new OperationCanceledException(cts.Token));
         SetupLabelPdf(CreatePdf(pageCount: 1));
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 0, -5));
 
         var act = () => CreateHandler().Handle(Request(), cts.Token);
 
@@ -451,10 +457,9 @@ public class GetPackageLabelPdfHandlerTests
     }
 
     [Fact]
-    public async Task Handle_AllOffsetFlagsOff_DoesNotLookUpCarrier()
+    public async Task Handle_NoOffsetsSent_DoesNotLookUpCarrier()
     {
         SetupLabelPdf(CreatePdf(pageCount: 1));
-        SetupOffsetFlags();
 
         await CreateHandler().Handle(Request(), CancellationToken.None);
 
@@ -463,10 +468,10 @@ public class GetPackageLabelPdfHandlerTests
     }
 
     [Fact]
-    public async Task Handle_OppositeFlagsCancelOut_DoesNotLookUpCarrier()
+    public async Task Handle_AllSentOffsetsAreZero_DoesNotLookUpCarrier()
     {
         SetupLabelPdf(CreatePdf(pageCount: 1));
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft, FeatureFlagKeys.LabelOffsetRight);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 0, 0), Offset(Carriers.PPL, 0, 0));
 
         await CreateHandler().Handle(Request(), CancellationToken.None);
 
@@ -474,49 +479,34 @@ public class GetPackageLabelPdfHandlerTests
             s => s.GetShippingMethodGuidAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task Handle_FeatureFlagCheckThrows_ReturnsPdfUnchanged()
+    [Theory]
+    [InlineData("Zasilkovna:0")]
+    [InlineData("Zasilkovna:0:-31")]
+    [InlineData("Osobak:0:-5")]
+    [InlineData("Zasilkovna:0:-5,Zasilkovna:1:1")]
+    [InlineData("Zasilkovna:a:b")]
+    public async Task Handle_MalformedOffsets_ReturnsPdfUnchangedAndWarns(string offsets)
     {
         // A label without the offset is still usable; failing the print is not.
         var pdfBytes = CreatePdf(pageCount: 1);
         SetupLabelPdf(pdfBytes);
-        _featureFlags
-            .Setup(f => f.IsEnabledAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("flag provider down"));
+        _offsets = offsets;
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 
         response.Success.Should().BeTrue();
         (await ReadContentAsync(response)).Should().BeEquivalentTo(pdfBytes);
         VerifyLogged(LogLevel.Warning, Times.Once());
+        _orderShippingSource.Verify(
+            s => s.GetShippingMethodGuidAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Handle_RequestCancelledDuringFlagCheck_Throws()
-    {
-        using var cts = new CancellationTokenSource();
-        SetupLabelPdf(CreatePdf(pageCount: 1));
-        _featureFlags
-            .Setup(f => f.IsEnabledAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(() =>
-            {
-                cts.Cancel();
-                return Task.FromException<bool>(new OperationCanceledException(cts.Token));
-            });
-
-        var act = () => CreateHandler().Handle(Request(), cts.Token);
-
-        await act.Should().ThrowAsync<OperationCanceledException>();
-        _httpMessageHandler.Protected().Verify(
-            "SendAsync", Times.Never(), ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task Handle_OffsetFlagOn_LabelIsNotAValidPdf_ReturnsOriginalBytes()
+    public async Task Handle_OffsetSent_LabelIsNotAValidPdf_ReturnsOriginalBytes()
     {
         var notAPdf = Encoding.UTF8.GetBytes("%PDF-1.4 fake");
         SetupLabelPdf(notAPdf);
-        SetupOffsetFlags(FeatureFlagKeys.LabelOffsetLeft);
+        SetupOffsets(Offset(Carriers.Zasilkovna, 0, -5));
 
         var response = await CreateHandler().Handle(Request(), CancellationToken.None);
 

@@ -7,6 +7,7 @@ public class CatalogItemDto
     public string ProductCode { get; set; } = string.Empty;
     public string ProductName { get; set; } = string.Empty;
     public string? ProductNameSuffix { get; set; }
+    public string? EshopProductName { get; set; }
     public ProductType Type { get; set; }
     public StockDto Stock { get; set; } = new();
     public PriceDto Price { get; set; } = new();
@@ -24,4 +25,5 @@ public class CatalogItemDto
     public DateOnly? MinimalExpiration { get; set; }
     public bool HasLots { get; set; }
     public List<LotDto> Lots { get; set; } = new();
+    public List<EshopFlagDto> EshopFlags { get; set; } = new();
 }

@@ -55,6 +55,9 @@ import ArticlesPage from "./pages/ArticlesPage";
 import ExpeditionListArchivePage from "./pages/ExpeditionListArchivePage";
 import MarketingCalendarPage from "./components/marketing/pages/MarketingCalendarPage";
 import MarketingPerformancePage from "./components/marketing/performance/MarketingPerformancePage";
+import MarketingAdsProposalsPage from "./components/marketing/ads/proposals/MarketingAdsProposalsPage";
+import MarketingAdsActivityPage from "./components/marketing/ads/activity/MarketingAdsActivityPage";
+import MarketingAdsSettingsPage from "./components/marketing/ads/settings/MarketingAdsSettingsPage";
 import PhotobankPage from "./components/marketing/photobank/pages/PhotobankPage";
 import PhotobankSettingsPage from "./components/marketing/photobank/pages/PhotobankSettingsPage";
 import AuthGuard from "./components/auth/AuthGuard";
@@ -97,11 +100,13 @@ import PoLinePickStep from "./components/terminal/lot-identification/PoLinePickS
 import ReceiveScreen from "./components/terminal/lot-identification/ReceiveScreen";
 import FinishPoStep from "./components/terminal/lot-identification/FinishPoStep";
 import LabelIdentificationScreen from "./components/terminal/label-identification/LabelIdentificationScreen";
+import ReprintLabelScreen from "./components/terminal/reprint-label/ReprintLabelScreen";
 import BaleniLayout from "./components/baleni/BaleniLayout";
 import BaleniHome from "./components/baleni/BaleniHome";
 import BaleniStatistics from "./components/baleni/statistics/BaleniStatistics";
 import BaleniPacking from "./components/baleni/BaleniPacking";
 import { ZasilkyPage } from "./components/baleni/zasilky/ZasilkyPage";
+import LabelOffsetSettings from "./components/baleni/labelOffsets/LabelOffsetSettings";
 import "./i18n";
 import { initAppInsights, getAppInsights, setUserIdentity } from './telemetry/appInsights';
 import { AppInsightsProvider } from './telemetry/AppInsightsProvider';
@@ -397,6 +402,7 @@ function App() {
                           <Route path="freeform" element={<ReceiveScreen mode="freeform" />} />
                         </Route>
                         <Route path="label-identification" element={<LabelIdentificationScreen />} />
+                        <Route path="reprint-label" element={<ReprintLabelScreen />} />
                       </Route>
 
                       {/* Balení device module — landscape touch PC, no sidebar */}
@@ -405,6 +411,7 @@ function App() {
                         <Route path="baleni" element={<BaleniPacking />} />
                         <Route path="zasilky" element={<ZasilkyPage />} />
                         <Route path="statistiky" element={<BaleniStatistics />} />
+                        <Route path="nastaveni-stitku" element={<LabelOffsetSettings />} />
                       </Route>
 
                       {/* Desktop app — full Layout with sidebar (pathless layout route) */}
@@ -430,6 +437,9 @@ function App() {
                         <Route path="/journal" element={guard("/journal", <JournalList />)} />
                         <Route path="/marketing/calendar" element={guard("/marketing/calendar", <MarketingCalendarPage />)} />
                         <Route path="/marketing/performance" element={guard("/marketing/performance", <MarketingPerformancePage />)} />
+                        <Route path="/marketing/ads/proposals" element={guard("/marketing/ads/proposals", <MarketingAdsProposalsPage />)} />
+                        <Route path="/marketing/ads/activity" element={guard("/marketing/ads/activity", <MarketingAdsActivityPage />)} />
+                        <Route path="/marketing/ads/settings" element={guard("/marketing/ads/settings", <MarketingAdsSettingsPage />)} />
                         <Route path="/marketing/photobank" element={guard("/marketing/photobank", <PhotobankPage />)} />
                         <Route path="/marketing/photobank/settings" element={<PhotobankSettingsPage />} />
                         <Route path="/leaflet-generator" element={guard("/leaflet-generator", <LeafletGeneratorPage />)} />

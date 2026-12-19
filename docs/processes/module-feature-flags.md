@@ -36,10 +36,6 @@ configuration value.
 | `is-double-shot-order-swap-enabled` | false | false | (inherits false) | `SwapDoubleShotOrdersJob` + picking-list pre-step (ShoptetOrders module) | On: V lines are replaced by their S set in Shoptet. Off: dry run — only logged. |
 | `is-delivered-order-completion-test-source-enabled` | false | false | (inherits false) | `CompleteDeliveredOrdersJob` | On: the job polls the test state 73 "Oprava-robot" instead of the production "handed to carrier" states 70/82, so the pipeline can be exercised on a hand-picked set of orders. |
 | `is-label-printing-enabled` | true | true | **false** | `FeatureGatedLabelPrintingService` (decorator over every `ILabelPrintingService`, registered in `ServiceCollectionExtensions`) | On: ZPL label print jobs go to the physical CUPS label printer. Off: the physical print is skipped and logged; the surrounding operation still runs (e.g. material-container labels are still generated and stored as Unassigned). Off on Staging because there is no printer. |
-| `is-label-offset-left-enabled` | false | false | (inherits false) | `GetPackageLabelPdfHandler` (Packaging label proxy) | On: PPL and Zásilkovna shipping-label PDFs served to the packing desk are moved 10 mm to the left (page boxes shifted). Direction flags add up (left + up = diagonal) and opposite ones cancel out; used to find the right placement at the 300 dpi warehouse Zebra. Off (all four), or any other carrier (GLS, personal pickup, unresolved): the label PDF is passed through untouched. Backend-only, not mirrored in the frontend. |
-| `is-label-offset-right-enabled` | false | false | (inherits false) | `GetPackageLabelPdfHandler` (Packaging label proxy) | On: PPL and Zásilkovna shipping-label PDFs served to the packing desk are moved 10 mm to the right (page boxes shifted). See `is-label-offset-left-enabled`. |
-| `is-label-offset-up-enabled` | false | false | (inherits false) | `GetPackageLabelPdfHandler` (Packaging label proxy) | On: PPL and Zásilkovna shipping-label PDFs served to the packing desk are moved 10 mm up (page boxes shifted). See `is-label-offset-left-enabled`. |
-| `is-label-offset-down-enabled` | false | false | (inherits false) | `GetPackageLabelPdfHandler` (Packaging label proxy) | On: PPL and Zásilkovna shipping-label PDFs served to the packing desk are moved 10 mm down (page boxes shifted). See `is-label-offset-left-enabled`. |
 
 The frontend also mirrors `is-label-printing-enabled` as `FeatureFlagKeys.LabelPrinting` in
 `frontend/src/features/feature-flags/featureFlags.ts`, but no component currently reads it — all
@@ -77,7 +73,11 @@ Plain CRUD (above): set override, clear override, list flags, evaluate flags for
   the previous value and who set it.
 - In-memory cache `feature_flag_overrides` (per app instance, `IMemoryCache`): the whole override
   table as a dictionary, absolute TTL 30 s, removed immediately by the upsert / clear handlers on
-  the instance that handled the write.
+  the instance that handled the write. When the entry is missing, exactly **one** database query
+  reloads it however many requests ask at the same moment (single-flight); the others wait for
+  that one result. The reload does not belong to any request: it runs on its own 5-second timeout
+  (`HebloFeatureProvider.RefreshTimeout`), so a browser aborting its request cannot cancel it. A
+  failed reload is not cached — the next evaluation tries again.
 
 ## External systems
 None. (The flags *gate* calls to Shoptet and CUPS, but this module itself talks to neither.)
@@ -111,6 +111,17 @@ None. (The flags *gate* calls to Shoptet and CUPS, but this module itself talks 
   only reaches their browser on reload (backend code sees it within 30 s).
 - Only boolean flags are supported; string/int/double/structure resolution throws
   `NotImplementedException`.
+- **A cancelled request gets the default, quietly.** If the caller's own request is cancelled
+  while it waits for the override reload, that one evaluation returns the caller-supplied default
+  (same landing spot as the DB-error quirk above) and is logged at Debug with `cancelledBy=caller`.
+  Real reload failures are logged at Warning with `cancelledBy=refresh` (the reload's own timeout
+  or a DB-side cancellation) or `cancelledBy=none` (any other error). Before #3971 every one of
+  these was a Warning and the aborted request also cancelled the DB command, which showed up in
+  Application Insights as bursts of Npgsql `TaskCanceledException`.
+- **A reload already running when an admin flips a flag can re-cache the old value.** The write
+  handler removes the cache entry, but a reload that started just before the write may finish
+  afterwards and store the pre-write table for up to 30 s. Same worst-case delay as on other
+  instances.
 
 ## Code entry points
 - `backend/src/Anela.Heblo.Application/Features/FeatureFlags/FeatureFlagRegistry.cs` — the flag list and defaults (source of truth)

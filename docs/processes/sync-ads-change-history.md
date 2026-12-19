@@ -10,14 +10,15 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/MarketingAds/Sync/AdChangeEventWriter.cs
   - backend/src/Anela.Heblo.Application/Features/MarketingAds/Sync/AdChangeEventCandidate.cs
   - backend/src/Anela.Heblo.Application/Features/MarketingAds/Sync/AdChangeValueTokens.cs
-verified_at: "5d9408774"
+  - backend/src/Anela.Heblo.Application/Features/MarketingAds/Proposals/Execution/AdExecutionLookup.cs
+verified_at: "a4c5231e8"
 related: [sync-ads-daily, sync-google-ads-campaign-data]
 ---
 
 # Ads change history → ads.ad_change_events
 
 ## Purpose
-Observability over who changed what in the ad accounts — Heblo (approved proposals), the agency, a person in the platform UI, or a platform's auto-applied recommendation. Spec success criterion 2: every change appears within a day, flagged *Heblo* or *out-of-band*. Read by agents (MCP `GetAdChangeHistory`, C4) and in Metabase (`ads.v_ads_change_events`).
+Observability over who changed what in the ad accounts — Heblo (approved proposals), the agency, a person in the platform UI, or a platform's auto-applied recommendation. Spec success criterion 2: every change appears within a day, flagged *Heblo* or *out-of-band*. Read by agents (MCP `GetAdChangeHistory`, C4), by people on the web activity page (`/marketing/ads/activity`, tab "Změny v účtech", via REST `GET api/marketing-ads/activity/change-events`) and in Metabase (`ads.v_ads_change_events`).
 
 ## Trigger
 Hangfire recurring job `ads-change-sync` (category Marketing), cron `15 * * * *` (hourly at :15), Europe/Prague, `[AutomaticRetry(Attempts = 0)]`, `[DisableConcurrentExecution(1800)]`. Same skip rules as `ads-daily-sync`. Hangfire runs one worker, so the run is kept short (`Ads:ChangeSync:RunTimeoutMinutes` = 15).
@@ -32,11 +33,13 @@ Events carry `entity_level` and the raw `entity_external_ref` (the platform's ow
 ## Logic & formulas
 Origin (`AdChangeOriginMatcher`, pure). A change is `Heblo` only when all hold:
 1. `ActorKind` is `Heblo` or `Unknown` — `User` and `PlatformAutomation` actors are always `OutOfBand`;
-2. an action returned by `IAdExecutionLookup` (C3's execution log) targets the same entity — same level and id, or the executed `PlatformResourceId` equals / ends with `/{entity id}`;
-3. it is the same change — PauseAd ↔ the new value contains "Paused" (a revert: "Enabled"); AddNegativeKeyword ↔ created resource id or the keyword text appears in the new value;
+2. an action returned by `IAdExecutionLookup` (C3's execution log, `AdExecutionLookup`) targets the same entity — same level and id, or the executed `PlatformResourceId` equals / ends with `/{entity id}`;
+3. it is the same change — PauseAd ↔ the new value contains "Paused" (a revert, `IsRevert = true`: "Enabled"); AddNegativeKeyword ↔ created resource id or the keyword text appears in the new value;
 4. it was executed within ±`Ads:OutOfBandMatchWindowMinutes` (120) of the change; the closest execution wins.
 
-Otherwise `OutOfBand`. Until C3 ships, `IAdExecutionLookup` is a no-op and every change is OutOfBand. Heblo's identity on Google is `GoogleAds:HebloUserEmail`; until it is set Heblo's own API writes arrive as `ActorKind.User` → OutOfBand (a visible false alarm, not a silent miss). Values that are not JSON are stored as JSON strings; timestamps are stored in UTC.
+Otherwise `OutOfBand`. `IAdExecutionLookup` is `AdExecutionLookup`, over `AdProposalActionExecutions`: it returns the succeeded executions (including ones confirmed by re-read after a thrown mutate) whose `ExecutedAt` is in the window, plus one `IsRevert = true` row per successful revert whose `RevertedAt` is in the window (failed reverts are not returned). The window is inclusive at both ends; stored UTC `timestamp` values are re-stamped as UTC offsets. Heblo's identity on Google is `GoogleAds:HebloUserEmail`; until it is set Heblo's own API writes arrive as `ActorKind.User` → OutOfBand (a visible false alarm, not a silent miss). Values that are not JSON are stored as JSON strings; timestamps are stored in UTC.
+
+Dependency: through `AdExecutionLookup` → `IAdProposalRepository` the writer (`AdChangeEventWriter`, also used by the entity step of `backend/tools/Anela.Heblo.AdsBackfill`) needs `ApplicationDbContext` as well as `AdsDbContext`. The API has it; the backfill tool registers it itself on `AdsDatabase:ConnectionString` (the proposal tables and the `ads` schema share one database), so Heblo's own writes are classified correctly during a backfill too. `AdsBackfillServicesTests` resolves `AdsBackfillService` from the tool's real container.
 
 ## Configuration
 | Key | Repo default | Meaning |
@@ -63,4 +66,4 @@ Otherwise `OutOfBand`. Until C3 ships, `IAdExecutionLookup` is a no-op and every
 - `backend/src/Anela.Heblo.Application/Features/MarketingAds/Sync/AdsChangeSyncService.cs` — orchestration and watermark rule
 - `backend/src/Anela.Heblo.Application/Features/MarketingAds/Sync/AdChangeOriginMatcher.cs` — Heblo vs out-of-band rules
 - `backend/src/Anela.Heblo.Application/Features/MarketingAds/Sync/AdChangeEventWriter.cs` — dedupe and insert
-- `backend/src/Anela.Heblo.Application/Features/MarketingAds/Contracts/IAdExecutionLookup.cs` — port C3 implements
+- `backend/src/Anela.Heblo.Application/Features/MarketingAds/Contracts/IAdExecutionLookup.cs` — port C3 implements (`Proposals/Execution/AdExecutionLookup.cs`)
