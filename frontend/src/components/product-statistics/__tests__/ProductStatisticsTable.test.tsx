@@ -64,6 +64,9 @@ describe("ProductStatisticsTable", () => {
 
     const row = screen.getByRole("row", { name: /Krém/ });
     expect(within(row).getAllByRole("cell").pop()).toHaveTextContent("—");
+
+    const footer = screen.getAllByRole("row").pop() as HTMLElement;
+    expect(within(footer).getAllByRole("cell").pop()).toHaveTextContent("—");
   });
 
   test("first column is sticky", () => {

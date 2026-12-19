@@ -1,6 +1,6 @@
 import React from "react";
 import { render, screen, fireEvent, within, act } from "@testing-library/react";
-import ProductPicker from "../ProductPicker";
+import ProductPicker, { PRODUCT_PICKER_RESULT_LIMIT } from "../ProductPicker";
 
 let mockItems: any[] = [];
 const baseItems = [
@@ -9,13 +9,16 @@ const baseItems = [
   { productCode: "MYDL02001", productName: "Mýdlo", productNameSuffix: "100 g" },
 ];
 
+let mockIsError = false;
+let mockIsLoading = false;
+
 mockItems = baseItems;
 
 jest.mock("../../../api/hooks/useCatalogAutocomplete", () => ({
   useCatalogAutocomplete: () => ({
     data: { items: mockItems },
-    isLoading: false,
-    isError: false,
+    isLoading: mockIsLoading,
+    isError: mockIsError,
   }),
 }));
 
@@ -33,6 +36,28 @@ const search = () => {
 describe("ProductPicker", () => {
   beforeEach(() => {
     mockItems = baseItems;
+    mockIsError = false;
+    mockIsLoading = false;
+  });
+
+  test("shows a failure message when the search errors", () => {
+    mockIsError = true;
+    mockItems = [];
+    render(<ProductPicker selectedProducts={[]} onProductsChange={jest.fn()} />);
+    search();
+
+    expect(screen.getByText("Nepodařilo se načíst produkty.")).toBeInTheDocument();
+  });
+
+  test("shows a truncation notice when the result limit is reached", () => {
+    mockItems = Array.from({ length: PRODUCT_PICKER_RESULT_LIMIT }, (_, i) => ({
+      productCode: `P${String(i).padStart(5, "0")}`,
+      productName: `Produkt ${i}`,
+    }));
+    render(<ProductPicker selectedProducts={[]} onProductsChange={jest.fn()} />);
+    search();
+
+    expect(screen.getByText(/Zobrazeno prvních/)).toBeInTheDocument();
   });
 
   test("groups results by product family with a family checkbox", () => {
