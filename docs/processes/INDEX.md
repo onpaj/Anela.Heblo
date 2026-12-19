@@ -61,8 +61,9 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 
 [module-catalog](module-catalog.md) — The product catalog — one in-memory view of every product, material, semi-product and goods code combining Flexi, Shoptet and Heblo data (stock, prices, history, margins) — plus stock taking, stock-up to Shoptet, product weights and material container/lot labels.
 
+- [sync-catalog-eshop-products](sync-catalog-eshop-products.md) (sync) — Sweeps the Shoptet REST API hourly for every product variant's image, weight, dimensions and active flags (Novinka, Akce, Bestseller ...) and loads them into the catalog cache, where they are merged onto each CatalogAggregate. Related: calc-catalog-merge, sync-catalog-stock, job-background-refresh-hydration
 - [sync-catalog-history](sync-catalog-history.md) (sync) — Loads each product's purchase history, material consumption and manufacture receipts from Flexi into the catalog cache, where they drive purchase planning, material cost (M0) and manufacture statistics. Related: calc-catalog-merge, calc-bundle-sales-expansion, calc-margins
-- [sync-catalog-master-data](sync-catalog-master-data.md) (sync) — Loads product planning attributes (Flexi query 38), Flexi lots with expirations, Heblo stock-taking records and Heblo manufacture-difficulty settings into the catalog cache. Related: calc-catalog-merge, calc-margins, flow-stock-taking
+- [sync-catalog-master-data](sync-catalog-master-data.md) (sync) — Loads product planning attributes (Flexi query 38), Flexi lots with expirations, Heblo stock-taking records and Heblo manufacture-difficulty settings into the catalog cache; also writes the manual ND flag back to Flexi. Related: calc-catalog-merge, calc-margins, flow-stock-taking
 - [sync-catalog-prices](sync-catalog-prices.md) (sync) — Loads the e-shop selling price (Shoptet price list, incl. running actions), the Flexi price-list selling and purchase prices with VAT rate and BoM link, and the product page URL (Heureka XML feed) into the catalog cache. Related: calc-catalog-merge, calc-margins
 - [sync-catalog-stock](sync-catalog-stock.md) (sync) — Loads every stock position of a product into the catalog cache — Flexi warehouse stock, Shoptet e-shop stock, goods in transport/reserve/quarantine boxes, open purchase orders, planned and finished-but-not-stocked manufacture. Related: calc-catalog-merge, feed-stock-up, flow-stock-taking
 - [calc-bundle-sales-expansion](calc-bundle-sales-expansion.md) (calculation) — Turns every sold gift package (BAL…/SET…) into quantity-only sale rows for its components, so manufacture, purchase and stock planning see bundle demand while revenue and margins stay on the bundle. Related: calc-margins, feed-stock-up
@@ -70,6 +71,7 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 - [calc-margins](calc-margins.md) (calculation) — Per-product monthly margin cascade M0-M3 (material, manufacturing labour, warehouse+marketing, overhead) derived from catalog history and the Flexi ledger, shown on the Marže pages and via MCP. Related: calc-bundle-sales-expansion
 - [feed-product-weight](feed-product-weight.md) (feed) — Recomputes each finished product's net weight from its Flexi bill of materials and writes it back to the Flexi price list (ceník), nightly for all products or on demand for one. Related: calc-catalog-merge, sync-catalog-stock
 - [feed-stock-up](feed-stock-up.md) (feed) — Pushes warehouse stock changes from received transport boxes and gift-package manufacture/disassembly into Shoptet as relative stock movements, tracked per document number in StockUpOperations.
+- [job-doubleshot-availability-sync](job-doubleshot-availability-sync.md) (job) — Every 15 minutes, sets each double-shot variant's (SA…V) Shoptet stock to its mirror product set's (SA…S) computed stock, so the e-shop shows correct availability without manual restocking; dry run unless a feature flag is on. Related: sync-catalog-stock
 - [job-product-export-download](job-product-export-download.md) (job) — Nightly copies a product export file from a configured URL into Azure Blob Storage as a timestamped CSV snapshot; nothing in Heblo reads the copies.
 - [flow-lots-and-material-containers](flow-lots-and-material-containers.md) (workflow) — Pre-printed barcode labels for material containers that are later bound to a material and lot when goods are received, plus round lot/expiration labels for semi-products — ZPL sent to the Zebra printer via CUPS and tracked in Heblo tables. Related: sync-catalog-master-data
 - [flow-product-composition-order](flow-product-composition-order.md) (workflow) — Staff reorder a product's recipe ingredients and tag them with phase letters on the catalog Composition tab; Heblo writes the order and phase straight into the Flexi bill of materials (kusovník).
@@ -98,7 +100,7 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 - [calc-dqt-invoices](calc-dqt-invoices.md) (calculation) — Every morning compares yesterday's issued invoices in Shoptet against Flexi — missing on either side, header totals with/without VAT, and per-product lines — and stores each mismatching invoice in InvoiceDqtResults.
 - [calc-dqt-lot-stock](calc-dqt-lot-stock.md) (calculation) — Every morning reconciles, for each material with expiration, the sum of its Flexi lots (šarže) against its Flexi on-hand stock from the catalog cache, reporting sum mismatches, missing lots and orphan lots.
 - [calc-dqt-price-comparison](calc-dqt-price-comparison.md) (calculation) — Every morning compares each sellable product's retail price with VAT in Shoptet (source of truth) against Flexi's ceník price, storing differences, products missing in Flexi and unknown Flexi price types/VAT bands, and feeding the Kontrola cen dashboard tile.
-- [calc-dqt-product-pairing](calc-dqt-product-pairing.md) (calculation) — Every morning checks that each Shoptet product resolves to a sellable Flexi product (by pair code or code) and that each sellable Flexi product exists in Shoptet, storing every unpaired product as a drift result.
+- [calc-dqt-product-pairing](calc-dqt-product-pairing.md) (calculation) — Every morning checks that each Shoptet product resolves to a sellable Flexi product (by code) and that each sellable Flexi product exists in Shoptet, storing every unpaired product as a drift result.
 - [calc-dqt-stock-writeback](calc-dqt-stock-writeback.md) (calculation) — Every morning lists yesterday's Heblo-to-Shoptet stock movements (StockUpOperations) that failed or are stuck, plus yesterday's stock-takings that recorded an error, as drift results. Related: feed-stock-up
 
 ## ecomail
@@ -111,7 +113,7 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 
 [module-expedition-list](module-expedition-list.md) — Turns Shoptet orders waiting for dispatch into printed per-carrier picking lists for the warehouse and hands the orders on to the packing desk.
 
-- [flow-picking-list](flow-picking-list.md) (workflow) — Pulls Shoptet orders waiting for dispatch, renders per-carrier picking-list PDFs (expediční list) for the warehouse, prints and archives them, and moves the orders to "Balí se" — twice a day, on demand, as a fix re-run, or for one order.
+- [flow-picking-list](flow-picking-list.md) (workflow) — Pulls Shoptet orders waiting for dispatch, renders per-carrier picking-list PDFs (expediční list) for the warehouse, prints and archives them, and moves the orders to "Balí se" — twice a day, on demand, as a fix re-run, or for one order. Related: job-double-shot-order-swap
 
 ## expedition-list-archive
 
@@ -155,10 +157,11 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 
 ## knowledge-base
 
-[module-knowledge-base](module-knowledge-base.md) — Anela's AI knowledge base (RAG) — indexes internal documents and customer chat transcripts from SharePoint into a vector store and answers customer-care questions from them; also the fact source for Smartsupp draft replies, AI articles and leaflets.
+[module-knowledge-base](module-knowledge-base.md) — Anela's AI knowledge base (RAG) — indexes internal documents from SharePoint and customer chats weekly from Smartsupp into a vector store and answers customer-care questions from them; also the fact source for Smartsupp draft replies, AI articles and leaflets.
 
-- [job-knowledge-base-ingestion](job-knowledge-base-ingestion.md) (job) — Every 15 minutes picks up new files from the SharePoint knowledge-base inbox folders (and any file uploaded by hand), turns them into LLM-summarised, OpenAI-embedded chunks in KnowledgeBaseDocuments/KnowledgeBaseChunks, and moves the processed files to the archive folder. Related: flow-knowledge-base-ask
-- [flow-knowledge-base-ask](flow-knowledge-base-ask.md) (workflow) — Answers a staff question from the knowledge base — expands the query with Claude, finds the closest chunks by vector similarity, lets Claude write a Czech answer with product links resolved from the catalog, logs the interaction to RagInteractionLogs and collects 1–5 star feedback. Related: job-knowledge-base-ingestion, flow-article-generation
+- [job-knowledge-base-ingestion](job-knowledge-base-ingestion.md) (job) — Every 15 minutes picks up new files from the SharePoint knowledge-base Documents inbox (and any file uploaded by hand), turns them into LLM-summarised, OpenAI-embedded chunks in KnowledgeBaseDocuments/KnowledgeBaseChunks, and moves the processed files to the archive folder. Related: flow-knowledge-base-ask, job-knowledge-base-smartsupp-learning
+- [job-knowledge-base-smartsupp-learning](job-knowledge-base-smartsupp-learning.md) (job) — Weekly, feeds settled Smartsupp customer chats from the Heblo database into the knowledge base, keeping only chats that contain skincare or product advice. Related: job-knowledge-base-ingestion, flow-knowledge-base-ask
+- [flow-knowledge-base-ask](flow-knowledge-base-ask.md) (workflow) — Answers a staff question from the knowledge base — expands the query with Claude, finds the closest chunks by vector similarity, lets Claude write a Czech answer with product links resolved from the catalog, tags the question with problem and product tags, injects matching customer-care recommendations (Doporučení) into the prompt, logs the interaction to RagInteractionLogs and collects 1–5 star feedback. Related: job-knowledge-base-ingestion, flow-article-generation
 
 ## label-identification
 
@@ -201,6 +204,16 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 
 - [sync-marketing-calendar](sync-marketing-calendar.md) (sync) — Mirrors the Outlook marketing group calendar into Heblo marketing actions (create, update, soft-delete) every hour and on demand from the "Import z Outlooku" button; Outlook is the source of truth. Related: feed-marketing-action-to-outlook
 - [feed-marketing-action-to-outlook](feed-marketing-action-to-outlook.md) (feed) — When PushEnabled is on, creating, editing, moving or deleting a marketing action in Heblo writes the same change to the Outlook marketing group calendar through Microsoft Graph, on behalf of the signed-in user. Related: sync-marketing-calendar
+
+## marketing-ads
+
+[module-marketing-ads](module-marketing-ads.md) — Heblo's ad-platform backbone for AI marketing agents — daily Google Ads performance today (Meta and Sklik planned) and change history in the ads schema, read by agents over MCP and by people in Metabase.
+
+- [sync-ads-change-history](sync-ads-change-history.md) (sync) — Hourly import of every change made to Anela's ad accounts — from each platform's change history, or by diffing entity snapshots where a platform has none — into Heblo_V3.ads.ad_change_events, each flagged as made by Heblo or out-of-band. Related: sync-ads-daily, sync-google-ads-campaign-data
+- [sync-ads-daily](sync-ads-daily.md) (sync) — Daily pull of every registered ad platform's accounts, campaigns/ad groups/keywords/ads, cost and conversion facts (yesterday plus a 14-day lookback) and search terms into Heblo_V3.ads, read by AI marketing agents over MCP and by Metabase. Related: sync-ads-change-history, sync-google-ads-campaign-data, sync-shoptet-orders
+- [sync-google-ads-campaign-data](sync-google-ads-campaign-data.md) (sync) — Google Ads read source for the MarketingAds backbone — account, campaign/ad group/keyword/negative/ad entities, daily facts, search terms and change history pulled over the Google Ads REST API v25. Related: sync-ad-platform-transactions, sync-ads-daily, sync-ads-change-history
+- [flow-ad-proposal-approval](flow-ad-proposal-approval.md) (workflow) — Agents and people submit versioned ad-change proposals; server-side limits, autonomy and an approval channel decide who may approve; approved proposals execute action by action behind a kill switch, with append-only audit and revert from stored before-state. Related: module-marketing-ads, flow-google-ads-action-execution, sync-ads-change-history, sync-ads-daily
+- [flow-google-ads-action-execution](flow-google-ads-action-execution.md) (workflow) — Executes approved Google Ads proposal actions - add a negative keyword, pause an ad, and revert either - through the Google Ads REST API v25, validate-only outside production. Related: sync-google-ads-campaign-data, module-marketing-ads
 
 ## marketing-invoices
 
@@ -270,6 +283,10 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 - [calc-price-divergence](calc-price-divergence.md) (calculation) — Live comparison of the retail price with VAT in Shoptet and in ABRA Flexi for every priced catalog product, classified into agreement / difference / missing / unknown — shown on Ceny produktů and fed to the nightly DataQuality price check. Related: flow-product-price-write
 - [flow-product-price-write](flow-product-price-write.md) (workflow) — Operator-driven writes of the retail price with VAT — a price edit written to Shoptet then Flexi, and a Shoptet-to-Flexi sync of the rows on screen — each attempt recorded in ProductPriceChangeLogs. Related: calc-price-divergence
 
+## product-recommendations
+
+[module-product-recommendations](module-product-recommendations.md) — Customer-care recommendations (text plus keywords) recorded per product family on the catalog detail and injected into knowledge-base answers.
+
 ## purchase
 
 [module-purchase](module-purchase.md) — Buying side of Anela - purchase orders to suppliers, material stock coverage for deciding what to order, and the nightly upkeep of Flexi purchase prices.
@@ -277,6 +294,10 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 - [calc-purchase-stock-analysis](calc-purchase-stock-analysis.md) (calculation) — Per-material stock coverage for purchasing - consumption rate, days until stock-out, stock efficiency (NS%), severity and a recommended order quantity for every material and goods item, shown on Zásoby materiálu and the dashboard. Related: calc-bundle-sales-expansion, flow-purchase-order
 - [feed-purchase-price-recalculation](feed-purchase-price-recalculation.md) (feed) — Nightly job that keeps the Flexi price list purchase price (ceník nakupCena) right - materials and goods take their average stock price, then Flexi rolls the BoM prices up through semi-products to products and sets. Related: calc-margins
 - [flow-purchase-order](flow-purchase-order.md) (workflow) — Buyers record purchase orders to suppliers in Heblo (Draft → In transit → Completed, plus an invoice-received flag); open order lines become the "Ordered" stock that purchase and manufacturing planning count on. Related: calc-purchase-stock-analysis
+
+## reporting
+
+[module-reporting](module-reporting.md) — Read-only access for Claude (Heblo MCP) to the month-grain reporting views over GA4 traffic, Shoptet orders and Flexi costs, gated by one permission per source.
 
 ## shipment-labels
 
@@ -293,6 +314,8 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 [module-shoptet-orders](module-shoptet-orders.md) — Heblo's gateway to live Shoptet orders — reads an order for the packing desk, changes order states (packed, blocked, completed after delivery) and appends internal remarks.
 
 - [job-complete-delivered-orders](job-complete-delivered-orders.md) (job) — Hourly job that moves Shoptet orders handed to a carrier (states 70/82) to "Vyřízena" (-3) once Shoptet reports one of their shipments delivered, and appends an audit remark; dry-run unless a feature flag is on.
+- [job-create-missing-invoices](job-create-missing-invoices.md) (job) — Daily job that issues a Shoptet invoice for every completed ("Vyřízena", -3) order created since 2026-01-01 whose total is non-zero and that has no invoice yet; dry-run unless a feature flag is on. Related: job-complete-delivered-orders, feed-issued-invoices
+- [job-double-shot-order-swap](job-double-shot-order-swap.md) (job) — Every 5 minutes (and, once its flag is on, before each picking-list print) replaces double-shot V variant lines in open Shoptet orders with their S mirror product set, so set components are deducted, picked and invoiced; orders an add-on parked in the hold status are released to Nová afterwards. Related: flow-picking-list, feed-issued-invoices
 - [flow-block-order](flow-block-order.md) (workflow) — API action that puts a Shoptet order on hold — checks it is in an allowed state, moves it to the configured "blocked" state and appends the reason to the order's internal remark.
 
 ## smartsupp

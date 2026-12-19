@@ -123,6 +123,7 @@ public partial class Program
         builder.Services.AddEcomailAdapter(builder.Configuration);
         builder.Services.AddMetaAdsAdapter(builder.Configuration);
         builder.Services.AddGoogleAdsAdapter(builder.Configuration);
+        builder.Services.AddGoogleAdsMarketingAds(builder.Configuration);
         builder.Services.AddGoogleAnalyticsAdapter(builder.Configuration, builder.Environment);
         builder.Services.AddAnthropicAdapter(builder.Configuration);
         builder.Services.AddSmartsuppAdapter(builder.Configuration);
@@ -143,6 +144,7 @@ public partial class Program
 
         // MCP server
         builder.Services.AddMcpServices();
+        builder.Services.AddMcpAgentRateLimiting(builder.Configuration);
 
         // Request timeouts — required for .WithRequestTimeout() on MCP and other endpoints
         builder.Services.AddRequestTimeouts();
@@ -164,6 +166,14 @@ public partial class Program
                     options.JsonSerializerOptions.Converters.Add(converter);
                 }
             });
+
+        // E2ETestController only exists where the E2E auth stack is registered (Staging/Development, real auth).
+        // Elsewhere its routes must 404 instead of failing DI with a 500 (issue #4659).
+        // Resolved from the built container so the final configuration/environment decide.
+        builder.Services.AddOptions<Microsoft.AspNetCore.Mvc.MvcOptions>()
+            .Configure<IConfiguration, IHostEnvironment>((options, configuration, environment) =>
+                options.Conventions.Add(new Anela.Heblo.API.Infrastructure.Authentication.E2ETestControllerConvention(
+                    Anela.Heblo.API.Infrastructure.Authentication.E2ETestAuthenticationMiddleware.ShouldBeRegistered(configuration, environment))));
         builder.Services.AddSwaggerServices(builder.Configuration);
         builder.Services.AddOpenApiDocument();
 

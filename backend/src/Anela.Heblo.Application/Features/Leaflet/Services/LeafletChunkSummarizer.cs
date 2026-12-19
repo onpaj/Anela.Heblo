@@ -25,6 +25,8 @@ public class LeafletChunkSummarizer : ILeafletChunkSummarizer
         };
 
         var response = await _chatClient.GetResponseAsync(messages, cancellationToken: ct);
-        return response.Text ?? chunkText;
+        // ChatResponse.Text concatenates message texts and is never null, so an empty
+        // model response must be detected explicitly to avoid discarding the chunk.
+        return string.IsNullOrWhiteSpace(response.Text) ? chunkText : response.Text;
     }
 }

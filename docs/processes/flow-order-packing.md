@@ -7,6 +7,7 @@ owns:
   - backend/src/Anela.Heblo.API/Controllers/PackagingController.cs
   - backend/src/Anela.Heblo.Application/Features/Packaging/PackagingModule.cs
   - backend/src/Anela.Heblo.Application/Features/Packaging/Contracts/IPackedOrderStatusUpdater.cs
+  - backend/src/Anela.Heblo.Application/Features/Packaging/Contracts/IPackingOrderShippingSource.cs
   - backend/src/Anela.Heblo.Application/Features/Packaging/Services/**
   - backend/src/Anela.Heblo.Application/Features/Packaging/Validators/**
   - backend/src/Anela.Heblo.Application/Features/Packaging/UseCases/ScanPackingOrder/**
@@ -20,7 +21,7 @@ owns:
   - backend/src/Anela.Heblo.Persistence/Repositories/Packaging/PackageRepository.cs
   - backend/src/Anela.Heblo.Persistence/Features/Packaging/PackageConfiguration.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/Orders/ShoptetApiPackingOrderClient.cs
-verified_at: "5e993f9e2"
+verified_at: "72542a99b"
 related:
   - sync-tracking-numbers
   - calc-packing-statistics
@@ -51,10 +52,16 @@ every step that writes; reads need `warehouse.packaging.read`.
 |---|---|---|
 | Pick packer | Packer, chip on the Balení screen (list of active users with *Can pack*) | `GET /api/packaging/packing-users` |
 | Scan order | Barcode scanner on `/baleni/baleni` | `POST /api/packaging/orders/{orderCode}/scan?numberOfPackages=N` (body `{packingUserId}`) |
-| Print label | Automatic after scan, per box | `GET /api/packaging/orders/{orderCode}/packages/{packageNumber}/label.pdf` |
+| Print label | Automatic after scan, per box | `GET /api/packaging/orders/{orderCode}/packages/{packageNumber}/label.pdf?offsets=…` |
+| Adjust label position | Balení → Nastavení štítků, on the computer being tuned (saved in that browser) | sample via `GET /api/packaging/packages?carrier=…` + the label endpoint above |
 | Mark packed | Automatic once every label printed | `POST /api/packaging/orders/{orderCode}/packing/complete` |
 | Re-create shipment | "Vytvořit novou zásilku" in the "shipment already exists" dialog | `POST /api/packaging/orders/{orderCode}/shipment/reset?numberOfPackages=N` |
 | Delete package | Zásilky list, delete button | `DELETE /api/packaging/packages/{id}` |
+
+The Zásilky list returns who packed each package (`packedBy`, `packedByUserId`) only to holders
+of `warehouse.packer_statistics.read`; for everyone else both are null, `canViewPackerBreakdown`
+is false and the *Zabalil* column is hidden — otherwise the per-packer counts withheld by
+`calc-packing-statistics` could be rebuilt from the rows. Same rule (`PackerStatisticsAccess`).
 
 Order state path in Shoptet: **Balí se** (`ShoptetOrders:PackingStateId`, default 26) →
 **Zabaleno** (`ShoptetOrders:PackedStateId`, default 52). Only orders in *Balí se* are packable.
@@ -114,6 +121,41 @@ failure → `ShipmentCancelFailed`, stop) → reload the order → shipment crea
 the `packageNumber`-th (1-based) → download its `labelUrl` (HTTP client `ShipmentLabelDownloader`,
 30 s timeout) → stream to the browser with `Cache-Control: no-store`, file `{order}-{n}.pdf`.
 Not ready → 404 `PackageLabelNotFound`; carrier download failure → 503 `PackageLabelDownloadFailed`.
+Label offset is **per computer and per carrier**, because the misplacement comes from a specific
+printer on a specific PC with a specific carrier. It is set at **Balení → Nastavení štítků**
+(`/baleni/nastaveni-stitku`, `LabelOffsetSettings`) on the computer it applies to and stored only in
+that browser's `localStorage` (key `heblo.baleni.labelOffsets`, whole millimetres in −30…30 for
+Zásilkovna, PPL and GLS — personal pickup has no label). The screen previews the carrier's most
+recently packed label that Shoptet still serves (up to the 5 newest packages via
+`GET /api/packaging/packages?carrier=…`, probed with the `X-Label-Poll` header so expired labels 404
+quietly), shifted by the backend; the arrows move it 1 mm per click, *Zkušební tisk* prints that sample
+with the unsaved offset, *Uložit* stores it. Every Balení print then sends this browser's offsets as
+`?offsets=Zasilkovna:0:-5,PPL:2:0` (`Carrier:xMm:yMm`, comma-separated, zeros omitted; parsed by
+`LabelOffsetQuery`) and the proxy applies the one for the order's carrier. X is towards the PDF page's
+right edge, Y towards its top edge, negative = left / down. The axes follow the PDF as the carrier
+sends it, **not** the physical label: the print dialog turns a landscape carrier PDF onto the portrait
+Zebra label, so the same axis lands on a different side of the paper per carrier (PPL's Y ran along
+the label's long side, Zásilkovna's along the short side). If no offset is non-zero, nothing else
+happens and the carrier is not looked up. Otherwise the carrier is resolved from the order's Shoptet
+shipping method GUID (`IPackingOrderShippingSource` + `IShippingMethodCatalog`) and, when this computer
+has an offset for it, every page's content is moved (PDFsharp, `LabelPdfShifter`: changes
+MediaBox/CropBox/… in printed-page orientation, honouring the page's `/Rotate`; content is not
+re-rendered). Each axis decides on its own. Content moving **right or down** grows the page: blank is
+added on the opposite side, the edge it moves towards stays, nothing is cut off and the page is longer
+by the offset. Content moving **left or up** slides the page at the same size: content pushed past that
+edge is cut off and the opposite edge gets the same amount of blank, because the print is assumed to
+place the page from its left / top edge, so growing there would not move anything. That anchoring is
+inferred from one printed label, not verified against the print dialog. Heblo sets no print-dialog
+options, so a page that grows depends on each PC's dialog: fit-to-page scaling can shrink it and a
+dialog that centres it moves the content by only half the offset. The offset is in PDF points, so it is
+the same physical distance at any printer resolution (the Zebra is 300 dpi) unless the print dialog
+scales the page. Fail-open: malformed offsets, a failed carrier lookup or an unparsable PDF are logged
+at Warning and the original label is served unshifted.
+(Replaced the shared per-carrier database setting `public."CarrierLabelOffsets"` /
+Nastavení expedice → Štítky from #4498 — table dropped by migration `DropCarrierLabelOffsets` — which
+had replaced the four 10 mm direction flags `is-label-offset-{left,right,up,down}-enabled`, the
+per-carrier `is-{gls,ppl,zasilkovna}-label-offset-enabled` flags and the 180° rotation flags
+`is-*-label-rotation-enabled`.)
 
 ## Logic & formulas
 - One `Packages` row = one box (carrier package) of one order. `PackageNumber` is the 1-based
@@ -135,7 +177,11 @@ Not ready → 404 `PackageLabelNotFound`; carrier download failure → 503 `Pack
 | `ShipmentLabels:FallbackPackageWeightGrams` | 1000 | Order weight used when no item weight is known |
 | `ShoptetApi:DefaultItemWeightGrams` | 0 | Weight for an item missing a catalog weight |
 
-None of these is overridden in `appsettings*.json` (class defaults apply). `ShipmentLabels` is
+Label offsets are not configuration: they live in each packing computer's browser (`localStorage`
+`heblo.baleni.labelOffsets`), edited at Balení → Nastavení štítků. Clearing browser data or switching
+browser profile resets that computer to unshifted labels.
+
+None of the keys above is overridden in `appsettings*.json` (class defaults apply). `ShipmentLabels` is
 not present in any appsettings file.
 
 ## Runtime facts
@@ -162,6 +208,13 @@ not present in any appsettings file.
 - **Delete cancels the whole shipment but deletes one row.** `DELETE /packages/{id}` cancels the
   Shoptet shipment of that box (all its boxes) and removes only that row; sibling rows of the same
   shipment stay. The Shoptet order state is not changed.
+- **Carrier filter matches by code *or* stored name.** `GET /api/packaging/packages?carrier=…`
+  (Zásilky combobox, label-offset sample picker) used to match `ShippingProviderCode` against the
+  `ShippingMethodRegistry` ids only. Packages written from the Shoptet delivery API store the order's
+  per-order `ShippingId` there (e.g. `280591`), which never equals a registry id, so the filter came
+  back empty on prod. `PackageRepository` now also matches `ShippingProviderName` against the
+  carrier's registry `DisplayName`s, trimmed and case-insensitively. A Shoptet option name that
+  differs in more than case or surrounding whitespace (e.g. another dash) still does not match.
 - **Package rows are best effort.** A DB failure while writing rows is logged as a warning only;
   the shipment exists in Shoptet but Heblo statistics miss it.
 - Label proxy indexes across **all active shipments** of the order, not just the latest one, so the
@@ -176,6 +229,9 @@ not present in any appsettings file.
 - `backend/src/Anela.Heblo.Application/Features/Packaging/Services/ShipmentCreationService.cs` — weight, carrier, shipment, package rows
 - `backend/src/Anela.Heblo.Application/Features/Packaging/UseCases/ResetOrderShipment/ResetOrderShipmentHandler.cs` — re-create shipment
 - `backend/src/Anela.Heblo.Application/Features/Packaging/UseCases/GetPackageLabelPdf/GetPackageLabelPdfHandler.cs` — label proxy
+- `backend/src/Anela.Heblo.Application/Features/Packaging/Services/LabelPdfShifter.cs` — moves the label PDF by the carrier's offset
 - `backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/Orders/ShoptetApiPackingOrderClient.cs` — order read + eligibility
 - `backend/src/Anela.Heblo.Persistence/Repositories/Packaging/PackageRepository.cs` — `Packages` writes
-- `frontend/src/components/baleni/PackingShipmentCreator.tsx`, `PackingLabelPrinter.tsx`, `printLabelPdf.ts` — desk-side print and completion
+- `frontend/src/components/baleni/PackingShipmentCreator.tsx`, `PackingLabelPrinter.tsx`, `printLabelPdf.ts` — desk-side print and completion (sends this computer's label offsets)
+- `frontend/src/components/baleni/labelOffsets/` — per-computer label adjustment screen and `localStorage` offsets
+- `backend/src/Anela.Heblo.Application/Features/Packaging/UseCases/GetPackageLabelPdf/LabelOffsetQuery.cs` — parses the `offsets` query parameter

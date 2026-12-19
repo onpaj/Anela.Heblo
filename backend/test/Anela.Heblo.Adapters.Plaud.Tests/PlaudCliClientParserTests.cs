@@ -216,9 +216,128 @@ public sealed class PlaudCliClientParserTests
     [Theory]
     [InlineData("61d13e01b52688976a6e0b6f6d952888", "of_61d13e01b52688976a6e0b6f6d952888")]
     [InlineData("of_61d13e01b52688976a6e0b6f6d952888", "of_61d13e01b52688976a6e0b6f6d952888")]
-    public void ToCliRecordingId_AlwaysProducesPrefixedForm(string stored, string expected)
+    [InlineData("f_61d13e01b52688976a6e0b6f6d952888", "f_61d13e01b52688976a6e0b6f6d952888")]
+    public void ToCliRecordingId_PassesPrefixedIdsAsIs_AndPrefixesLegacyBareIds(string stored, string expected)
     {
-        // The CLI rejects bare ids with NOT_FOUND, so every lookup must send the prefixed form.
+        // The CLI rejects bare ids with NOT_FOUND; prefixed ids (of_, f_, ...) must be sent unchanged.
         PlaudCliClient.ToCliRecordingId(stored).Should().Be(expected);
+    }
+
+    private const string Hex1 = "61d13e01b52688976a6e0b6f6d952888";
+    private const string Hex2 = "3465d31a29dce3a3819a7d164f86b12c";
+    private const string Hex3 = "b6c774e4c9b2c55fa8159db2430726cc";
+
+    [Fact]
+    public void ParseFilesOutput_FPrefixedId_IsStoredInFull_WithNameAndDate()
+    {
+        var input = $"Recordings in the last 7 days: 1\n\n  f_{Hex1}  12-09 Team Sync  2026-12-09  1h00m\n";
+
+        var result = PlaudCliClient.ParseFilesOutput(input);
+
+        result.Should().ContainSingle();
+        result[0].Id.Should().Be($"f_{Hex1}");
+        result[0].Name.Should().Be("12-09 Team Sync");
+        result[0].CreatedAt.Should().Be(new DateTime(2026, 12, 9));
+    }
+
+    [Fact]
+    public void ParseFilesOutput_OfPrefixedAndBareIds_AreStoredBare()
+    {
+        var input = $"Recordings in the last 7 days: 2\n  of_{Hex1}  A  2026-12-08  1m\n  {Hex2}  B  2026-12-07  1m\n";
+
+        var result = PlaudCliClient.ParseFilesOutput(input);
+
+        result.Select(r => r.Id).Should().Equal(Hex1, Hex2);
+    }
+
+    [Fact]
+    public void ParseFilesOutput_MixedPrefixes_ReturnsAllInOrder()
+    {
+        var input = $"Recordings in the last 7 days: 3\n  f_{Hex1}  A  2026-12-10  1m\n  of_{Hex2}  B  2026-12-08  1m\n  xyz_{Hex3}  C  2026-12-07  1m\n";
+
+        var result = PlaudCliClient.ParseFilesOutput(input);
+
+        result.Select(r => r.Id).Should().Equal($"f_{Hex1}", Hex2, $"xyz_{Hex3}");
+    }
+
+    [Fact]
+    public void ParseFilesOutput_InvalidIds_AreSkippedWithOneWarningEach_WithoutLeakingValues()
+    {
+        var upper = Hex1.ToUpperInvariant();
+        var input = string.Join("\n",
+            "Recordings in the last 7 days: 6",
+            $"  f_{Hex1[..31]}  SecretName1  2026-12-09  1m",      // wrong length
+            $"  f_{upper}  SecretName2  2026-12-09  1m",            // uppercase
+            $"  f_{new string('z', 32)}  SecretName3  2026-12-09  1m", // non-hex
+            "  f_  SecretName4  2026-12-09  1m",                    // missing hex
+            "  tooshort  2026-12-09",                               // too few tokens? (2 tokens)
+            $"  f_{Hex2}  Valid  2026-12-09  1m");
+        var logger = new CapturingLogger();
+
+        var result = PlaudCliClient.ParseFilesOutput(input, logger);
+
+        result.Should().ContainSingle().Which.Id.Should().Be($"f_{Hex2}");
+        logger.Messages.Should().HaveCount(5);
+        logger.Messages.Should().OnlyContain(m => m.StartsWith("Plaud recent: skipped line"));
+        foreach (var forbidden in new[] { Hex1, upper, "SecretName", "2026-12-09", "zzzz" })
+            logger.Messages.Should().NotContain(m => m.Contains(forbidden));
+    }
+
+    [Fact]
+    public void ParseFilesOutput_LongLowercaseWordWithUnderscore_IsNotEchoedAsPrefix()
+    {
+        var logger = new CapturingLogger();
+
+        PlaudCliClient.ParseFilesOutput("Recordings: 1\n  secretproject_x  2026-12-09  1m\n  secretproject_x  n  2026-12-09  1m", logger);
+
+        logger.Messages.Should().NotBeEmpty();
+        logger.Messages.Should().NotContain(m => m.Contains("secretproject"));
+    }
+
+    [Fact]
+    public void ParseFilesOutput_EmptyOrHeaderOnly_LogsNoWarning()
+    {
+        var logger = new CapturingLogger();
+
+        PlaudCliClient.ParseFilesOutput(string.Empty, logger);
+        PlaudCliClient.ParseFilesOutput("Recordings in the last 7 days: 0", logger);
+
+        logger.Messages.Should().BeEmpty();
+    }
+
+    private sealed class CapturingLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Messages { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            logLevel.Should().Be(Microsoft.Extensions.Logging.LogLevel.Warning);
+            Messages.Add(formatter(state, exception));
+        }
+    }
+
+    [Theory]
+    [InlineData("Error: API error: 500 Internal Server Error", 500)]
+    [InlineData("Error: API error: 502 Bad Gateway", 502)]
+    [InlineData("Error: API error: 503 Service Unavailable", 503)]
+    [InlineData("Error: API error: 504 Gateway Timeout", 504)]
+    public void TryParseUpstreamStatus_Upstream5xx_ReturnsTrueAndStatus(string stderr, int expected)
+    {
+        PlaudCliClient.TryParseUpstreamStatus(stderr, out var status).Should().BeTrue();
+        status.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("Error: API error: 404 Not Found")]
+    [InlineData("[AUTH_FAILED] Token invalid or expired")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void TryParseUpstreamStatus_NonUpstream_ReturnsFalse(string? stderr)
+    {
+        PlaudCliClient.TryParseUpstreamStatus(stderr, out _).Should().BeFalse();
     }
 }

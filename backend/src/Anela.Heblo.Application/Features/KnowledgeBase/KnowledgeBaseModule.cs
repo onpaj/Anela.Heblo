@@ -1,3 +1,4 @@
+using Anela.Heblo.Application.Features.ProductRecommendations.Contracts;
 using Anela.Heblo.Application.Features.Article.Contracts;
 using Anela.Heblo.Application.Features.Smartsupp.Contracts;
 using Anela.Heblo.Application.Features.KnowledgeBase.Pipeline;
@@ -12,6 +13,7 @@ using MediatR;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Anela.Heblo.Application.Features.KnowledgeBase;
 
@@ -25,12 +27,15 @@ public static class KnowledgeBaseModule
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.TryAddSingleton(TimeProvider.System);
+
         // Register application services
         services.AddScoped<ChatTranscriptPreprocessor>();
         services.AddScoped<IChunkSummarizer, ChunkSummarizer>();
         services.AddScoped<IConversationTopicSummarizer, ConversationTopicSummarizer>();
         services.AddScoped<IIndexingStrategy, KnowledgeBaseDocIndexingStrategy>();
         services.AddScoped<IIndexingStrategy, ConversationIndexingStrategy>();
+        services.AddScoped<IConversationRelevanceFilter, ConversationRelevanceFilter>();
         services.AddScoped<IDocumentIndexingService, DocumentIndexingService>();
 
         // Cross-module contract: KnowledgeBase implements Leaflet's ILeafletKnowledgeSource via adapter.
@@ -52,6 +57,11 @@ public static class KnowledgeBaseModule
 
         // Repository (real EF Core implementation lives in the Persistence layer)
         services.AddScoped<IKnowledgeBaseRepository, KnowledgeBaseRepository>();
+        services.AddMemoryCache();
+        services.AddScoped<ProductFamilyMatcher>();
+        services.AddSingleton<RecommendationPromptFormatter>();
+        services.AddScoped<IQuestionTagLibrary, QuestionTagLibrary>();
+        services.AddScoped<IProblemTagVocabulary>(sp => (QuestionTagLibrary)sp.GetRequiredService<IQuestionTagLibrary>());
 
         services.AddSingleton<IProductEnrichmentCache, ProductEnrichmentCache>();
 

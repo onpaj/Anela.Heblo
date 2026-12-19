@@ -30,7 +30,7 @@ public class GetCatalogListHandler : IRequestHandler<GetCatalogListRequest, GetC
             filter = filter.And(x => request.ProductTypes.Contains(x.Type));
         }
 
-        // Autocomplete search with OR logic (SearchTerm in ProductName, its suffix OR ProductCode)
+        // Autocomplete search with OR logic (SearchTerm in ProductName, its suffix, the e-shop name OR ProductCode)
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {
             var searchTerm = request.SearchTerm.Trim().ToLowerInvariant();
@@ -38,6 +38,7 @@ public class GetCatalogListHandler : IRequestHandler<GetCatalogListRequest, GetC
             filter = filter.And(x =>
                 x.ProductNameNormalized.Contains(normalizedSearchTerm) ||
                 x.ProductNameSuffixNormalized.Contains(normalizedSearchTerm) ||
+                x.EshopProductNameNormalized.Contains(normalizedSearchTerm) ||
                 x.ProductCode.ToLowerInvariant().Contains(searchTerm));
         }
 
@@ -47,13 +48,26 @@ public class GetCatalogListHandler : IRequestHandler<GetCatalogListRequest, GetC
             var normalizedProductName = request.ProductName.Trim().NormalizeForSearch();
             filter = filter.And(x =>
                 x.ProductNameNormalized.Contains(normalizedProductName) ||
-                x.ProductNameSuffixNormalized.Contains(normalizedProductName));
+                x.ProductNameSuffixNormalized.Contains(normalizedProductName) ||
+                x.EshopProductNameNormalized.Contains(normalizedProductName));
         }
 
         if (!string.IsNullOrWhiteSpace(request.ProductCode))
         {
             var productCode = request.ProductCode.Trim();
             filter = filter.And(x => x.ProductCode.ToLowerInvariant().Contains(productCode.ToLowerInvariant()));
+        }
+
+        if (request.IsNd.HasValue)
+        {
+            var isNd = request.IsNd.Value;
+            filter = filter.And(x => x.Properties.IsNd == isNd);
+        }
+
+        if (request.HasExpiration.HasValue)
+        {
+            var hasExpiration = request.HasExpiration.Value;
+            filter = filter.And(x => x.HasExpiration == hasExpiration);
         }
 
         // Filter by nearest lot expiration range. When set, only items that actually have

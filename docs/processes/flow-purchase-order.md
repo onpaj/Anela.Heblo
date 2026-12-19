@@ -22,7 +22,7 @@ owns:
   - frontend/src/components/pages/PurchaseOrder*.tsx
   - frontend/src/components/purchase-orders/**
   - frontend/src/api/hooks/usePurchaseOrders.ts
-verified_at: "5e993f9e2"
+verified_at: "5866d8dd9"
 related:
   - calc-purchase-stock-analysis
 ---
@@ -67,7 +67,8 @@ Any other transition returns `StatusTransitionNotAllowed`. The **invoice-acquire
    list). It generates an order number if none is given, sets the status to Draft and adds the lines. Each line's material name is
    taken from the catalog (`IMaterialCatalogService.GetByIdAsync`), falling back to the name sent by the
    client, then to "Unknown Material". It saves to `public."PurchaseOrders"`, `public."PurchaseOrderLines"` and a
-   history row "Order created" in `public."PurchaseOrderHistory"`.
+   history row "Order created" in `public."PurchaseOrderHistory"`. `OrderDate` and `ExpectedDeliveryDate` in the create
+   request are typed dates (not strings); the handler keeps only the date part and stamps it as UTC.
 3. **Edit** (`PUT /api/purchase-orders/{id}`): changes the order number (logged in history), supplier, expected
    delivery, contact channel and notes. Lines: lines missing from the request are removed, lines with an `id` are
    updated, lines without one are added. Names are re-resolved from the catalog in one batch.
@@ -124,6 +125,14 @@ None.
 - **The `Received` state is unused by the UI.** The frontend has no label for it and never sets it.
 - **The order total has no currency.** Line prices are free numbers, so a total mixing EUR and CZK suppliers is
   meaningless (this matters for the in-transit tile).
+- **Planning-list supplier matching is loose and misses spaced suffixes.** In the order form, planning-list items are
+  matched to the selected supplier by `normalizeSupplierName` (lowercase, strip punctuation, then exact or
+  either-way substring match). Punctuation goes first, so `"s. r. o."` becomes `"s r o"` and never equals `"s.r.o."`,
+  and those items are hidden. Non-ASCII letters (č, ř, á…) are removed too. The substring rule gives false
+  positives: selecting `"Firma"` also shows `"Firma Plus s.r.o."`.
+- **Adding from the planning list can create zero-price lines.** If the material lookup has no exact
+  `productCode` match, or the request fails, the line is still added with unit price 0 and the item is removed
+  from the planning list.
 
 ## Code entry points
 - `backend/src/Anela.Heblo.Domain/Features/Purchase/PurchaseOrder.cs` — states, transitions, editability, history rows
@@ -135,3 +144,4 @@ None.
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Purchase/FlexiSupplierRepository.cs` — supplier source and cache
 - `backend/src/Anela.Heblo.Application/Features/Catalog/Infrastructure/CatalogStockRefreshService.cs` — `RefreshOrderedData` into the catalog
 - `frontend/src/components/pages/PurchaseOrderDetail.tsx` — status buttons, invoice toggle
+- `frontend/src/components/purchase-orders/form/PurchaseOrderPlanningFilter.ts` — planning-list supplier matching

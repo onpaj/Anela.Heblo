@@ -131,6 +131,26 @@
       "value": "customer.knowledge_base.write"
     },
     {
+      "id": "068f4e1b-03f4-58b5-88dd-8874f5534f07",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Customer_ProductRecommendations Read",
+      "displayName": "customer.product_recommendations.read",
+      "isEnabled": true,
+      "value": "customer.product_recommendations.read"
+    },
+    {
+      "id": "91ac29c8-a574-5ac6-94f3-cbf3034ac5cb",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Customer_ProductRecommendations Write",
+      "displayName": "customer.product_recommendations.write",
+      "isEnabled": true,
+      "value": "customer.product_recommendations.write"
+    },
+    {
       "id": "da47919d-f974-5535-972c-78a2d8fa287b",
       "allowedMemberTypes": [
         "User"
@@ -441,6 +461,16 @@
       "value": "warehouse.stock_override.read"
     },
     {
+      "id": "78bb804e-eddd-5596-acf7-b3ecbb6f7520",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Warehouse_PackerStatistics Read",
+      "displayName": "warehouse.packer_statistics.read",
+      "isEnabled": true,
+      "value": "warehouse.packer_statistics.read"
+    },
+    {
       "id": "16a28dc3-088b-57f3-8575-1bb19884ec19",
       "allowedMemberTypes": [
         "User"
@@ -551,6 +581,66 @@
       "value": "marketing.performance.write"
     },
     {
+      "id": "f790e715-d20b-5a9e-bf20-55cf0422e2ab",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Marketing_Ads Read",
+      "displayName": "marketing.ads.read",
+      "isEnabled": true,
+      "value": "marketing.ads.read"
+    },
+    {
+      "id": "9ea6b4ca-9fd8-51e7-a0d1-ae79ec247e9b",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Marketing_Ads Write",
+      "displayName": "marketing.ads.write",
+      "isEnabled": true,
+      "value": "marketing.ads.write"
+    },
+    {
+      "id": "d7f9cecf-230a-55ca-9a3c-9129b774697e",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Marketing_AdApprovals Read",
+      "displayName": "marketing.ad_approvals.read",
+      "isEnabled": true,
+      "value": "marketing.ad_approvals.read"
+    },
+    {
+      "id": "f7137636-ef68-5d91-9bc4-927b5cc74300",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Marketing_AdApprovals Write",
+      "displayName": "marketing.ad_approvals.write",
+      "isEnabled": true,
+      "value": "marketing.ad_approvals.write"
+    },
+    {
+      "id": "27baac68-9ebf-580a-b9b0-5fea8acd0e11",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Marketing_AdApprovals Admin",
+      "displayName": "marketing.ad_approvals.admin",
+      "isEnabled": true,
+      "value": "marketing.ad_approvals.admin"
+    },
+    {
+      "id": "0112dbfc-2582-5a23-ae8a-6a184a6ac52e",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Marketing_AdApprovalsViaMcp Read",
+      "displayName": "marketing.ad_approvals_via_mcp.read",
+      "isEnabled": true,
+      "value": "marketing.ad_approvals_via_mcp.read"
+    },
+    {
       "id": "b1762e2c-07ab-5bc8-999a-9c499bef77cc",
       "allowedMemberTypes": [
         "User"
@@ -581,6 +671,16 @@
       "value": "anela.org_chart.read"
     },
     {
+      "id": "5ec9d407-e95c-5090-9875-39de3e115cea",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Anela_OrgChart Write",
+      "displayName": "anela.org_chart.write",
+      "isEnabled": true,
+      "value": "anela.org_chart.write"
+    },
+    {
       "id": "2ab41278-b08f-5727-9827-440cc743a017",
       "allowedMemberTypes": [
         "User"
@@ -609,6 +709,36 @@
       "displayName": "anela.process_docs.read",
       "isEnabled": true,
       "value": "anela.process_docs.read"
+    },
+    {
+      "id": "a49bce30-d059-56e7-b1af-504379fd2629",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Reporting_WebAnalytics Read",
+      "displayName": "reporting.web_analytics.read",
+      "isEnabled": true,
+      "value": "reporting.web_analytics.read"
+    },
+    {
+      "id": "9f2ca313-d2c0-5ae6-9d44-c51ca88e69d2",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Reporting_Eshop Read",
+      "displayName": "reporting.eshop.read",
+      "isEnabled": true,
+      "value": "reporting.eshop.read"
+    },
+    {
+      "id": "281bd8ed-671d-5764-bfe0-8dfd27024f23",
+      "allowedMemberTypes": [
+        "User"
+      ],
+      "description": "Reporting_Accounting Read",
+      "displayName": "reporting.accounting.read",
+      "isEnabled": true,
+      "value": "reporting.accounting.read"
     },
     {
       "id": "d4c4dfd1-2581-5de3-8c46-63c526985133",
@@ -754,6 +884,7 @@
         "warehouse.stock_up.read",
         "warehouse.stock_up.write",
         "warehouse.gift_packages.read",
+        "warehouse.packer_statistics.read",
         "warehouse.gift_packages.write",
         "marketing.article.read",
         "marketing.article.write",
@@ -766,6 +897,11 @@
         "marketing.marketing_calendar.write",
         "marketing.performance.read",
         "marketing.performance.write",
+        "marketing.ads.read",
+        "marketing.ads.write",
+        "marketing.ad_approvals.write",
+        "marketing.ad_approvals.admin",
+        "marketing.ad_approvals_via_mcp.read",
         "anela.meetings.read",
         "anela.meetings.write",
         "anela.org_chart.read",
@@ -781,7 +917,10 @@
         "admin.feature_flags.write",
         "jobs.trigger.read",
         "jobs.disable.read",
-        "anela.process_docs.read"
+        "anela.process_docs.read",
+        "reporting.web_analytics.read",
+        "reporting.eshop.read",
+        "reporting.accounting.read"
       ]
     },
     {
@@ -810,6 +949,7 @@
         "warehouse.packaging.read",
         "warehouse.stock_up.read",
         "warehouse.gift_packages.read",
+        "warehouse.packer_statistics.read",
         "marketing.article.read",
         "marketing.leaflet.read",
         "marketing.photobank.read",
@@ -817,11 +957,15 @@
         "marketing.performance.read",
         "anela.meetings.read",
         "anela.org_chart.read",
+        "anela.org_chart.write",
         "anela.mind_maps.read",
         "admin.data_quality.read",
         "admin.administration.read",
         "admin.feature_flags.read",
-        "anela.process_docs.read"
+        "anela.process_docs.read",
+        "reporting.web_analytics.read",
+        "reporting.eshop.read",
+        "reporting.accounting.read"
       ]
     },
     {
@@ -834,7 +978,8 @@
         "products.journal.read",
         "products.journal.write",
         "customer.smartsupp.read",
-        "anela.process_docs.read"
+        "anela.process_docs.read",
+        "reporting.accounting.read"
       ]
     },
     {
@@ -849,7 +994,35 @@
         "marketing.article.read",
         "marketing.article.write",
         "marketing.performance.read",
-        "anela.process_docs.read"
+        "marketing.ads.read",
+        "marketing.ads.write",
+        "anela.process_docs.read",
+        "reporting.web_analytics.read",
+        "reporting.eshop.read"
+      ]
+    },
+    {
+      "name": "Marketing_Agent",
+      "roles": [
+        "marketing.ads.read",
+        "marketing.ads.write"
+      ]
+    },
+    {
+      "name": "Marketing_Specialist",
+      "roles": [
+        "marketing.ads.read",
+        "marketing.ads.write",
+        "marketing.ad_approvals.write"
+      ]
+    },
+    {
+      "name": "Marketing_Chief",
+      "roles": [
+        "marketing.ads.read",
+        "marketing.ads.write",
+        "marketing.ad_approvals.write",
+        "marketing.ad_approvals_via_mcp.read"
       ]
     },
     {
@@ -906,6 +1079,7 @@
         "warehouse.logistics.write",
         "warehouse.stock_up.write",
         "warehouse.gift_packages.read",
+        "warehouse.packer_statistics.read",
         "warehouse.gift_packages.write",
         "jobs.trigger.read",
         "jobs.disable.read",
@@ -958,7 +1132,8 @@
         "warehouse.stock_override.read",
         "products.catalog.read",
         "products.catalog.write",
-        "anela.process_docs.read"
+        "anela.process_docs.read",
+        "reporting.eshop.read"
       ]
     }
   ]

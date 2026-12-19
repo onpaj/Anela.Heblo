@@ -39,7 +39,7 @@ public class IndexDocumentHandler : IRequestHandler<IndexDocumentRequest, IndexD
         }
 
         var document = await CreateAndPersistDocumentAsync(request, contentType, contentHash, useGraphIdentity, cancellationToken);
-        await IndexWithErrorHandlingAsync(document, request.Content, cancellationToken);
+        await IndexWithErrorHandlingAsync(document, request.Content, request.ApplyRelevanceFilter, cancellationToken);
 
         _logger.LogInformation("Indexed document {Filename}", request.Filename);
 
@@ -129,11 +129,12 @@ public class IndexDocumentHandler : IRequestHandler<IndexDocumentRequest, IndexD
     private async Task IndexWithErrorHandlingAsync(
         KnowledgeBaseDocument document,
         byte[] content,
+        bool applyRelevanceFilter,
         CancellationToken cancellationToken)
     {
         try
         {
-            await _indexingService.IndexChunksAsync(content, document.ContentType, document, cancellationToken);
+            await _indexingService.IndexChunksAsync(content, document.ContentType, document, applyRelevanceFilter, cancellationToken);
             await _repository.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex)

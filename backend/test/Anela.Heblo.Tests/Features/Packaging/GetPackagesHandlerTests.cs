@@ -1,6 +1,8 @@
 using Anela.Heblo.Application.Features.Packaging.UseCases.GetPackages;
 using Anela.Heblo.Domain.Features.Logistics;
+using Anela.Heblo.Domain.Features.Authorization;
 using Anela.Heblo.Domain.Features.Packaging;
+using Anela.Heblo.Domain.Features.Users;
 using FluentAssertions;
 using Moq;
 using Xunit;
@@ -27,17 +29,21 @@ public class GetPackagesHandlerTests
 
     private static GetPackagesHandler MakeSut(out Mock<IPackageRepository> repo,
         out Mock<IShippingMethodCatalog> catalog,
-        (List<Package> Items, int TotalCount) result)
+        (List<Package> Items, int TotalCount) result,
+        bool canViewPackerBreakdown = true)
     {
         repo = new Mock<IPackageRepository>();
         repo.Setup(r => r.GetPaginatedAsync(
                 It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(),
-                It.IsAny<IReadOnlyList<string>?>(),
+                It.IsAny<IReadOnlyList<string>?>(), It.IsAny<IReadOnlyList<string>?>(),
                 It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<int>(), It.IsAny<int>(),
                 It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(result);
         catalog = new Mock<IShippingMethodCatalog>();
-        return new GetPackagesHandler(repo.Object, catalog.Object);
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.Setup(u => u.IsInRole(AccessRoles.WarehousePackerStatisticsRead))
+            .Returns(canViewPackerBreakdown);
+        return new GetPackagesHandler(repo.Object, catalog.Object, currentUser.Object);
     }
 
     [Fact]
@@ -82,7 +88,7 @@ public class GetPackagesHandlerTests
 
         // Assert — no carrier filter => null codes list
         repo.Verify(r => r.GetPaginatedAsync(
-            "ORD42", "Bob", null, (IReadOnlyList<string>?)null,
+            "ORD42", "Bob", null, (IReadOnlyList<string>?)null, (IReadOnlyList<string>?)null,
             new DateTime(2026, 5, 1), new DateTime(2026, 5, 31),
             3, 10,
             "CustomerName", false,
@@ -108,7 +114,27 @@ public class GetPackagesHandlerTests
         catalog.Verify(c => c.GetShippingCodesForCarrier(Carriers.PPL), Times.Once);
         repo.Verify(r => r.GetPaginatedAsync(
             It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(),
-            codes,
+            codes, It.IsAny<IReadOnlyList<string>?>(),
+            It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<int>(), It.IsAny<int>(),
+            It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_ResolvesCarrierToShippingNames_AndForwardsToRepository()
+    {
+        // Arrange — packages stored with a per-order shipping id only match by their stored name
+        var sut = MakeSut(out var repo, out var catalog, (new List<Package>(), 0));
+        var names = new[] { "Zásilkovna boxy a výdejní místa" };
+        catalog.Setup(c => c.GetShippingNamesForCarrier(Carriers.Zasilkovna)).Returns(names);
+        var request = new GetPackagesRequest { Carrier = Carriers.Zasilkovna };
+
+        // Act
+        await sut.Handle(request, CancellationToken.None);
+
+        // Assert
+        repo.Verify(r => r.GetPaginatedAsync(
+            It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(),
+            It.IsAny<IReadOnlyList<string>?>(), names,
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<int>(), It.IsAny<int>(),
             It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -149,5 +175,45 @@ public class GetPackagesHandlerTests
         var response = await sut.Handle(new GetPackagesRequest(), CancellationToken.None);
         response.Items.Should().BeEmpty();
         response.TotalCount.Should().Be(0);
+    }
+    private static Package MakePackedPackage(Guid packerId)
+    {
+        var package = MakePackage(1);
+        package.PackedBy = "Jana";
+        package.PackedByUserId = packerId;
+        return package;
+    }
+
+    [Fact]
+    public async Task Handle_WithPackerStatisticsRole_ReturnsWhoPackedEachPackage()
+    {
+        // Arrange
+        var packerId = Guid.NewGuid();
+        var sut = MakeSut(out _, out _, (new List<Package> { MakePackedPackage(packerId) }, 1));
+
+        // Act
+        var response = await sut.Handle(new GetPackagesRequest { PageNumber = 1, PageSize = 10 }, CancellationToken.None);
+
+        // Assert
+        response.CanViewPackerBreakdown.Should().BeTrue();
+        response.Items[0].PackedBy.Should().Be("Jana");
+        response.Items[0].PackedByUserId.Should().Be(packerId);
+    }
+
+    [Fact]
+    public async Task Handle_WithoutPackerStatisticsRole_WithholdsWhoPackedEachPackage()
+    {
+        // Arrange
+        var sut = MakeSut(out _, out _, (new List<Package> { MakePackedPackage(Guid.NewGuid()) }, 1),
+            canViewPackerBreakdown: false);
+
+        // Act
+        var response = await sut.Handle(new GetPackagesRequest { PageNumber = 1, PageSize = 10 }, CancellationToken.None);
+
+        // Assert
+        response.CanViewPackerBreakdown.Should().BeFalse();
+        response.Items.Should().ContainSingle();
+        response.Items[0].PackedBy.Should().BeNull();
+        response.Items[0].PackedByUserId.Should().BeNull();
     }
 }

@@ -18,7 +18,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/Smartsupp/**
   - backend/src/Anela.Heblo.Persistence/Smartsupp/**
   - backend/src/Adapters/Anela.Heblo.Adapters.Smartsupp/**
-verified_at: "5e993f9e2"
+verified_at: "4af1c122e"
 related: [flow-smartsupp-reply, job-smartsupp-webhook-audit-cleanup]
 ---
 
@@ -108,7 +108,14 @@ the HTTP request, one REST call (or two) per orphan, all conversations ever stor
   than what is stored. When newer, **every column is overwritten** with the event's values,
   except `ContactName`, `ContactEmail`, `ContactAvatarUrl`, which keep the old value when the
   event has null (COALESCE).
+- **Attachments**: `SmartsuppPayloadMapper` and `SmartsuppApiClient.MapMessage` both build
+  `AttachmentsJson` via `SmartsuppAttachments.BuildJson`. Stored in Smartsupp's snake_case format,
+  keeping only `image`/`file` items; a customer upload (`content.type == "upload"`, file in
+  `content.data`) is folded in; `cards` are dropped. The value is `"[]"` (not null) when there are
+  no files. `GetConversation` exposes it as `MessageDto.Attachments`; malformed JSON logs a
+  warning and yields an empty list.
 - Messages are upserted through EF (insert new id, otherwise update content/delivery/etc.).
+  Attachments are sticky: an empty/`[]` incoming `AttachmentsJson` never overwrites stored attachments.
 - Conversation/contact upserts execute immediately; message, delivery and denormalisation
   changes are written by the final `SaveChangesAsync` — the two are not in one transaction.
 - **Agent names** (`SmartsuppAgentCache`): singleton, `GET agents`, 1 h TTL; on failure returns
@@ -117,6 +124,11 @@ the HTTP request, one REST call (or two) per orphan, all conversations ever stor
   (tags event, outcome handled/observed/ignored/unknown/error),
   `smartsupp.webhook.signature_failures_total`, `smartsupp.webhook.handle_duration_ms`,
   `smartsupp.webhook.payload_bytes`.
+
+## Read by
+- KnowledgeBase's learning job reads settled conversations (any status, quiet since a cutoff)
+  through `ISmartsuppConversationExportSource` (`ListSettledConversationRefsAsync` on the
+  repository). Transcripts are role-labelled message text only, with no contact identity.
 
 ## Configuration
 | Key | Repo default | Meaning |
@@ -129,6 +141,12 @@ the HTTP request, one REST call (or two) per orphan, all conversations ever stor
 | `Smartsupp:HttpTimeoutSeconds` | `30` | REST HTTP timeout |
 
 ## Runtime facts
+- **`SmartsuppConversations.LastMessageAt` is NULL in prod** for every conversation checked
+  (2026-12-11: 100 newest Resolved of 1,118, plus both Open). It is set only from the payload's
+  `last_message_at` (`SmartsuppPayloadMapper`) and the dead REST sync; storing a message never
+  updates it. Before 2026-12-11 the upsert overwrote it unconditionally, so any event without the
+  field wiped a stored value; which of the two causes applies is not determined. Readers that need
+  the last-message time (the KB learning job) use the newest `SmartsuppMessages.CreatedAt` instead.
 - Before the fix in `SmartsuppContactEnricher.MapContactDataToEntity`, ~134 events / 30 days
   failed with `HandlerException` ("Cannot write DateTime with Kind=Unspecified …"), dropping
   mostly Facebook Messenger conversations (~81 % failure vs ~23 % for other channels);
@@ -136,6 +154,10 @@ the HTTP request, one REST call (or two) per orphan, all conversations ever stor
   `memory/gotchas/smartsupp-staged-contact-datetime-kind.md` — undated (pre-2026-10).
 
 ## Known quirks
+- **Customer uploads before the attachments change are not stored.** Backfill by hand: replay
+  `conversation.contact_replied` audit rows whose `RawBody` contains `"type":"upload"` via
+  `POST /api/admin/smartsupp/webhooks/{id}/replay`; only possible within the 7-day audit
+  retention.
 - **Failed events are not retried.** The controller answers 200 after a `HandlerException`, and
   nothing re-processes it automatically. Recovery is a manual replay, possible only while the
   audit row exists (7 days, see `job-smartsupp-webhook-audit-cleanup`).
@@ -146,7 +168,8 @@ the HTTP request, one REST call (or two) per orphan, all conversations ever stor
   `Visitor*` columns, and the upsert overwrites them with null, so the next visitor-info open
   re-fetches from Smartsupp (see `flow-smartsupp-reply`). Same "overwrite with whatever the payload
   has" applies to rating, close type, tags and assigned agents if a later event's conversation
-  object omits them.
+  object omits them. Exceptions that keep a stored value on null: `ContactName`, `ContactEmail`,
+  `ContactAvatarUrl` and `LastMessageAt` (COALESCE in the upsert).
 - **Ignored events skip authentication and audit** — the ignore list is checked on the unverified
   body before the HMAC check, by design to save audit volume.
 - **Replay does not update the audit outcome**: `ProcessingStatus` stays `HandlerException` even

@@ -18,7 +18,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/MeetingTasks/MeetingTasksOptions.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Plaud/**
   - backend/src/Anela.Heblo.API/meeting-users.json
-verified_at: "5e993f9e2"
+verified_at: "46bf2256"
 related:
   - feed-meeting-tasks-to-planner
 ---
@@ -48,15 +48,19 @@ meeting as input.
 ## Data flow
 Polling run (`PlaudPollingJob` → MediatR `IngestPlaudRecordingRequest` per recording):
 1. `plaud recent --days {MeetingTasks:MaxRecordingAgeDays}` (Plaud CLI, `PlaudCliClient`) lists
-   recordings of the last 7 days: id, name, date. Ids arrive as `of_<32 hex>` and are stored
-   **without** the `of_` prefix; rows whose id is not 32 lowercase hex chars are ignored.
+   recordings of the last 7 days: id, name, date. Ids arrive as `<prefix>_<32 hex>` (`of_` until 8 Dec 2026, `f_` since 9 Dec 2026) or bare 32 hex.
+   `of_` and bare ids are stored **bare** (legacy compatibility); any other prefix is stored in
+   full (`f_<hex>`) because the CLI needs it. Accepted shape: `^([a-z]+_)?[0-9a-f]{32}$`
+   (`PlaudRecordingId` in the Domain). A row with an invalid id or fewer than 3 columns is skipped
+   with one Warning `Plaud recent: skipped line {n}: {reason}` (shape only — never id, name or date).
 2. For each recording (`IngestPlaudRecordingHandler`):
-   1. Skip if `public."MeetingTranscripts"` already has that `PlaudRecordingId`.
-   2. Skip if `public."DeletedPlaudRecordings"` has it (a user deleted the meeting — never re-import).
-   3. `plaud file of_<id>` — skip ("not yet generated") unless both `transcript` and `summary`
+   1. Skip if `public."MeetingTranscripts"` already has that recording — matched by the 32-hex
+      part, so bare and prefixed stored ids are the same recording.
+   2. Skip if `public."DeletedPlaudRecordings"` has it (same hex matching; a user deleted the meeting — never re-import).
+   3. `plaud file <cli-id>` (`<cli-id>` = prefixed id as is; legacy bare id gets `of_`) — skip ("not yet generated") unless both `transcript` and `summary`
       report `available`.
-   4. `plaud transcript of_<id> -o <tmp>` → plain-text transcript.
-   5. `plaud summary of_<id> -o <tmp>` → JSON; `header.headline` = headline,
+   4. `plaud transcript <cli-id> -o <tmp>` → plain-text transcript.
+   5. `plaud summary <cli-id> -o <tmp>` → JSON; `header.headline` = headline,
       `ai_content` = Markdown summary (non-JSON output is taken as the summary verbatim).
    6. Claude extraction (`ClaudeMeetingTaskExtractor`, below) → participants + tasks.
    7. Insert one `MeetingTranscripts` row (status `PendingReview`, access `Private`,
@@ -101,13 +105,14 @@ not changed.
 |---|---|---|
 | Recurring job `plaud-polling` enabled | off (`DefaultIsEnabled = false`) | Master switch, Recurring Jobs page |
 | `MeetingTasks:MaxRecordingAgeDays` | 7 | Polling look-back window in days |
+| `MeetingTasks:UpstreamFailureAlertThreshold` | 12 | Consecutive polling runs failing on a Plaud upstream 5xx before an Error is logged (and again at every multiple); `<= 0` disables the escalation |
 | `MeetingTasks:UserDirectoryPath` | `meeting-users.json` (21 users in repo) | People list for assignee matching; relative to the app directory, read once at start |
 | `Plaud:CliExecutablePath` | `plaud` | Plaud CLI (`npm install -g @plaud-ai/cli` in the Dockerfile) |
 | `Plaud:ProcessTimeoutSeconds` | 60 | Per CLI call; on timeout the process tree is killed |
 | `Plaud:TokensJson` | empty (secret, KV `Plaud--TokensJson`) | Seeds `~/.plaud/tokens.json` at startup (`PlaudTokenBootstrapper`) |
 | `Plaud:MaxRecordingAgeDays` | 7 | **Unused** — the job reads `MeetingTasks:MaxRecordingAgeDays` |
 | `KeyVault:Uri` | env-specific | When set, rotated Plaud tokens are written back to KV secret `Plaud--TokensJson` |
-| `KnowledgeBase:ChatModel` | `claude-sonnet-4-6` | Model of the shared Anthropic chat client used for extraction |
+| `KnowledgeBase:ChatModel` | `claude-sonnet-5-5` | Model of the shared Anthropic chat client used for extraction |
 | `Anthropic:ApiKey`, `Anthropic:HttpTimeoutSeconds` | secret, 180 | Claude access and per-call timeout |
 
 ## Runtime facts
@@ -116,6 +121,8 @@ not changed.
   failed after 3 attempts") — agent memory `gotcha_hangfire_single_worker_starves_print` — 2026-09-29.
 - Production Hangfire runs with a single worker (`WorkerCount = 1`), shared with print jobs —
   same source — 2026-09-29.
+- On 2026-08-29/30 the Plaud API returned HTTP 500 to `plaud recent` for ~31 hours, failing every
+  5-minute run (issue #4002) — GitHub issue #4002 — 2026-10-20.
 
 ## Known quirks
 - **A recording whose extraction fails is retried on every run for 7 days.** Nothing is stored
@@ -135,7 +142,15 @@ not changed.
   `docs/integrations/plaud-token-auto-refresh.md` (agent memory `gotcha_plaud_token_kv_wins`).
 - **Failure counters undercount**: an exception from a Plaud CLI call for one recording is
   logged and skipped but not added to the run's `failed` count. A failure of the initial
-  `plaud recent` call fails the whole run (Hangfire Failed, no retry).
+  `plaud recent` call other than a Plaud upstream 5xx (see next bullet) fails the whole run
+  (Hangfire Failed, no retry).
+- **Plaud upstream 5xx does not fail the run.** A CLI `API error: 5xx` is raised as
+  `PlaudUpstreamUnavailableException`; `PlaudPollingJob` logs a Warning, ends the run as
+  Succeeded and retries on the next tick. A consecutive-failure counter
+  (`PlaudPollingHealthTracker`) logs an Error once per multiple of
+  `MeetingTasks:UpstreamFailureAlertThreshold` consecutive failing runs and resets on the next
+  successful list. The counter is in-memory and resets on app restart. Auth failures
+  (`PlaudAuthExpiredException`) and other CLI errors still fail the run.
 - **Re-import can duplicate tasks**: it keeps Approved/Rejected tasks and adds a fresh
   extraction, which usually proposes the same items again as Pending. A task that was sent to
   Planner and later switched back to Pending is deleted by re-import (its Planner task stays).
@@ -148,6 +163,13 @@ not changed.
   (logged as error), Claude is told to set no e-mails.
 - Two leftover files in the adapter (`IPlaudClient.cs`, `PlaudRecordingSummary.cs`) contain
   only comments; the real types live in `Application/Features/MeetingTasks/Services`.
+- **The CLI timeout kill must never throw.** `PlaudCliClient` kills the CLI process tree from a
+  `CancellationToken` callback (after `ProcessTimeoutSeconds`, default 60 s). That callback runs on a
+  timer thread, so an exception escaping it terminates the whole host. Until #4462 an unguarded
+  `Process.Kill` on an already-exited process threw `InvalidOperationException` and caused the
+  2026-10-09 production outage (container exit 139, ~3 min restarts, 502/503). The kill now goes
+  through `TryKillProcessTree`, which swallows and logs kill failures, and the registration is
+  disposed before the `Process`.
 
 ## Code entry points
 - `backend/src/Anela.Heblo.Application/Features/MeetingTasks/Infrastructure/Jobs/PlaudPollingJob.cs` — job id, cron, loop
