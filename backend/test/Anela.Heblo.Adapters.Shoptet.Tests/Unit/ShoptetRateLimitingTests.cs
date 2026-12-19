@@ -6,7 +6,9 @@ using Anela.Heblo.Adapters.ShoptetApi;
 using Anela.Heblo.Adapters.ShoptetApi.Analytics;
 using Anela.Heblo.Adapters.ShoptetApi.IssuedInvoices;
 using Anela.Heblo.Adapters.ShoptetApi.Orders;
+using Anela.Heblo.Adapters.ShoptetApi.Products;
 using Anela.Heblo.Adapters.ShoptetApi.Shipments;
+using Anela.Heblo.Adapters.ShoptetApi.Stock;
 using Anela.Heblo.Application.Features.ShipmentLabels;
 using Anela.Heblo.Application.Features.ShoptetCustomers;
 using Anela.Heblo.Domain.Features.Catalog.Eshop;
@@ -224,6 +226,12 @@ public class ShoptetRateLimitingTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddShoptetApiAdapter(BuildConfiguration(requestsPerSecond: 2.5));
+        // Stock and product clients retry with their own exponential backoff (1 s / 2 s base) and do not
+        // honour Retry-After. Zero it so the only thing that can space the two attempts by >300 ms is the
+        // shared throttle; otherwise the backoff alone would satisfy the assertion even with the throttle
+        // placed outside the retry (Thufir finding int-guard-bypassable).
+        services.Configure<ShoptetStockClientOptions>(o => o.RetryBaseDelaySeconds = 0);
+        services.Configure<ShoptetProductClientOptions>(o => o.RetryBaseDelaySeconds = 0);
         services.AddHttpClient(clientName).ConfigurePrimaryHttpMessageHandler(() => new StubHandler((_, _) =>
         {
             lock (attempts)
