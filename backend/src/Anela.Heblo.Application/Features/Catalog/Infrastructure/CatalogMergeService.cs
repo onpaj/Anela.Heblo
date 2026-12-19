@@ -221,6 +221,9 @@ public sealed class CatalogMergeService
         // Merges start from a clone of the previous aggregate, so every info field is assigned
         // explicitly: a code missing from the product sweep ends up empty rather than stale.
         eshopProductMap.TryGetValue(product.ProductCode, out var eshopProduct);
+        product.EshopProductName = eshopProduct == null
+            ? null
+            : string.Join(" ", new[] { eshopProduct.Name, eshopProduct.VariantName }.Where(s => !string.IsNullOrWhiteSpace(s)));
         product.Image = eshopProduct?.ImageUrl;
         product.DefaultImage = eshopProduct?.DefaultImageUrl;
         product.GrossWeight = eshopProduct?.WeightGrams;
