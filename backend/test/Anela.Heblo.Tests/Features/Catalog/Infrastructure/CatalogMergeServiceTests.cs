@@ -75,6 +75,33 @@ public class CatalogMergeServiceTests
     }
 
     [Fact]
+    public async Task Merge_EshopNamePresent_SetsEshopProductNameWithVariantAndClearsItWhenProductLeavesSweep()
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "P1", ProductName = "Brand 30ml", ProductId = 1, Stock = 5 },
+        });
+        store.SetEshopStockData(new List<EshopStock> { new() { Code = "P1", Stock = 7, Location = "A1" } });
+        store.SetEshopProductData(new List<EshopProduct>
+        {
+            new() { Code = "P1", Name = "Brand - krém do mrazu", VariantName = "30 ml" },
+        });
+
+        var first = await service.ExecutePriorityMergeAsync();
+        var product = first.Single(p => p.ProductCode == "P1");
+        product.EshopProductName.Should().Be("Brand - krém do mrazu 30 ml");
+        product.EshopProductNameNormalized.Should().Contain("krem");
+
+        store.SetEshopProductData(new List<EshopProduct>());
+        var second = await service.ExecutePriorityMergeAsync();
+
+        var cleared = second.Single(p => p.ProductCode == "P1");
+        cleared.EshopProductName.Should().BeNull();
+        cleared.EshopProductNameNormalized.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Merge_StockWithoutProductInfo_KeepsStockAndLeavesInfoEmpty()
     {
         var (store, service) = Create();

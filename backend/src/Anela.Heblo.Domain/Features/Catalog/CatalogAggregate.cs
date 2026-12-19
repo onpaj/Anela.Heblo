@@ -49,6 +49,25 @@ public class CatalogAggregate : Entity<string>
 
     public string ProductNameSuffixNormalized => _productNameSuffixNormalized;
 
+    private string? _eshopProductName;
+    private string _eshopProductNameNormalized = string.Empty;
+
+    /// <summary>
+    /// Customer-facing product name from Shoptet (name plus variant name, if any). Searchable via
+    /// <see cref="EshopProductNameNormalized"/>; null when the product has no Shoptet counterpart.
+    /// </summary>
+    public string? EshopProductName
+    {
+        get => _eshopProductName;
+        set
+        {
+            _eshopProductName = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            _eshopProductNameNormalized = _eshopProductName?.NormalizeForSearch() ?? string.Empty;
+        }
+    }
+
+    public string EshopProductNameNormalized => _eshopProductNameNormalized;
+
     public int ErpId { get; set; }
 
     public ProductType Type { get; set; } = Catalog.ProductType.UNDEFINED;
