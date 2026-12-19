@@ -263,6 +263,11 @@ and `ApproveAdProposal` answer `[FORBIDDEN]`; 61 calls within a minute answer HT
   permissions; nightly E2E therefore cannot test approving. On `/mcp` it is rate-limited like an
   agent (per `oid`, `e2e-test-object-id`). Never point Staging at live ad accounts while that identity
   exists.
+  Both paths run the same claims transformation (`PermissionClaimsTransformation`), so `super_user`
+  expands into every AccessMatrix permission whether the request uses the cookie or the header.
+  `GET /api/E2ETest/auth-status` is a cookie-session diagnostic: it accepts only the `E2ETestCookies`
+  scheme, so call it with the session cookie from `POST /api/E2ETest/auth` (header-only requests are
+  redirected to login). It returns claims grouped by type (`{ "<claimType>": ["value", ...] }`).
 - **Cookie plus bearer header.** A request that carries a session cookie *and* an
   `Authorization: Bearer` header is treated as a bearer request (client checked against the lists
   above); an unknown client is refused. This fails closed.

@@ -87,6 +87,7 @@ Before declaring any task done:
   If a run must go to the background, check its log every few minutes; never wait silently for a long time,
   because ProPR stops agents that produce no output for 30 min. Don't run the whole suite unless the change needs it.
 - E2E: `./scripts/run-playwright-tests.sh` against staging
+- Deploying a PR build to staging (Developer, before every Tester handover) and checking which SHA is on staging: `docs/development/staging-pr-deploy.md`
 
 ## Project facts
 
