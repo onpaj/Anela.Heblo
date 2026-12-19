@@ -2,10 +2,13 @@
 import "../../i18n";
 
 import { ErrorCodes } from "../../types/errors";
+import { SwaggerException } from "../../api/generated/api-client";
 import {
   getErrorMessage,
   handleApiError,
   isErrorResponse,
+  resolveSwaggerErrorMessage,
+  resolveApiErrorMessage,
 } from "../errorHandler";
 
 describe("errorHandler", () => {
@@ -187,6 +190,56 @@ describe("errorHandler", () => {
       expect(isErrorResponse(response)).toBe(false);
     });
   });
+  // resolveSwaggerErrorMessage delegates its envelope parsing to readApiErrorEnvelope
+  // (api/apiErrorEnvelope.ts) rather than re-implementing it. These pin the behaviour
+  // its two call sites depend on: a structured rejection resolves to a Czech message,
+  // anything unstructured resolves to undefined so the caller can fall back.
+  describe("resolveSwaggerErrorMessage", () => {
+    const swaggerException = (status: number, body: string) =>
+      new SwaggerException("Error", status, body, {}, null);
+
+    it("resolves a structured error envelope to its Czech message", () => {
+      const error = swaggerException(
+        400,
+        JSON.stringify({ success: false, errorCode: "ValidationError", params: null }),
+      );
+
+      expect(resolveSwaggerErrorMessage(error)).toBe("Chyba validace");
+    });
+
+    it("formats the message with the envelope's params", () => {
+      const error = swaggerException(
+        404,
+        JSON.stringify({
+          success: false,
+          errorCode: "PurchaseOrderNotFound",
+          params: { id: "123" },
+        }),
+      );
+
+      expect(resolveSwaggerErrorMessage(error)).toBe(
+        "Objednávka nenalezena (ID: 123)",
+      );
+    });
+
+    it("returns undefined for a network failure so the caller falls back to a generic message", () => {
+      expect(resolveSwaggerErrorMessage(new TypeError("Failed to fetch"))).toBeUndefined();
+    });
+
+    it("returns undefined for an unparseable body", () => {
+      expect(
+        resolveSwaggerErrorMessage(swaggerException(502, "<html>Bad Gateway</html>")),
+      ).toBeUndefined();
+    });
+
+    it("returns undefined for a JSON body carrying no error code", () => {
+      expect(
+        resolveSwaggerErrorMessage(
+          swaggerException(500, JSON.stringify({ success: false })),
+        ),
+      ).toBeUndefined();
+    });
+  });
 });
 
 describe("Error Code Coverage", () => {
@@ -219,5 +272,26 @@ describe("Error Code Coverage", () => {
     expect(names).toContain("TransportBoxEmpty");
     expect(names).toContain("ConfigurationNotFound");
     expect(names).toContain("ExternalServiceError");
+  });
+
+  describe("resolveApiErrorMessage", () => {
+    it("prefers the translated envelope message", () => {
+      const body = JSON.stringify({
+        success: false,
+        errorCode: "TransportBoxDuplicateActiveBoxFound",
+        params: { code: "B172" },
+      });
+      const error = new SwaggerException("generic", 409, body, {}, null);
+      expect(resolveApiErrorMessage(error, "fallback")).toBe(
+        "Box s číslem B172 již existuje a je stále aktivní",
+      );
+    });
+
+    it("falls back to the Error message, then to the fallback text", () => {
+      expect(resolveApiErrorMessage(new TypeError("Failed to fetch"), "fb")).toBe(
+        "Failed to fetch",
+      );
+      expect(resolveApiErrorMessage("boom", "fb")).toBe("fb");
+    });
   });
 });

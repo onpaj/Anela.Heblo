@@ -81,8 +81,11 @@ public class MeetingTranscriptRepository : IMeetingTranscriptRepository
 
     public Task<bool> ExistsByPlaudIdAsync(string plaudRecordingId, CancellationToken ct = default)
     {
+        // Match by hex part: stored ids are bare hex ("of_" era) or prefixed ("f_<hex>").
+        var hex = PlaudRecordingId.HexPart(plaudRecordingId);
+        var prefixedSuffix = "_" + hex;
         return _context.MeetingTranscripts
-            .AnyAsync(x => x.PlaudRecordingId == plaudRecordingId, ct);
+            .AnyAsync(x => x.PlaudRecordingId == hex || x.PlaudRecordingId.EndsWith(prefixedSuffix), ct);
     }
 
     public async Task AddAsync(MeetingTranscript transcript, CancellationToken ct = default)
@@ -133,8 +136,10 @@ public class MeetingTranscriptRepository : IMeetingTranscriptRepository
 
     public Task<bool> IsPlaudRecordingDeletedAsync(string plaudRecordingId, CancellationToken ct = default)
     {
+        var hex = PlaudRecordingId.HexPart(plaudRecordingId);
+        var prefixedSuffix = "_" + hex;
         return _context.DeletedPlaudRecordings
-            .AnyAsync(x => x.PlaudRecordingId == plaudRecordingId, ct);
+            .AnyAsync(x => x.PlaudRecordingId == hex || x.PlaudRecordingId.EndsWith(prefixedSuffix), ct);
     }
 
     public Task SaveChangesAsync(CancellationToken ct = default)

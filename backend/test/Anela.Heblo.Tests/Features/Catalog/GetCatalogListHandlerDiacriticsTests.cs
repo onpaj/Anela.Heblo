@@ -38,6 +38,57 @@ public class GetCatalogListHandlerDiacriticsTests
         _handler = new GetCatalogListHandler(_repositoryMock.Object, _mapper);
     }
 
+    [Theory]
+    [InlineData("krém")]
+    [InlineData("krem")]
+    [InlineData("KRÉM")]
+    public async Task Handle_SearchTerm_Matches_EshopProductName(string term)
+    {
+        var products = EshopNameProducts();
+        SetupRepository(products);
+
+        var result = await _handler.Handle(new GetCatalogListRequest { SearchTerm = term, PageNumber = 1, PageSize = 10 }, CancellationToken.None);
+
+        result.Items.Should().ContainSingle().Which.ProductCode.Should().Be("OCH001");
+        result.Items[0].EshopProductName.Should().Be("Ochráním tváře - krém do mrazu");
+    }
+
+    [Fact]
+    public async Task Handle_ProductNameFilter_Matches_EshopProductName()
+    {
+        SetupRepository(EshopNameProducts());
+
+        var result = await _handler.Handle(new GetCatalogListRequest { ProductName = "krem", PageNumber = 1, PageSize = 10 }, CancellationToken.None);
+
+        result.Items.Should().ContainSingle().Which.ProductCode.Should().Be("OCH001");
+    }
+
+    [Fact]
+    public async Task Handle_SearchTerm_Still_Finds_Products_Without_EshopName_By_Name_And_Code()
+    {
+        SetupRepository(EshopNameProducts());
+
+        var byName = await _handler.Handle(new GetCatalogListRequest { SearchTerm = "arganovy", PageNumber = 1, PageSize = 10 }, CancellationToken.None);
+        var byCode = await _handler.Handle(new GetCatalogListRequest { SearchTerm = "jol001", PageNumber = 1, PageSize = 10 }, CancellationToken.None);
+
+        byName.Items.Should().ContainSingle().Which.ProductCode.Should().Be("JOL001");
+        byCode.Items.Should().ContainSingle().Which.ProductCode.Should().Be("JOL001");
+        byCode.Items[0].EshopProductName.Should().BeNull();
+    }
+
+    private static List<CatalogAggregate> EshopNameProducts() => new()
+    {
+        new() { ProductCode = "OCH001", ProductName = "Ochráním tváře 50ml", EshopProductName = "Ochráním tváře - krém do mrazu" },
+        new() { ProductCode = "JOL001", ProductName = "Arganový olej BIO 30 ml" },
+    };
+
+    private void SetupRepository(List<CatalogAggregate> products)
+    {
+        _repositoryMock.Setup(r => r.FindAsync(It.IsAny<Expression<Func<CatalogAggregate, bool>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Expression<Func<CatalogAggregate, bool>> predicate, CancellationToken ct) =>
+                products.AsQueryable().Where(predicate).ToList());
+    }
+
     [Fact]
     public async Task Handle_Should_Find_Products_With_Diacritics_When_Searching_Without()
     {
@@ -251,5 +302,56 @@ public class GetCatalogListHandlerDiacriticsTests
         // Assert
         result.Items.Should().HaveCount(2);
         result.Items.Select(i => i.ProductCode).Should().BeEquivalentTo(new[] { "CREAM001", "CREAM002" });
+    }
+
+    [Theory]
+    [InlineData("gatuline")]
+    [InlineData("Menthe")]
+    [InlineData("poivrée")]
+    public async Task Handle_Should_Find_Products_By_Name_Suffix(string searchTerm)
+    {
+        // Arrange
+        var products = new List<CatalogAggregate>
+        {
+            new() { ProductCode = "AKL124", ProductName = "Acmella In-Tense extrakt", ProductNameSuffix = "Gatuline Expression AF" },
+            new() { ProductCode = "HYD013", ProductName = "Hydrolát máta peprná BIO", ProductNameSuffix = "Menthe poivree" },
+            new() { ProductCode = "SOAP001", ProductName = "Přírodní mýdlo" }
+        };
+
+        _repositoryMock.Setup(r => r.FindAsync(It.IsAny<Expression<Func<CatalogAggregate, bool>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Expression<Func<CatalogAggregate, bool>> predicate, CancellationToken ct) =>
+                products.AsQueryable().Where(predicate).ToList());
+
+        var request = new GetCatalogListRequest { SearchTerm = searchTerm, PageNumber = 1, PageSize = 10 };
+
+        // Act
+        var result = await _handler.Handle(request, CancellationToken.None);
+
+        // Assert
+        result.Items.Should().ContainSingle();
+        result.Items.Single().ProductNameSuffix.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_Should_Filter_By_ProductName_Including_Suffix()
+    {
+        // Arrange
+        var products = new List<CatalogAggregate>
+        {
+            new() { ProductCode = "AKL124", ProductName = "Acmella In-Tense extrakt", ProductNameSuffix = "Gatuline Expression AF" },
+            new() { ProductCode = "SOAP001", ProductName = "Přírodní mýdlo" }
+        };
+
+        _repositoryMock.Setup(r => r.FindAsync(It.IsAny<Expression<Func<CatalogAggregate, bool>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Expression<Func<CatalogAggregate, bool>> predicate, CancellationToken ct) =>
+                products.AsQueryable().Where(predicate).ToList());
+
+        var request = new GetCatalogListRequest { ProductName = "expression", PageNumber = 1, PageSize = 10 };
+
+        // Act
+        var result = await _handler.Handle(request, CancellationToken.None);
+
+        // Assert
+        result.Items.Should().ContainSingle().Which.ProductCode.Should().Be("AKL124");
     }
 }

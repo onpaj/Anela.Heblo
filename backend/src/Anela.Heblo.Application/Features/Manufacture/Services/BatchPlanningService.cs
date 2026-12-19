@@ -2,7 +2,6 @@ using Anela.Heblo.Application.Common.TimePeriods;
 using Anela.Heblo.Application.Features.Manufacture.Contracts;
 using Anela.Heblo.Application.Features.Manufacture.UseCases.CalculateBatchPlan;
 using Anela.Heblo.Application.Shared;
-using Anela.Heblo.Domain.Features.Catalog;
 using Anela.Heblo.Domain.Features.Manufacture;
 using Microsoft.Extensions.Logging;
 
@@ -45,7 +44,7 @@ public class BatchPlanningService : IBatchPlanningService
         }
     }
 
-    private double CalculateDailySalesRate(CatalogAggregate product, IReadOnlyList<DateRange> salesRanges, double salesMultiplier = 1.0)
+    private double CalculateDailySalesRate(ProductCatalogSnapshot product, IReadOnlyList<DateRange> salesRanges, double salesMultiplier = 1.0)
     {
         var baseDailySalesRate = _consumptionRateCalculator.CalculateDailySalesRate(product.SalesHistory, salesRanges);
         return Math.Round(baseDailySalesRate * salesMultiplier, 2);
@@ -55,7 +54,7 @@ public class BatchPlanningService : IBatchPlanningService
         List<BatchPlanItemDto> batchPlanItems,
         CalculateBatchPlanRequest request,
         double availableVolume,
-        CatalogAggregate semiproduct,
+        ProductCatalogSnapshot semiproduct,
         double directSemiproductAmount = 0)
     {
         // First, handle fixed products
@@ -69,7 +68,7 @@ public class BatchPlanningService : IBatchPlanningService
             var quantity = fixedProduct.UserFixedQuantity ?? 0;
             fixedProduct.RecommendedUnitsToProduceHumanReadable = quantity;
             fixedProduct.TotalVolumeRequired = quantity * fixedProduct.WeightPerUnit;
-            fixedProduct.FutureStock = fixedProduct.CurrentStock + quantity;
+            fixedProduct.FutureStock = fixedProduct.CurrentStock + fixedProduct.PlannedQuantity + quantity;
             fixedProduct.FutureDaysCoverage = fixedProduct.DailySalesRate > 0
                 ? fixedProduct.FutureStock / fixedProduct.DailySalesRate
                 : double.MaxValue;
@@ -114,7 +113,7 @@ public class BatchPlanningService : IBatchPlanningService
         // Convert flexible products to ProductBatch format for BatchDistributionCalculator
         if (flexibleProducts.Count > 0)
         {
-            var batch = CreateProductBatch(flexibleProducts, semiproduct, availableVolume, remainingVolume);
+            var batch = CreateProductBatch(flexibleProducts, semiproduct, remainingVolume, request.NdCoverageFactor);
 
             // Use BatchDistributionCalculator for optimization
             _batchDistributionCalculator.OptimizeBatch(batch, minimizeResidue: true);
@@ -145,15 +144,18 @@ public class BatchPlanningService : IBatchPlanningService
         };
     }
 
-    private ProductBatch CreateProductBatch(List<BatchPlanItemDto> flexibleProducts, CatalogAggregate semiproduct, double availableVolume, double remainingVolume)
+    private ProductBatch CreateProductBatch(List<BatchPlanItemDto> flexibleProducts, ProductCatalogSnapshot semiproduct, double remainingVolume, double? ndCoverageFactor)
     {
+        var ndWeight = ndCoverageFactor is > 0 ? ndCoverageFactor.Value : 1.0;
+
         var variants = flexibleProducts.Select(product => new ProductVariant
         {
             ProductCode = product.ProductCode,
             ProductName = product.ProductName,
             Weight = product.WeightPerUnit, // Volume per unit is the weight in the batch context
             DailySales = product.DailySalesRate,
-            CurrentStock = product.CurrentStock,
+            EffectiveStock = product.CurrentStock + product.PlannedQuantity,
+            CoverageWeight = product.IsNd ? ndWeight : 1.0,
             SuggestedAmount = 0 // Will be set by optimizer
         }).ToList();
 
@@ -177,7 +179,7 @@ public class BatchPlanningService : IBatchPlanningService
             {
                 product.RecommendedUnitsToProduceHumanReadable = (int)variant.SuggestedAmount;
                 product.TotalVolumeRequired = variant.SuggestedAmount * product.WeightPerUnit;
-                product.FutureStock = product.CurrentStock + variant.SuggestedAmount;
+                product.FutureStock = product.CurrentStock + product.PlannedQuantity + variant.SuggestedAmount;
                 product.FutureDaysCoverage = product.DailySalesRate > 0
                     ? product.FutureStock / product.DailySalesRate
                     : double.MaxValue;
@@ -222,13 +224,15 @@ public class BatchPlanningService : IBatchPlanningService
     }
 
     private BatchPlanItemDto CreateBatchPlanItem(
-        CatalogAggregate product,
+        ProductCatalogSnapshot product,
         CalculateBatchPlanRequest request,
         IReadOnlyList<DateRange> salesRanges,
         string? productName = null)
     {
         var dailySalesRate = CalculateDailySalesRate(product, salesRanges, request.SalesMultiplier ?? 1.0);
-        var currentDaysCoverage = dailySalesRate > 0 ? (double)product.Stock.Total / dailySalesRate : 0;
+        var plannedQuantity = (double)product.Stock.Planned;
+        var stockIncludingPlanned = (double)product.Stock.Total + plannedQuantity;
+        var currentDaysCoverage = dailySalesRate > 0 ? stockIncludingPlanned / dailySalesRate : 0;
         var constraint = request.ProductConstraints.FirstOrDefault(c => c.ProductCode == product.ProductCode);
 
         return new BatchPlanItemDto
@@ -237,18 +241,20 @@ public class BatchPlanningService : IBatchPlanningService
             ProductName = productName ?? product.ProductName,
             ProductSize = product.SizeCode ?? "",
             CurrentStock = (double)product.Stock.Total,
+            PlannedQuantity = plannedQuantity,
             DailySalesRate = dailySalesRate,
             CurrentDaysCoverage = currentDaysCoverage,
             WeightPerUnit = product.NetWeight ?? 0,
             IsFixed = constraint?.IsFixed ?? false,
             UserFixedQuantity = constraint?.FixedQuantity,
             WasOptimized = false,
-            OptimizationNote = ""
+            OptimizationNote = "",
+            IsNd = product.Properties.IsNd
         };
     }
 
     private (double targetProduction, double availableVolume) CalculateTargetProductionAndVolume(
-        CatalogAggregate product,
+        ProductCatalogSnapshot product,
         CalculateBatchPlanRequest request,
         double dailySalesRate)
     {
@@ -275,7 +281,7 @@ public class BatchPlanningService : IBatchPlanningService
     }
 
     private (double targetProductionUnits, double totalWeight) CalculateSinglePhaseTargetProduction(
-        CatalogAggregate product,
+        ProductCatalogSnapshot product,
         CalculateBatchPlanRequest request,
         double dailySalesRate)
     {
@@ -327,7 +333,7 @@ public class BatchPlanningService : IBatchPlanningService
         // Set production values - targetProductionUnits is already in pieces/units
         batchPlanItem.RecommendedUnitsToProduceHumanReadable = (int)Math.Round(targetProductionUnits);
         batchPlanItem.TotalVolumeRequired = totalWeight; // Total weight of produced units
-        batchPlanItem.FutureStock = batchPlanItem.CurrentStock + targetProductionUnits; // Stock in units
+        batchPlanItem.FutureStock = batchPlanItem.CurrentStock + batchPlanItem.PlannedQuantity + targetProductionUnits; // Stock in units
         batchPlanItem.FutureDaysCoverage = batchPlanItem.DailySalesRate > 0 ? batchPlanItem.FutureStock / batchPlanItem.DailySalesRate : 0;
         batchPlanItem.OptimizationNote = "Single-phase manufacturing";
 

@@ -36,7 +36,7 @@ public class CatalogMcpTools
 
     [McpServerTool]
     public async Task<string> GetCatalogList(
-        [Description("Search term to filter by product name or code")]
+        [Description("Search term matched (diacritics-insensitive, substring) against the ERP product name, its suffix, the e-shop (Shoptet) product name, or product code")]
         string? searchTerm = null,
         [Description("Filter by product types (Product, Material, SemiProduct)")]
         ProductType[]? productTypes = null,
@@ -117,7 +117,7 @@ public class CatalogMcpTools
 
     [McpServerTool]
     public async Task<string> GetAutocomplete(
-        [Description("Search term to match against product name or code")]
+        [Description("Search term matched (diacritics-insensitive, substring) against the ERP product name, its suffix, the e-shop (Shoptet) product name, or product code")]
         string? searchTerm = null,
         [Description("Maximum number of results to return (default: 20)")]
         int limit = 20,
@@ -181,7 +181,8 @@ public class CatalogMcpTools
         [Description("Page size for pagination (default: 50)")]
         int pageSize = 50,
         [Description("Sort field: productcode, productname, pricewithoutvat, purchaseprice, " +
-                    "manufacturedifficulty, m0amount, m1amount, m2amount, m0percentage, m1percentage, m2percentage")]
+                    "manufacturedifficulty, m0amount, m1amount, m2amount, m3amount, " +
+                    "m0percentage, m1percentage, m2percentage, m3percentage")]
         string? sortBy = null,
         [Description("Sort descending (default: false)")]
         bool sortDescending = false,

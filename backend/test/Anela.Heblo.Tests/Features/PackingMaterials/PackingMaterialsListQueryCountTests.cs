@@ -7,7 +7,6 @@
 // with the known single-query implementations of those methods, is equivalent to
 // exactly two DB round-trips.
 
-using Anela.Heblo.Application.Features.PackingMaterials.Contracts;
 using Anela.Heblo.Application.Features.PackingMaterials.UseCases.GetPackingMaterialsList;
 using Anela.Heblo.Domain.Features.PackingMaterials;
 using Anela.Heblo.Domain.Features.PackingMaterials.Enums;
@@ -142,6 +141,11 @@ public class PackingMaterialsListQueryCountTests : IDisposable
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             => _inner.SaveChangesAsync(cancellationToken);
+
+        public Task<TResult> ExecuteInTransactionAsync<TResult>(
+            Func<CancellationToken, Task<TResult>> operation,
+            CancellationToken cancellationToken = default)
+            => _inner.ExecuteInTransactionAsync(operation, cancellationToken);
 
         public Task<IEnumerable<PackingMaterial>> FindAsync(System.Linq.Expressions.Expression<System.Func<PackingMaterial, bool>> predicate, CancellationToken cancellationToken = default)
             => _inner.FindAsync(predicate, cancellationToken);

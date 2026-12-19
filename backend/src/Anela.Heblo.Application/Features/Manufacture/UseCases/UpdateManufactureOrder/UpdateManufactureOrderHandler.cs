@@ -1,3 +1,4 @@
+using Anela.Heblo.Application.Features.Manufacture.Contracts;
 using Anela.Heblo.Domain.Features.Manufacture;
 using Anela.Heblo.Domain.Features.Users;
 using MediatR;
@@ -11,17 +12,20 @@ public class UpdateManufactureOrderHandler : IRequestHandler<UpdateManufactureOr
     private readonly ICurrentUserService _currentUserService;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<UpdateManufactureOrderHandler> _logger;
+    private readonly IManufactureCatalogSource _catalogSource;
 
     public UpdateManufactureOrderHandler(
         IManufactureOrderRepository repository,
         ICurrentUserService currentUserService,
         TimeProvider timeProvider,
-        ILogger<UpdateManufactureOrderHandler> logger)
+        ILogger<UpdateManufactureOrderHandler> logger,
+        IManufactureCatalogSource catalogSource)
     {
         _repository = repository;
         _currentUserService = currentUserService;
         _timeProvider = timeProvider;
         _logger = logger;
+        _catalogSource = catalogSource;
     }
 
     public async Task<UpdateManufactureOrderResponse> Handle(UpdateManufactureOrderRequest request, CancellationToken cancellationToken)
@@ -35,6 +39,16 @@ public class UpdateManufactureOrderHandler : IRequestHandler<UpdateManufactureOr
                 return new UpdateManufactureOrderResponse(Application.Shared.ErrorCodes.ResourceNotFound,
                     new Dictionary<string, string> { { "id", request.Id.ToString() } });
             }
+
+            var originalLotNumber = order.SemiProduct?.LotNumber;
+            var originalExpirationDate = order.SemiProduct?.ExpirationDate;
+
+            // A planned-date change while Draft/Planned recomputes lot + expiration from the new
+            // date. A lot/expiration sent in the same request still wins when it differs from the
+            // stored value (a hand edit); echoing the stored value back is not an override.
+            var recomputeLotAndExpiration = request.PlannedDate.HasValue
+                && request.PlannedDate.Value != order.PlannedDate
+                && order.CanRecomputeLotAndExpiration();
 
             // Update basic properties only if provided
             if (request.PlannedDate.HasValue)
@@ -70,6 +84,7 @@ public class UpdateManufactureOrderHandler : IRequestHandler<UpdateManufactureOr
                     order.SemiProduct.ActualQuantity = request.SemiProduct.PlannedQuantity.Value;
                 }
 
+                // Manual lot/expiration override.
                 if (request.SemiProduct.LotNumber != null)
                     order.SemiProduct.LotNumber = request.SemiProduct.LotNumber;
 
@@ -80,8 +95,14 @@ public class UpdateManufactureOrderHandler : IRequestHandler<UpdateManufactureOr
                     order.SemiProduct.ActualQuantity = request.SemiProduct.ActualQuantity.Value;
             }
 
+            if (recomputeLotAndExpiration)
+            {
+                ApplyDefaultsKeepingManualOverrides(order, request, originalLotNumber, originalExpirationDate);
+            }
+
             // Update products only if provided
-            if (request.Products.Any())
+            var productsChanged = request.Products.Any();
+            if (productsChanged)
             {
                 // Check if this is updating existing products (by Id) or replacing all products
                 bool isUpdatingExistingProducts = request.Products.All(p => p.Id.HasValue);
@@ -131,6 +152,14 @@ public class UpdateManufactureOrderHandler : IRequestHandler<UpdateManufactureOr
                 }
             }
 
+            // Product rows carry the semi-product's lot + expiration, also when no product rows
+            // were sent (e.g. a manual lot override on its own).
+            if (order.SemiProduct != null
+                && (order.SemiProduct.LotNumber != originalLotNumber || order.SemiProduct.ExpirationDate != originalExpirationDate))
+            {
+                PropagateLotAndExpirationToProducts(order);
+            }
+
             // Update manual action required if provided
             if (request.ManualActionRequired.HasValue)
                 order.ManualActionRequired = request.ManualActionRequired.Value;
@@ -149,6 +178,13 @@ public class UpdateManufactureOrderHandler : IRequestHandler<UpdateManufactureOr
 
             var updatedOrder = await _repository.UpdateOrderAsync(order, cancellationToken);
 
+            // Only product quantities feed the planned totals the catalog caches, so metadata-only
+            // edits (notes, dates, ERP numbers) skip the refresh rather than re-query every open order.
+            if (productsChanged)
+            {
+                await _catalogSource.RefreshPlannedDataSafelyAsync(_logger, updatedOrder.Id, cancellationToken);
+            }
+
             return new UpdateManufactureOrderResponse
             {
                 Order = MapToDto(updatedOrder)
@@ -159,6 +195,36 @@ public class UpdateManufactureOrderHandler : IRequestHandler<UpdateManufactureOr
             _logger.LogError(ex, "Error updating manufacture order {OrderId}", request.Id);
             return new UpdateManufactureOrderResponse(Application.Shared.ErrorCodes.InternalServerError);
         }
+    }
+
+    private static void PropagateLotAndExpirationToProducts(ManufactureOrder order)
+    {
+        foreach (var product in order.Products)
+        {
+            product.LotNumber = order.SemiProduct!.LotNumber;
+            product.ExpirationDate = order.SemiProduct.ExpirationDate;
+        }
+    }
+
+    /// <summary>
+    /// Recomputes lot + expiration from the new planned date, but keeps a lot/expiration the request
+    /// changed by hand (one that differs from the stored value). Product rows follow later.
+    /// </summary>
+    private static void ApplyDefaultsKeepingManualOverrides(
+        ManufactureOrder order,
+        UpdateManufactureOrderRequest request,
+        string? originalLotNumber,
+        DateOnly? originalExpirationDate)
+    {
+        order.ApplyDefaultLotAndExpiration();
+
+        var sentLotNumber = request.SemiProduct?.LotNumber;
+        if (order.SemiProduct != null && sentLotNumber != null && sentLotNumber != originalLotNumber)
+            order.SemiProduct.LotNumber = sentLotNumber;
+
+        var sentExpirationDate = request.SemiProduct?.ExpirationDate;
+        if (order.SemiProduct != null && sentExpirationDate != null && sentExpirationDate != originalExpirationDate)
+            order.SemiProduct.ExpirationDate = sentExpirationDate;
     }
 
     private UpdateManufactureOrderDto MapToDto(ManufactureOrder order)

@@ -1,6 +1,9 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Anela.Heblo.Application.Features.MeetingTasks.Services;
+using Anela.Heblo.Domain.Features.MeetingTasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -12,6 +15,20 @@ public sealed class PlaudCliClient : IPlaudClient
     private readonly IOptions<PlaudOptions> _options;
     private readonly IPlaudTokenRefresher _tokenRefresher;
 
+    private static readonly Regex UpstreamStatusRegex =
+        new(@"API error:\s*(5\d\d)\b", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Detects a Plaud upstream 5xx ("API error: 500 Internal Server Error") in the CLI's stderr.
+    /// </summary>
+    public static bool TryParseUpstreamStatus(string? stderr, out int status)
+    {
+        status = 0;
+        if (string.IsNullOrEmpty(stderr)) return false;
+        var match = UpstreamStatusRegex.Match(stderr);
+        return match.Success && int.TryParse(match.Groups[1].Value, out status);
+    }
+
     public PlaudCliClient(ILogger<PlaudCliClient> logger, IOptions<PlaudOptions> options, IPlaudTokenRefresher tokenRefresher)
     {
         _logger = logger;
@@ -19,11 +36,17 @@ public sealed class PlaudCliClient : IPlaudClient
         _tokenRefresher = tokenRefresher;
     }
 
+    /// <summary>
+    /// Converts a stored recording id into the form the CLI requires: prefixed ids ("f_…", "of_…")
+    /// as is, legacy bare hex gets "of_" (the CLI returns NOT_FOUND for bare ids).
+    /// </summary>
+    public static string ToCliRecordingId(string recordingId) => PlaudRecordingId.ToCliId(recordingId);
+
     public async Task<List<PlaudRecordingSummary>> ListRecentAsync(int days, CancellationToken ct = default)
     {
         var args = new[] { "recent", "--days", days.ToString() };
         var output = await RunCliAsync(args, ct);
-        return ParseFilesOutput(output);
+        return ParseFilesOutput(output, _logger);
     }
 
     public async Task<string> GetTranscriptAsync(string recordingId, CancellationToken ct = default)
@@ -31,7 +54,7 @@ public sealed class PlaudCliClient : IPlaudClient
         var tempFile = Path.GetTempFileName();
         try
         {
-            await RunCliAsync(new[] { "transcript", recordingId, "-o", tempFile }, ct);
+            await RunCliAsync(new[] { "transcript", ToCliRecordingId(recordingId), "-o", tempFile }, ct);
             return await File.ReadAllTextAsync(tempFile, ct);
         }
         finally
@@ -45,7 +68,7 @@ public sealed class PlaudCliClient : IPlaudClient
         var tempFile = Path.GetTempFileName();
         try
         {
-            await RunCliAsync(new[] { "summary", recordingId, "-o", tempFile }, ct);
+            await RunCliAsync(new[] { "summary", ToCliRecordingId(recordingId), "-o", tempFile }, ct);
             var json = await File.ReadAllTextAsync(tempFile, ct);
             return ParseSummaryJson(json);
         }
@@ -136,7 +159,8 @@ public sealed class PlaudCliClient : IPlaudClient
             var outputTask = process.StandardOutput.ReadToEndAsync();
             var errorTask = process.StandardError.ReadToEndAsync();
 
-            cts.Token.Register(() => process.Kill(entireProcessTree: true));
+            // Declared after `using var process`, so it is disposed first and cannot fire on a disposed Process.
+            using var killRegistration = cts.Token.Register(() => TryKillProcessTree(process, _logger));
 
             await process.WaitForExitAsync(cts.Token);
 
@@ -145,15 +169,21 @@ public sealed class PlaudCliClient : IPlaudClient
 
             if (process.ExitCode != 0)
             {
-                _logger.LogError("Plaud CLI exited with code {ExitCode}: {Error}", process.ExitCode, error);
                 var trimmed = (error ?? string.Empty).Trim();
                 if (trimmed.Contains("AUTH_FAILED", StringComparison.Ordinal))
                 {
+                    _logger.LogError("Plaud CLI exited with code {ExitCode}: {Error}", process.ExitCode, error);
                     throw new PlaudAuthExpiredException(trimmed);
                 }
                 var suffix = trimmed.Length > 0 ? $": {trimmed}" : string.Empty;
-                throw new InvalidOperationException(
-                    $"Plaud CLI exited with code {process.ExitCode}{suffix}");
+                var message = $"Plaud CLI exited with code {process.ExitCode}{suffix}";
+                if (TryParseUpstreamStatus(trimmed, out var upstreamStatus))
+                {
+                    _logger.LogWarning("Plaud CLI upstream error {Status}: {Error}", upstreamStatus, trimmed);
+                    throw new PlaudUpstreamUnavailableException(upstreamStatus, message);
+                }
+                _logger.LogError("Plaud CLI exited with code {ExitCode}: {Error}", process.ExitCode, error);
+                throw new InvalidOperationException(message);
             }
 
             if (!string.IsNullOrEmpty(error))
@@ -169,7 +199,41 @@ public sealed class PlaudCliClient : IPlaudClient
         }
     }
 
-    public static List<PlaudRecordingSummary> ParseFilesOutput(string output)
+    /// <summary>
+    /// Kills the CLI process tree. Runs from a <see cref="CancellationToken"/> callback on a timer
+    /// thread, where any escaping exception terminates the whole host — so it must never throw.
+    /// </summary>
+    internal static void TryKillProcessTree(Process process, ILogger logger)
+    {
+        try
+        {
+            if (process.HasExited)
+            {
+                return;
+            }
+
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            logger.LogDebug(ex, "Plaud CLI process already exited; nothing to kill.");
+        }
+        catch (Win32Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to kill Plaud CLI process tree.");
+        }
+        catch (NotSupportedException ex)
+        {
+            logger.LogWarning(ex, "Killing Plaud CLI process tree is not supported.");
+        }
+        catch (Exception ex)
+        {
+            // Last-resort guard: this runs on a timer thread where any escape is fatal.
+            logger.LogWarning(ex, "Unexpected error killing Plaud CLI process tree.");
+        }
+    }
+
+    public static List<PlaudRecordingSummary> ParseFilesOutput(string output, ILogger? logger = null)
     {
         var result = new List<PlaudRecordingSummary>();
 
@@ -187,13 +251,23 @@ public sealed class PlaudCliClient : IPlaudClient
 
             // Need at least: ID, DATE, DURATION
             if (tokens.Length < 3)
+            {
+                // Log the shape only — never the name, date or id.
+                logger?.LogWarning("Plaud recent: skipped line {LineNumber}: too few tokens ({TokenCount})",
+                    i + 1, tokens.Length);
                 continue;
+            }
 
-            var id = tokens[0];
-
-            // Validate ID is a 32-char lowercase hex string
-            if (id.Length != 32 || !id.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            // Accepts "<letters>_<32 hex>" or bare 32 hex. "of_" ids are stored bare (legacy
+            // compatibility), other prefixes (e.g. "f_") are kept in full.
+            if (!PlaudRecordingId.IsValid(tokens[0]))
+            {
+                logger?.LogWarning("Plaud recent: skipped line {LineNumber}: invalid id shape ({Shape})",
+                    i + 1, DescribeIdShape(tokens[0]));
                 continue;
+            }
+
+            var id = PlaudRecordingId.ToStoredId(tokens[0]);
 
             // Second-to-last token is the recording date (yyyy-MM-dd); last token is duration (ignored)
             var dateStr = tokens[tokens.Length - 2];
@@ -214,9 +288,20 @@ public sealed class PlaudCliClient : IPlaudClient
         return result;
     }
 
+    /// <summary>Describes an id without revealing it: length and (letters-only) prefix.</summary>
+    private static string DescribeIdShape(string token)
+    {
+        var underscore = token.IndexOf('_');
+        // Only a short letters-only prefix is echoed; anything longer could be free text.
+        var prefix = underscore is > 0 and <= 6 && token[..(underscore + 1)].All(c => (c >= 'a' && c <= 'z') || c == '_')
+            ? $", prefix '{token[..(underscore + 1)]}'"
+            : string.Empty;
+        return $"length {token.Length}{prefix}";
+    }
+
     public async Task<PlaudFileDetail> GetFileDetailAsync(string recordingId, CancellationToken ct = default)
     {
-        var output = await RunCliAsync(new[] { "file", recordingId }, ct);
+        var output = await RunCliAsync(new[] { "file", ToCliRecordingId(recordingId) }, ct);
         return ParseFileDetail(output);
     }
 

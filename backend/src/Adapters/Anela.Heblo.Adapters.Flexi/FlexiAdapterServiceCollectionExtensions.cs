@@ -1,6 +1,7 @@
 ﻿using Anela.Heblo.Adapters.Flexi.Accounting.Departments;
 using Anela.Heblo.Adapters.Flexi.Accounting.InvoiceClassification;
 using Anela.Heblo.Adapters.Flexi.Accounting.Ledger;
+using Anela.Heblo.Adapters.Flexi.Accounting.MarketingPerformance;
 using Anela.Heblo.Adapters.Flexi.Analytics;
 using Anela.Heblo.Adapters.Flexi.Bank;
 using Anela.Heblo.Adapters.Flexi.Invoices;
@@ -27,8 +28,10 @@ using Anela.Heblo.Domain.Features.Catalog.Sales;
 using Anela.Heblo.Domain.Features.Catalog.Stock;
 using Anela.Heblo.Domain.Features.ProductPricing;
 using Anela.Heblo.Domain.Features.Bank;
+using Anela.Heblo.Domain.Features.UserManagement;
 using Anela.Heblo.Domain.Features.InvoiceClassification;
 using Anela.Heblo.Domain.Features.Invoices;
+using Anela.Heblo.Domain.Features.MarketingPerformance;
 using Anela.Heblo.Domain.Features.Manufacture;
 using Anela.Heblo.Application.Features.UserManagement.Services;
 using Anela.Heblo.Persistence.Analytics;
@@ -60,12 +63,14 @@ public static class FlexiAdapterServiceCollectionExtensions
         services.AddScoped<IErpStockDomainService, FlexiStockTakingDomainService>();
 
         services.AddSingleton<ICatalogAttributesClient, FlexiProductAttributesQueryClient>();
+        services.AddSingleton<ICatalogNdWriter, FlexiNdWriter>();
         services.AddSingleton<ICatalogSalesClient, FlexiCatalogSalesClient>();
         services.AddSingleton<ICatalogSetPartsClient, FlexiCatalogSetPartsClient>();
         services.AddSingleton<IConsumedMaterialsClient, FlexiConsumedMaterialsQueryClient>();
         services.AddSingleton<IErpStockClient, FlexiStockClient>();
         services.AddScoped<IProductPriceErpClient, FlexiProductPriceErpClient>();
         services.AddScoped<IErpPriceWriter, FlexiProductPriceWriter>();
+        services.AddScoped<IErpPurchasePriceWriter, FlexiPurchasePriceWriter>();
         services.AddScoped<IProductVatRateProvider, FlexiProductVatRateProvider>();
         services.AddSingleton<IPurchaseHistoryClient, FlexiPurchaseHistoryQueryClient>();
 
@@ -78,6 +83,7 @@ public static class FlexiAdapterServiceCollectionExtensions
         services.AddSingleton<ISeasonalDataParser, SeasonalDataParser>();
 
         services.AddSingleton<ILedgerService, LedgerService>();
+        services.Configure<FlexiLedgerOptions>(configuration.GetSection(FlexiLedgerOptions.SectionName));
         services.AddSingleton<IManufactureTemplateCache, ManufactureTemplateCache>();
         services.AddScoped<IFlexiManufactureTemplateService, FlexiManufactureTemplateService>();
         services.AddScoped<IFefoConsumptionAllocator, FefoConsumptionAllocator>();
@@ -93,6 +99,10 @@ public static class FlexiAdapterServiceCollectionExtensions
         // Invoice Classification clients
         services.AddScoped<IReceivedInvoicesClient, FlexiReceivedInvoicesClient>();
         services.AddScoped<IInvoiceClassificationsClient, FlexiInvoiceClassificationsClient>();
+
+        // Real ad-cost source; overrides the NoOp fallback registered by AddMarketingPerformanceModule
+        // (AddApplicationServices runs before AddFlexiAdapter in Program.cs, so this registration wins).
+        services.AddScoped<IMonthlyAdCostSource, FlexiMonthlyAdCostSource>();
 
         // Issued Invoice client (for invoice import)
         services.AddScoped<IIssuedInvoiceClient, FlexiIssuedInvoiceClient>();
@@ -112,7 +122,9 @@ public static class FlexiAdapterServiceCollectionExtensions
                 configuration.GetSection(FlexiAnalyticsSyncOptions.ConfigurationKey));
             services.AddScoped<ISyncWatermarkRepository, SyncWatermarkRepository>();
 
-            services.AddScoped<IEntitySyncService, LedgerSyncService>();
+            services.AddScoped<LedgerSyncService>();
+            services.AddScoped<IEntitySyncService>(sp => sp.GetRequiredService<LedgerSyncService>());
+            services.AddScoped<ILedgerBackfillService>(sp => sp.GetRequiredService<LedgerSyncService>());
             services.AddScoped<IEntitySyncService, DepartmentSyncService>();
             services.AddScoped<IEntitySyncService, AccountingTemplateSyncService>();
             services.AddScoped<IEntitySyncService, ContactSyncService>();

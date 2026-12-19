@@ -13,6 +13,9 @@ public class IndexDocumentRequest : IRequest<IndexDocumentResponse>
     /// <summary>Document type determined by the source folder. Drives indexing strategy selection.</summary>
     public DocumentType DocumentType { get; set; } = DocumentType.KnowledgeBase;
 
+    /// <summary>When true, chats without product/skincare advice are marked Skipped instead of indexed.</summary>
+    public bool ApplyRelevanceFilter { get; set; }
+
     public string? DriveId { get; set; }
     public string? GraphItemId { get; set; }
 }

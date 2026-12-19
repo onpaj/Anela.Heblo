@@ -1,3 +1,4 @@
+using Anela.Heblo.Domain.Features.Catalog.Eshop;
 using Anela.Heblo.Domain.Features.Catalog.ConsumedMaterials;
 using Anela.Heblo.Domain.Features.Catalog.Lots;
 using Anela.Heblo.Domain.Features.Catalog.Price;
@@ -29,6 +30,43 @@ public class CatalogAggregate : Entity<string>
     }
 
     public string ProductNameNormalized => _productNameNormalized;
+
+    private string? _productNameSuffix;
+    private string _productNameSuffixNormalized = string.Empty;
+
+    /// <summary>
+    /// Name complement from ABRA Flexi cenik.popisC ("Popis FR"), e.g. the trade name of a raw material.
+    /// </summary>
+    public string? ProductNameSuffix
+    {
+        get => _productNameSuffix;
+        set
+        {
+            _productNameSuffix = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            _productNameSuffixNormalized = _productNameSuffix?.NormalizeForSearch() ?? string.Empty;
+        }
+    }
+
+    public string ProductNameSuffixNormalized => _productNameSuffixNormalized;
+
+    private string? _eshopProductName;
+    private string _eshopProductNameNormalized = string.Empty;
+
+    /// <summary>
+    /// Customer-facing product name from Shoptet (name plus variant name, if any). Searchable via
+    /// <see cref="EshopProductNameNormalized"/>; null when the product has no Shoptet counterpart.
+    /// </summary>
+    public string? EshopProductName
+    {
+        get => _eshopProductName;
+        set
+        {
+            _eshopProductName = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            _eshopProductNameNormalized = _eshopProductName?.NormalizeForSearch() ?? string.Empty;
+        }
+    }
+
+    public string EshopProductNameNormalized => _eshopProductNameNormalized;
 
     public int ErpId { get; set; }
 
@@ -195,6 +233,8 @@ public class CatalogAggregate : Entity<string>
     public double? Width { get; set; }
     public double? Depth { get; set; }
     public bool AtypicalShipping { get; set; }
+    /// <summary>Shoptet flags in effect now (empty when the product is not in the product sweep).</summary>
+    public IReadOnlyList<EshopProductFlag> EshopFlags { get; set; } = Array.Empty<EshopProductFlag>();
 
     public double GetConsumed(DateTime dateFrom, DateTime dateTo) => ConsumedHistory
         .Where(w => w.Date >= dateFrom && w.Date <= dateTo)

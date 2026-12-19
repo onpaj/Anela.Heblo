@@ -1,6 +1,7 @@
 using Anela.Heblo.Application.Features.Catalog.Infrastructure;
 using Anela.Heblo.Domain.Features.Catalog;
 using Anela.Heblo.Domain.Features.Catalog.Attributes;
+using Anela.Heblo.Domain.Features.Catalog.Eshop;
 using Anela.Heblo.Domain.Features.Catalog.Sales;
 using Anela.Heblo.Domain.Features.Catalog.Stock;
 using FluentAssertions;
@@ -37,6 +38,173 @@ public class CatalogMergeServiceTests
     }
 
     [Fact]
+    public async Task Merge_ProductInfoPresent_TakesImageWeightAndFlagsFromProductInfo()
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "P1", ProductName = "Product 1", ProductId = 1, Stock = 5 },
+        });
+        store.SetEshopStockData(new List<EshopStock>
+        {
+            new() { Code = "P1", Stock = 7, Location = "A1" },
+        });
+        store.SetEshopProductData(new List<EshopProduct>
+        {
+            new()
+            {
+                Code = "P1", ImageUrl = "variant.jpg", DefaultImageUrl = "main.jpg", WeightGrams = 250,
+                Height = 1, Width = 2, Depth = 3, AtypicalShipping = true,
+                Flags = new[] { new EshopProductFlag { Code = "new", Title = "NOVINKA" } },
+            },
+        });
+
+        var result = await service.ExecutePriorityMergeAsync();
+
+        var product = result.Single(p => p.ProductCode == "P1");
+        product.Stock.Eshop.Should().Be(7);
+        product.Location.Should().Be("A1");
+        product.Image.Should().Be("variant.jpg");
+        product.DefaultImage.Should().Be("main.jpg");
+        product.GrossWeight.Should().Be(250);
+        product.Height.Should().Be(1);
+        product.Width.Should().Be(2);
+        product.Depth.Should().Be(3);
+        product.AtypicalShipping.Should().BeTrue();
+        product.EshopFlags.Should().ContainSingle().Which.Code.Should().Be("new");
+    }
+
+    [Fact]
+    public async Task Merge_EshopNamePresent_SetsEshopProductNameWithVariantAndClearsItWhenProductLeavesSweep()
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "P1", ProductName = "Brand 30ml", ProductId = 1, Stock = 5 },
+        });
+        store.SetEshopStockData(new List<EshopStock> { new() { Code = "P1", Stock = 7, Location = "A1" } });
+        store.SetEshopProductData(new List<EshopProduct>
+        {
+            new() { Code = "P1", Name = "Brand - krém do mrazu", VariantName = "30 ml" },
+        });
+
+        var first = await service.ExecutePriorityMergeAsync();
+        var product = first.Single(p => p.ProductCode == "P1");
+        product.EshopProductName.Should().Be("Brand - krém do mrazu 30 ml");
+        product.EshopProductNameNormalized.Should().Contain("krem");
+
+        store.SetEshopProductData(new List<EshopProduct>());
+        var second = await service.ExecutePriorityMergeAsync();
+
+        var cleared = second.Single(p => p.ProductCode == "P1");
+        cleared.EshopProductName.Should().BeNull();
+        cleared.EshopProductNameNormalized.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Merge_StockWithoutProductInfo_KeepsStockAndLeavesInfoEmpty()
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "P1", ProductName = "Product 1", ProductId = 1, Stock = 5 },
+        });
+        store.SetEshopStockData(new List<EshopStock>
+        {
+            new() { Code = "P1", Stock = 7, Location = "A1" },
+        });
+        store.SetEshopProductData(new List<EshopProduct>());
+
+        var result = await service.ExecutePriorityMergeAsync();
+
+        var product = result.Single(p => p.ProductCode == "P1");
+        product.Stock.Eshop.Should().Be(7);
+        product.Location.Should().Be("A1");
+        product.Image.Should().BeNull();
+        product.DefaultImage.Should().BeNull();
+        product.GrossWeight.Should().BeNull();
+        product.EshopFlags.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Merge_ProductLeavesProductCache_ClearsPreviouslyMergedFlags()
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "P1", ProductName = "Product 1", ProductId = 1, Stock = 5 },
+        });
+        store.SetEshopStockData(new List<EshopStock> { new() { Code = "P1", Stock = 7 } });
+        store.SetEshopProductData(new List<EshopProduct>
+        {
+            new() { Code = "P1", Flags = new[] { new EshopProductFlag { Code = "new", Title = "NOVINKA" } } },
+        });
+        var first = await service.ExecutePriorityMergeAsync();
+        first.Single().EshopFlags.Should().HaveCount(1);
+
+        store.SetEshopProductData(new List<EshopProduct>());
+        var second = await service.ExecutePriorityMergeAsync();
+
+        second.Single(p => p.ProductCode == "P1").EshopFlags.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Merge_ProductLeavesProductCache_ClearsPreviouslyMergedInfo()
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "P1", ProductName = "Product 1", ProductId = 1, Stock = 5 },
+        });
+        store.SetEshopStockData(new List<EshopStock> { new() { Code = "P1", Stock = 7, Location = "A1" } });
+        store.SetEshopProductData(new List<EshopProduct>
+        {
+            new()
+            {
+                Code = "P1", ImageUrl = "variant.jpg", DefaultImageUrl = "main.jpg", WeightGrams = 250,
+                Height = 1, Width = 2, Depth = 3, AtypicalShipping = true,
+            },
+        });
+        var first = await service.ExecutePriorityMergeAsync();
+        first.Single().GrossWeight.Should().Be(250);
+
+        store.SetEshopProductData(new List<EshopProduct>());
+        var second = await service.ExecutePriorityMergeAsync();
+
+        var product = second.Single(p => p.ProductCode == "P1");
+        product.Stock.Eshop.Should().Be(7);
+        product.Location.Should().Be("A1");
+        product.Image.Should().BeNull();
+        product.DefaultImage.Should().BeNull();
+        product.GrossWeight.Should().BeNull();
+        product.Height.Should().BeNull();
+        product.Width.Should().BeNull();
+        product.Depth.Should().BeNull();
+        product.AtypicalShipping.Should().BeFalse();
+        product.EshopFlags.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Merge_DuplicateProductCodes_UsesFirstAndDoesNotThrow()
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "P1", ProductName = "Product 1", ProductId = 1, Stock = 5 },
+        });
+        store.SetEshopStockData(new List<EshopStock> { new() { Code = "P1", Stock = 7 } });
+        store.SetEshopProductData(new List<EshopProduct>
+        {
+            new() { Code = "P1", ImageUrl = "first.jpg" },
+            new() { Code = "P1", ImageUrl = "second.jpg" },
+        });
+
+        var result = await service.ExecutePriorityMergeAsync();
+
+        result.Single(p => p.ProductCode == "P1").Image.Should().Be("first.jpg");
+    }
+
+    [Fact]
     public async Task ExecutePriorityMergeAsync_WithErpStockOnly_SeedsProductsFromErpStock()
     {
         var (store, service) = Create();
@@ -51,6 +219,37 @@ public class CatalogMergeServiceTests
         result.Should().HaveCount(2);
         result.Should().Contain(p => p.ProductCode == "P1" && p.ProductName == "Product 1");
         store.LastMergeDateTime.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ExecutePriorityMergeAsync_ErpStockWithPrice_CarriesStockPriceOntoProduct()
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "AKL097", ProductName = "Ethanol", ProductId = 1, Stock = 12000, Price = 0.311901m },
+        });
+
+        var result = await service.ExecutePriorityMergeAsync();
+
+        result.Single(p => p.ProductCode == "AKL097").Stock.StockPrice.Should().Be(0.311901m);
+    }
+
+    [Theory]
+    [InlineData(0, 62.35)]
+    [InlineData(-3, 62.35)]
+    [InlineData(10, 0)]
+    public async Task ExecutePriorityMergeAsync_NothingInStockOrNoPrice_LeavesStockPriceNull(decimal stock, decimal price)
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "DEZ001100", ProductName = "Dezodorant", ProductId = 1, Stock = stock, Price = price },
+        });
+
+        var result = await service.ExecutePriorityMergeAsync();
+
+        result.Single(p => p.ProductCode == "DEZ001100").Stock.StockPrice.Should().BeNull();
     }
 
     [Fact]
@@ -317,5 +516,19 @@ public class CatalogMergeServiceTests
             .SaleHistorySummary.MonthlyData["2026-08"].TotalB2C.Should().Be(0);
         result.Single(p => p.ProductCode == "BAL001")
             .SaleHistorySummary.MonthlyData["2026-08"].TotalB2C.Should().Be(2500);
+    }
+
+    [Fact]
+    public async Task ExecutePriorityMergeAsync_ErpStockWithNameSuffix_CarriesSuffixOntoProduct()
+    {
+        var (store, service) = Create();
+        store.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "AKL124", ProductName = "Acmella In-Tense extrakt", ProductNameSuffix = "Gatuline Expression AF", ProductId = 1, Stock = 5 },
+        });
+
+        var result = await service.ExecutePriorityMergeAsync();
+
+        result.Should().ContainSingle().Which.ProductNameSuffix.Should().Be("Gatuline Expression AF");
     }
 }

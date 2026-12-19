@@ -190,6 +190,15 @@ replaced by the PR number:
 > deduction below still applies as written, including the workflow-file and
 > cannot-verify-correctness ones.
 >
+> **Pipeline artifacts are out of scope.** Anything under `artifacts/` (e.g.
+> `artifacts/feat-*/` spec, plan, impl, review, and `state.json` files) is
+> the pipeline's own bookkeeping, committed to every feature branch by
+> design. Do not review it, do not count its lines or files toward the size
+> deduction, and do not raise whether it belongs in the repo. Judge the PR
+> solely on the remaining files — the code, tests, config, and docs it
+> actually changes. If nothing remains once `artifacts/` is excluded, that
+> is the "description claims work the diff does not contain" case.
+>
 > For every other PR — and for every remaining deduction on an exempted
 > one — start from 100 and deduct:
 > - -40 the diff does something the linked issue did not ask for
@@ -198,7 +207,8 @@ replaced by the PR number:
 > - -30 touches concurrency-critical code (`state_manager.py`, blob-lease or claim logic)
 > - -30 touches auth, secrets handling, or `.github/workflows/`
 > - -100 hardcoded secret, credential, or leftover debug statement
-> - -20 diff exceeds 400 added lines or 10 changed files
+> - -20 diff exceeds 400 added lines or 10 changed files, both counted
+>   excluding `artifacts/`
 > - -50 the PR description claims work the diff does not contain
 > - -25 anything whose correctness you cannot verify from the diff alone
 >
@@ -289,6 +299,19 @@ comment itself, the same durable trail a hygiene or code-review rejection
 leaves, so it's discoverable by `/rework-pr` and counts toward its
 revision-attempt cap. Nothing further for you to do — report it as you
 would any other `needs-work` outcome.
+
+`apply_verdict.sh` can also report `"status": "partial"` with
+`"proxy_blocked": true` and a `skipped_steps` array. That means the
+sandbox's GitHub proxy refused some write with HTTP 403 ("Write access to
+this GitHub API path is not permitted through this proxy") — typically
+after the merge itself landed. The listed steps (each with its `step`,
+`target` and the raw `error`) did **not** happen; most often the
+`agent-merged` label on the linked issue. Report them loudly, naming each
+skipped step, and where the `github` MCP server is connected redo them
+there: read the target's current labels first and send the **full** array
+plus the new label (the MCP update tools replace the whole set, so a bare
+single-label call would drop the rest). If MCP is unavailable, say plainly
+that the labels still need applying.
 
 ## Constants
 

@@ -1,100 +1,86 @@
 import React from "react";
 import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import ProductStatisticsTable from "../ProductStatisticsTable";
 
 const months = ["2025-01", "2025-02", "2025-03"];
 const series = [
-  { productCode: "PROD-A", productName: "Krém", values: [120, 98, 143] },
-  { productCode: "PROD-B", productName: "Mýdlo", values: [45, 51, 40] },
+  { productCode: "PROD-A", productName: "Krém", values: [120, 98, 142] },
+  { productCode: "PROD-B", productName: "Mýdlo", values: [40, 52, 48] },
 ];
 
 describe("ProductStatisticsTable", () => {
-  test("renders a tab per product with the first one selected", () => {
-    render(<ProductStatisticsTable months={months} series={series} />);
-
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
-      "Krém (PROD-A)",
-      "Mýdlo (PROD-B)",
-    ]);
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-    expect(tabs[1]).toHaveAttribute("aria-selected", "false");
-  });
-
-  test("renders only the selected product's table", () => {
+  test("renders one matrix with all products and no tabs", () => {
     render(<ProductStatisticsTable months={months} series={series} />);
 
     expect(screen.getAllByRole("table")).toHaveLength(1);
-
-    const headers = screen.getAllByRole("columnheader");
-    expect(headers.map((h) => h.textContent)).toEqual(["Měsíc", "Množství"]);
-
-    const marchRow = screen.getByRole("row", { name: /2025-03/ });
-    expect(within(marchRow).getAllByRole("cell")[1]).toHaveTextContent("143");
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(
+      screen.getAllByRole("columnheader").map((h) => h.textContent),
+    ).toEqual(["Produkt", ...months, "Celkem", "Podíl %"]);
+    expect(screen.getByText("Krém (PROD-A)")).toBeInTheDocument();
+    expect(screen.getByText("Mýdlo (PROD-B)")).toBeInTheDocument();
   });
 
-  test("switches the table when another product tab is clicked", async () => {
-    const user = userEvent.setup();
+  test("months run oldest to newest from left to right", () => {
     render(<ProductStatisticsTable months={months} series={series} />);
 
-    await user.click(screen.getByRole("tab", { name: "Mýdlo (PROD-B)" }));
-
-    const marchRow = screen.getByRole("row", { name: /2025-03/ });
-    expect(within(marchRow).getAllByRole("cell")[1]).toHaveTextContent("40");
+    const headers = screen
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(headers.indexOf("2025-01")).toBeLessThan(headers.indexOf("2025-03"));
   });
 
-  test("falls back to the first tab when the selected product is removed", async () => {
-    const user = userEvent.setup();
-    const { rerender } = render(
-      <ProductStatisticsTable months={months} series={series} />,
-    );
-
-    await user.click(screen.getByRole("tab", { name: "Mýdlo (PROD-B)" }));
-    rerender(<ProductStatisticsTable months={months} series={[series[0]]} />);
-
-    const marchRow = screen.getByRole("row", { name: /2025-03/ });
-    expect(within(marchRow).getAllByRole("cell")[1]).toHaveTextContent("143");
-  });
-
-  test("renders months newest first", () => {
+  test("shows row total and share with one decimal", () => {
     render(<ProductStatisticsTable months={months} series={series} />);
 
-    const bodyRows = screen.getAllByRole("row").slice(1, 4);
-    const firstCells = bodyRows.map(
-      (row) => within(row).getAllByRole("cell")[0].textContent,
-    );
+    // Krém: 360 of 500 = 72,0 %; Mýdlo: 140 of 500 = 28,0 %
+    const krem = screen.getByRole("row", { name: /Krém/ });
+    const cells = within(krem).getAllByRole("cell");
+    expect(cells[3]).toHaveTextContent("360");
+    expect(cells[4]).toHaveTextContent("72,0");
 
-    expect(firstCells).toEqual(["2025-03", "2025-02", "2025-01"]);
+    const mydlo = screen.getByRole("row", { name: /Mýdlo/ });
+    expect(within(mydlo).getAllByRole("cell")[4]).toHaveTextContent("28,0");
   });
 
-  test("totals the selected product in the footer", () => {
+  test("footer sums each month and the grand total", () => {
     render(<ProductStatisticsTable months={months} series={series} />);
 
-    // The totals row is always last; the header row also contains "Celkem"-like
-    // text, so index rather than name-match it.
-    const rows = screen.getAllByRole("row");
-    const footerCells = within(rows[rows.length - 1]).getAllByRole("cell");
-
-    expect(footerCells[1]).toHaveTextContent("361");
+    const footer = screen.getAllByRole("row").pop() as HTMLElement;
+    expect(
+      within(footer)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["160", "150", "190", "500", "100,0"]);
   });
 
-  test("renders months with no data as zero", () => {
+  test("shows an em dash for share when all totals are zero", () => {
     render(
       <ProductStatisticsTable
-        months={["2025-01", "2025-02"]}
-        series={[{ productCode: "PROD-A", productName: "Krém", values: [0, 7] }]}
+        months={months}
+        series={[{ productCode: "PROD-A", productName: "Krém", values: [0, 0, 0] }]}
       />,
     );
 
-    const januaryRow = screen.getByRole("row", { name: /2025-01/ });
-    expect(within(januaryRow).getAllByRole("cell")[1]).toHaveTextContent("0");
+    const row = screen.getByRole("row", { name: /Krém/ });
+    expect(within(row).getAllByRole("cell").pop()).toHaveTextContent("—");
+
+    const footer = screen.getAllByRole("row").pop() as HTMLElement;
+    expect(within(footer).getAllByRole("cell").pop()).toHaveTextContent("—");
   });
 
-  test("renders nothing but a hint when no products are selected", () => {
+  test("first column is sticky", () => {
+    render(<ProductStatisticsTable months={months} series={series} />);
+
+    expect(screen.getByText("Krém (PROD-A)").className).toContain("sticky");
+    expect(screen.getByRole("columnheader", { name: "Produkt" }).className).toContain(
+      "sticky",
+    );
+  });
+
+  test("shows the empty state without data", () => {
     render(<ProductStatisticsTable months={[]} series={[]} />);
 
     expect(screen.getByText("Žádná data k zobrazení")).toBeInTheDocument();
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 });

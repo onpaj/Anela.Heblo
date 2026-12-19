@@ -179,7 +179,7 @@ public class CreateMarketingActionHandlerTests
         var request = BuildRequest();
         request.FolderLinks = new List<MarketingFolderLinkRequest>
         {
-            new() { FolderKey = " key-1 ", FolderType = MarketingFolderType.General },
+            new() { FolderKey = " key-1 ", FolderType = MarketingFolderType.Images },
         };
 
         var result = await BuildHandler().Handle(request, CancellationToken.None);
@@ -187,7 +187,52 @@ public class CreateMarketingActionHandlerTests
         result.Success.Should().BeTrue();
         capturedAction!.FolderLinks.Should().HaveCount(1);
         capturedAction.FolderLinks.Single().FolderKey.Should().Be("key-1");
-        capturedAction.FolderLinks.Single().FolderType.Should().Be(MarketingFolderType.General);
+        capturedAction.FolderLinks.Single().FolderType.Should().Be(MarketingFolderType.Images);
+    }
+
+    [Fact]
+    public async Task Handle_DedupesProductsCaseInsensitively_WhenDuplicateCodesDifferOnlyByCase()
+    {
+        MarketingAction? capturedAction = null;
+        _repository
+            .Setup(x => x.AddAsync(It.IsAny<MarketingAction>(), It.IsAny<CancellationToken>()))
+            .Callback<MarketingAction, CancellationToken>((a, _) => capturedAction = a)
+            .ReturnsAsync((MarketingAction a, CancellationToken _) => a);
+
+        var request = BuildRequest();
+        request.AssociatedProducts = new List<string> { "abc", "ABC" };
+
+        var result = await BuildHandler().Handle(request, CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        capturedAction!.ProductAssociations.Should().HaveCount(1);
+        capturedAction.ProductAssociations.Single().ProductCodePrefix.Should().Be("ABC");
+    }
+
+    [Fact]
+    public async Task Handle_PersistsBothFolderLinks_WhenSameFolderKeyButDifferentFolderType()
+    {
+        MarketingAction? capturedAction = null;
+        _repository
+            .Setup(x => x.AddAsync(It.IsAny<MarketingAction>(), It.IsAny<CancellationToken>()))
+            .Callback<MarketingAction, CancellationToken>((a, _) => capturedAction = a)
+            .ReturnsAsync((MarketingAction a, CancellationToken _) => a);
+
+        var request = BuildRequest();
+        request.FolderLinks = new List<MarketingFolderLinkRequest>
+        {
+            new() { FolderKey = "key-1", FolderType = MarketingFolderType.Images },
+            new() { FolderKey = "key-1", FolderType = MarketingFolderType.Graphics },
+        };
+
+        var result = await BuildHandler().Handle(request, CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        capturedAction!.FolderLinks.Should().HaveCount(2);
+        capturedAction.FolderLinks.Should().Contain(fl =>
+            fl.FolderKey == "key-1" && fl.FolderType == MarketingFolderType.Images);
+        capturedAction.FolderLinks.Should().Contain(fl =>
+            fl.FolderKey == "key-1" && fl.FolderType == MarketingFolderType.Graphics);
     }
 
     [Fact]

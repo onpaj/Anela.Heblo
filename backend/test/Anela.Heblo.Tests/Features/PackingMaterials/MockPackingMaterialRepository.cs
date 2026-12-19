@@ -9,6 +9,7 @@ public class MockPackingMaterialRepository : IPackingMaterialRepository
     private List<PackingMaterial> _materials = new();
     private readonly Dictionary<DateOnly, bool> _dailyProcessingStatus = new();
     private Exception? _saveChangesException;
+    private Exception? _getConsumptionsByDateException;
     private readonly Dictionary<DateOnly, bool> _addDailyRunResults = new();
 
     public List<PackingMaterial> UpdatedMaterials { get; } = new();
@@ -28,6 +29,11 @@ public class MockPackingMaterialRepository : IPackingMaterialRepository
     public void SetSaveChangesException(Exception ex)
     {
         _saveChangesException = ex;
+    }
+
+    public void SetGetConsumptionsByDateException(Exception ex)
+    {
+        _getConsumptionsByDateException = ex;
     }
 
     public void SetAddDailyRunReturns(DateOnly date, bool result)
@@ -142,6 +148,11 @@ public class MockPackingMaterialRepository : IPackingMaterialRepository
         return Task.FromResult(0);
     }
 
+    public Task<TResult> ExecuteInTransactionAsync<TResult>(
+        Func<CancellationToken, Task<TResult>> operation,
+        CancellationToken cancellationToken = default)
+        => operation(cancellationToken);
+
     public Task<IEnumerable<PackingMaterial>> FindAsync(Expression<Func<PackingMaterial, bool>> predicate, CancellationToken cancellationToken = default)
     {
         var compiled = predicate.Compile();
@@ -173,8 +184,13 @@ public class MockPackingMaterialRepository : IPackingMaterialRepository
     public Dictionary<DateOnly, List<PackingMaterialConsumption>> ConsumptionRowsByDate { get; } = new();
     public List<PackingMaterialDailyRun> AddedDailyRuns { get; } = new();
 
+    public int GetAllWithAllocationsCallCount { get; private set; }
+
     public Task<IEnumerable<PackingMaterial>> GetAllWithAllocationsAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult<IEnumerable<PackingMaterial>>(_materials);
+    {
+        GetAllWithAllocationsCallCount++;
+        return Task.FromResult<IEnumerable<PackingMaterial>>(_materials);
+    }
 
     public Task<PackingMaterial?> GetByIdWithAllocationsAsync(int id, CancellationToken cancellationToken = default)
         => Task.FromResult(_materials.FirstOrDefault(m => m.Id == id));
@@ -186,7 +202,11 @@ public class MockPackingMaterialRepository : IPackingMaterialRepository
     }
 
     public Task<IEnumerable<PackingMaterialConsumption>> GetConsumptionsByDateAsync(DateOnly date, CancellationToken cancellationToken = default)
-        => Task.FromResult<IEnumerable<PackingMaterialConsumption>>(ConsumptionRowsByDate.TryGetValue(date, out var rows) ? rows : new List<PackingMaterialConsumption>());
+    {
+        if (_getConsumptionsByDateException != null)
+            throw _getConsumptionsByDateException;
+        return Task.FromResult<IEnumerable<PackingMaterialConsumption>>(ConsumptionRowsByDate.TryGetValue(date, out var rows) ? rows : new List<PackingMaterialConsumption>());
+    }
 
     public Task<bool> AddDailyRunAsync(PackingMaterialDailyRun run, CancellationToken cancellationToken = default)
     {

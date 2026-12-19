@@ -93,8 +93,14 @@ public class E2ETestAuthenticationMiddleware
             // Create mock authentication for this request using session service
             var sessionService = context.RequestServices.GetRequiredService<IE2ESessionService>();
             var claims = sessionService.CreateSyntheticUserClaims(_environment.EnvironmentName);
-            var identity = new ClaimsIdentity(claims, "E2ETest");
+            var identity = new ClaimsIdentity(claims, E2ESessionService.AuthenticationType);
             var principal = new ClaimsPrincipal(identity);
+
+            // Run the registered claims transformation (PermissionClaimsTransformation), the same
+            // step AuthenticateAsync performs for the cookie branch above. Without it super_user is
+            // never expanded into AccessMatrix role claims and every [FeatureAuthorize] returns 403.
+            var claimsTransformation = context.RequestServices.GetRequiredService<IClaimsTransformation>();
+            principal = await claimsTransformation.TransformAsync(principal);
 
             // Set the user for this request
             context.User = principal;

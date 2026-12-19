@@ -6,6 +6,7 @@ using Anela.Heblo.Application.Features.Catalog.Services;
 using Anela.Heblo.Domain.Features.Catalog;
 using Anela.Heblo.Domain.Features.Catalog.Attributes;
 using Anela.Heblo.Domain.Features.Catalog.ConsumedMaterials;
+using Anela.Heblo.Domain.Features.Catalog.Eshop;
 using Anela.Heblo.Domain.Features.Catalog.Lots;
 using Anela.Heblo.Domain.Features.Catalog.EshopUrl;
 using Anela.Heblo.Domain.Features.Catalog.Price;
@@ -19,6 +20,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Xunit;
 
@@ -29,6 +31,8 @@ public class CatalogRepositoryCacheOptimizationTests
     private readonly Mock<ICatalogSalesClient> _salesClientMock;
     private readonly Mock<ICatalogAttributesClient> _attributesClientMock;
     private readonly Mock<IEshopStockClient> _eshopStockClientMock;
+    private readonly Mock<IEshopProductClient> _eshopProductClientMock = new();
+    private readonly FakeTimeProvider _fakeTime = new();
     private readonly Mock<IConsumedMaterialsClient> _consumedMaterialClientMock;
     private readonly Mock<IPurchaseHistoryClient> _purchaseHistoryClientMock;
     private readonly Mock<IErpStockClient> _erpStockClientMock;
@@ -49,11 +53,14 @@ public class CatalogRepositoryCacheOptimizationTests
     private readonly Mock<IOptions<DataSourceOptions>> _optionsMock;
     private readonly Mock<IOptions<CatalogCacheOptions>> _cacheOptionsMock;
     private readonly Mock<ILogger<CatalogRepository>> _loggerMock;
-    private readonly Mock<ILogger<CatalogDataRefreshService>> _refreshServiceLoggerMock;
+    private readonly Mock<ILogger<CatalogHistoryRefreshService>> _refreshServiceLoggerMock;
 
     private readonly CatalogCacheStore _cacheStore;
     private readonly CatalogMergeService _mergeService;
-    private readonly CatalogDataRefreshService _refreshService;
+    private readonly CatalogHistoryRefreshService _historyRefreshService;
+    private readonly CatalogStockRefreshService _stockRefreshService;
+    private readonly CatalogMetaRefreshService _metaRefreshService;
+    private readonly CatalogReferenceRefreshService _referenceRefreshService;
     private readonly CatalogRepository _repository;
     private readonly CatalogCacheOptions _cacheOptions;
 
@@ -92,7 +99,7 @@ public class CatalogRepositoryCacheOptimizationTests
         });
         _cacheOptionsMock = new Mock<IOptions<CatalogCacheOptions>>();
         _loggerMock = new Mock<ILogger<CatalogRepository>>();
-        _refreshServiceLoggerMock = new Mock<ILogger<CatalogDataRefreshService>>();
+        _refreshServiceLoggerMock = new Mock<ILogger<CatalogHistoryRefreshService>>();
 
         _timeProviderMock.Setup(x => x.GetUtcNow()).Returns(DateTimeOffset.UtcNow);
 
@@ -147,36 +154,58 @@ public class CatalogRepositoryCacheOptimizationTests
             _timeProviderMock.Object,
             new Mock<ILogger<CatalogMergeService>>().Object);
 
-        _refreshService = new CatalogDataRefreshService(
+        _historyRefreshService = new CatalogHistoryRefreshService(
             _salesClientMock.Object,
             new Mock<ICatalogSetPartsClient>().Object,
-            _attributesClientMock.Object,
-            _eshopStockClientMock.Object,
-            _consumedMaterialClientMock.Object,
             _purchaseHistoryClientMock.Object,
-            _erpStockClientMock.Object,
-            _lotsClientMock.Object,
-            _productPriceEshopClientMock.Object,
-            _productPriceErpClientMock.Object,
-            _productEshopUrlClientMock.Object,
-            _transportSourceMock.Object,
-            _stockTakingRepositoryMock.Object,
-            _purchaseSourceMock.Object,
+            _consumedMaterialClientMock.Object,
             _manufactureSourceMock.Object,
-            _manufactureDifficultyRepositoryMock.Object,
             _resilienceServiceMock.Object,
             _timeProviderMock.Object,
             _optionsMock.Object,
             _cacheStore,
             _refreshServiceLoggerMock.Object);
 
+        _stockRefreshService = new CatalogStockRefreshService(
+            _erpStockClientMock.Object,
+            _eshopStockClientMock.Object,
+            _eshopProductClientMock.Object,
+            _transportSourceMock.Object,
+            _purchaseSourceMock.Object,
+            _manufactureSourceMock.Object,
+            _resilienceServiceMock.Object,
+            _cacheStore,
+            _fakeTime,
+            new Mock<ILogger<CatalogStockRefreshService>>().Object);
+
+        _metaRefreshService = new CatalogMetaRefreshService(
+            _attributesClientMock.Object,
+            _lotsClientMock.Object,
+            _productPriceEshopClientMock.Object,
+            _productPriceErpClientMock.Object,
+            _productEshopUrlClientMock.Object,
+            _resilienceServiceMock.Object,
+            _cacheStore,
+            new Mock<ILogger<CatalogMetaRefreshService>>().Object);
+
+        _referenceRefreshService = new CatalogReferenceRefreshService(
+            _stockTakingRepositoryMock.Object,
+            _manufactureDifficultyRepositoryMock.Object,
+            _timeProviderMock.Object,
+            _cacheStore,
+            new Mock<ILogger<CatalogReferenceRefreshService>>().Object);
+
         _repository = new CatalogRepository(
             _cacheStore,
             _mergeService,
-            _refreshService,
+            _historyRefreshService,
+            _stockRefreshService,
+            _metaRefreshService,
+            _referenceRefreshService,
             _mergeSchedulerMock.Object,
             _marginServiceMock.Object,
             _timeProviderMock.Object,
+            _optionsMock.Object,
             _cacheOptionsMock.Object,
             _loggerMock.Object);
     }
@@ -230,6 +259,153 @@ public class CatalogRepositoryCacheOptimizationTests
 
         _purchaseSourceMock.Setup(x => x.GetOrderedQuantitiesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
+    }
+
+    [Fact]
+    public async Task RefreshEshopProductData_ClientReturnsProducts_StoresThemAndSchedulesMerge()
+    {
+        _eshopProductClientMock.Setup(x => x.ListAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EshopProduct> { new() { Code = "P1" } });
+
+        await _repository.RefreshEshopProductData(CancellationToken.None);
+
+        _cacheStore.GetEshopProductData().Should().ContainSingle().Which.Code.Should().Be("P1");
+        _mergeSchedulerMock.Verify(x => x.ScheduleMerge("CachedEshopProductData"), Times.Once);
+    }
+
+    [Fact]
+    public async Task RefreshEshopProductData_AlreadyRunning_SkipsSecondCall()
+    {
+        // Relies on the process-wide static gate: while this test holds it, other test classes
+        // calling RefreshEshopProductData in parallel would be skipped.
+        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var calls = 0;
+        _eshopProductClientMock.Setup(x => x.ListAsync(It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                Interlocked.Increment(ref calls);
+                started.SetResult();
+                await release.Task;
+                return (IReadOnlyList<EshopProduct>)new List<EshopProduct> { new() { Code = "P1" } };
+            });
+
+        var first = _repository.RefreshEshopProductData(CancellationToken.None);
+        await started.Task;
+        await _repository.RefreshEshopProductData(CancellationToken.None);
+        calls.Should().Be(1);
+        release.SetResult();
+        await first;
+
+        calls.Should().Be(1);
+        _cacheStore.GetEshopProductData().Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(typeof(HttpRequestException))]
+    [InlineData(typeof(TimeoutException))]
+    [InlineData(typeof(InvalidOperationException))]
+    public async Task RefreshEshopProductData_ClientThrows_KeepsPreviousCache(Type exceptionType)
+    {
+        _cacheStore.SetEshopProductData(new List<EshopProduct> { new() { Code = "OLD" } });
+        _mergeSchedulerMock.Invocations.Clear();
+        _eshopProductClientMock.Setup(x => x.ListAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync((Exception)Activator.CreateInstance(exceptionType)!);
+
+        var act = () => _repository.RefreshEshopProductData(CancellationToken.None);
+
+        await act.Should().ThrowAsync<Exception>();
+        _cacheStore.GetEshopProductData().Should().ContainSingle().Which.Code.Should().Be("OLD");
+        _mergeSchedulerMock.Verify(x => x.ScheduleMerge(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RefreshEshopProductData_EmptyCacheAndFailure_RetriesThenStores()
+    {
+        var calls = 0;
+        _eshopProductClientMock.Setup(x => x.ListAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => ++calls == 1
+                ? throw new HttpRequestException("429")
+                : Task.FromResult((IReadOnlyList<EshopProduct>)new List<EshopProduct> { new() { Code = "P1" } }));
+
+        var refresh = _repository.RefreshEshopProductData(CancellationToken.None);
+        await AdvanceRetryDelaysAsync(refresh);
+        await refresh;
+
+        calls.Should().Be(2);
+        _cacheStore.GetEshopProductData().Should().ContainSingle().Which.Code.Should().Be("P1");
+    }
+
+    [Fact]
+    public async Task RefreshEshopProductData_EmptyCacheAndAllAttemptsFail_ThrowsAndKeepsCacheEmpty()
+    {
+        var calls = 0;
+        _eshopProductClientMock.Setup(x => x.ListAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                calls++;
+                throw new HttpRequestException("outage");
+            });
+
+        var refresh = _repository.RefreshEshopProductData(CancellationToken.None);
+        await AdvanceRetryDelaysAsync(refresh);
+
+        await refresh.Invoking(t => t).Should().ThrowAsync<HttpRequestException>();
+        calls.Should().Be(3);
+        _cacheStore.GetEshopProductData().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RefreshEshopProductData_CacheLoadedAndFailure_DoesNotRetry()
+    {
+        _cacheStore.SetEshopProductData(new List<EshopProduct> { new() { Code = "OLD" } });
+        var calls = 0;
+        _eshopProductClientMock.Setup(x => x.ListAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                calls++;
+                throw new HttpRequestException("429");
+            });
+
+        var act = () => _repository.RefreshEshopProductData(CancellationToken.None);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+        calls.Should().Be(1);
+        _cacheStore.GetEshopProductData().Should().ContainSingle().Which.Code.Should().Be("OLD");
+    }
+
+    [Fact]
+    public async Task RefreshEshopProductData_CancelledDuringRetryWait_Propagates()
+    {
+        var calls = 0;
+        _eshopProductClientMock.Setup(x => x.ListAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                calls++;
+                throw new HttpRequestException("429");
+            });
+        using var cts = new CancellationTokenSource();
+
+        var refresh = _repository.RefreshEshopProductData(cts.Token);
+        while (calls < 1)
+        {
+            await Task.Delay(10);
+        }
+
+        await Task.Delay(50);
+        cts.Cancel();
+
+        await refresh.Invoking(t => t).Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    // Advances the fake clock by one retry delay at a time until the refresh finishes.
+    private async Task AdvanceRetryDelaysAsync(Task refresh)
+    {
+        for (var i = 0; i < 20 && !refresh.IsCompleted; i++)
+        {
+            await Task.Delay(20);
+            _fakeTime.Advance(TimeSpan.FromMinutes(5));
+        }
     }
 
     [Fact]
@@ -341,6 +517,13 @@ public class CatalogRepositoryCacheOptimizationTests
 
         // We need to ensure the merge operation produces data - let's initialize the repository's data sources
         await _repository.RefreshErpStockData(CancellationToken.None);
+
+        // A merge is only stamped with an update time once every required source has loaded at least
+        // once, so seed the rest - otherwise this asserts the pre-fix behaviour where a merge built
+        // from partial sources was trusted for CacheValidityPeriod.
+        _cacheStore.SetSalesData(new List<CatalogSaleRecord>());
+        _cacheStore.SetPurchaseHistoryData(new List<CatalogPurchaseRecord>());
+        _cacheStore.SetManufactureHistoryData(new List<CatalogManufactureRecord>());
 
         // Act
         await _mergeService.ExecuteBackgroundMergeAsync();
@@ -508,5 +691,67 @@ public class CatalogRepositoryCacheOptimizationTests
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task GetAllAsync_RemergesAndRecoversSalesHistory_WhenCacheWasMergedBeforeSourcesLoaded()
+    {
+        // Arrange - reproduce the bug: a merge runs with only ERP stock loaded, so every aggregate
+        // gets an empty SalesHistory. Pre-fix this merge was stamped valid for CacheValidityPeriod
+        // and GetAllAsync handed the empty history straight to the M2 cost provider.
+        await _repository.RefreshErpStockData(CancellationToken.None);
+        await _mergeService.ExecuteBackgroundMergeAsync();
+
+        (await _repository.GetAllAsync())
+            .Single(p => p.ProductCode == "TEST001").SalesHistory
+            .Should().BeEmpty("the premature merge had no sales data to work with");
+
+        // Act - the remaining sources land, then a consumer reads
+        _cacheStore.SetSalesData(new List<CatalogSaleRecord>
+        {
+            new() { ProductCode = "TEST001", Date = DateTime.UtcNow.AddDays(-1), AmountB2C = 5, AmountB2B = 0 }
+        });
+        _cacheStore.SetPurchaseHistoryData(new List<CatalogPurchaseRecord>());
+        _cacheStore.SetManufactureHistoryData(new List<CatalogManufactureRecord>());
+
+        var result = await _repository.GetAllAsync();
+
+        // Assert - the read re-merged instead of trusting the premature merge
+        result.Single(p => p.ProductCode == "TEST001").SalesHistory
+            .Should().ContainSingle("the unstamped cache must be re-merged once its sources have landed");
+        _cacheStore.IsCacheValid().Should().BeTrue("the re-merge saw every required source");
+    }
+
+    [Fact]
+    public async Task GetAllAsync_DoesNotRemergeOnEveryRead_WhenARequiredSourceNeverLoads()
+    {
+        // Arrange - ERP stock loaded, sales never arrives (e.g. its refresh failed after retries).
+        // The cache then stays unstamped for the whole process lifetime, so the read path must not
+        // turn every request into a full synchronous merge.
+        await _repository.RefreshErpStockData(CancellationToken.None);
+        await _mergeService.ExecuteBackgroundMergeAsync();
+
+        // A merge re-reads ERP and overwrites ProductName, so renaming the product here is
+        // observable exactly when a read merges. Observing the served data is the only non-vacuous
+        // way to tell the two apart: the test clock is fixed, so every merge would stamp the same
+        // LastMergeDateTime, and a merge over a non-empty catalog never adds new product codes.
+        _cacheStore.SetErpStockData(new List<ErpStock>
+        {
+            new() { ProductCode = "TEST001", ProductName = "Renamed By A Merge", ProductId = 1, Stock = 10 }
+        });
+
+        // Act
+        for (var i = 0; i < 5; i++)
+        {
+            var read = await _repository.GetAllAsync();
+
+            // Assert - data is still served, but no read paid for a merge
+            read.Should().NotBeEmpty("data is still served while validity is withheld");
+            read.Single(p => p.ProductCode == "TEST001").ProductName
+                .Should().NotBe("Renamed By A Merge",
+                    "a merge cannot repair a cache whose required sources never loaded, so reads must not trigger one");
+        }
+
+        _cacheStore.IsCacheValid().Should().BeFalse("sales never loaded");
     }
 }

@@ -52,7 +52,7 @@ public class BatchPlanningServiceTests
         };
 
         _catalogRepositoryMock.Setup(x => x.GetByIdAsync("NONEXISTENT", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((CatalogAggregate)null);
+            .ReturnsAsync((ProductCatalogSnapshot)null);
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
@@ -83,6 +83,49 @@ public class BatchPlanningServiceTests
         var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None));
         Assert.Contains("No products found", exception.Message);
+    }
+
+    [Fact]
+    public async Task CalculateBatchPlan_FlagsOnlyNdProductsInProductSizes()
+    {
+        // Arrange
+        var request = new CalculateBatchPlanRequest
+        {
+            ProductCode = "SEMI001",
+            ControlMode = BatchPlanControlMode.MmqMultiplier,
+            MmqMultiplier = 1.5,
+            FromDate = DateTime.Now.AddDays(-30),
+            ToDate = DateTime.Now
+        };
+
+        var semiproduct = CreateSemiproduct("SEMI001", 1000);
+        var templates = CreateManufactureTemplates();
+        var defaultProducts = CreateProducts();
+        var first = defaultProducts[0];
+        var products = new List<ProductCatalogSnapshot>
+        {
+            new ProductCatalogSnapshot
+            {
+                ProductCode = first.ProductCode,
+                ProductName = first.ProductName,
+                Stock = first.Stock,
+                NetWeight = first.NetWeight,
+                MinimalManufactureQuantity = first.MinimalManufactureQuantity,
+                SalesHistory = first.SalesHistory,
+                Properties = new ProductPropertiesSnapshot { IsNd = true }
+            },
+            defaultProducts[1]
+        };
+
+        SetupRepositoryMocks(semiproduct, templates, products);
+
+        // Act
+        var result = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Success);
+        Assert.True(result.ProductSizes.First(p => p.ProductCode == "PROD001").IsNd);
+        Assert.False(result.ProductSizes.First(p => p.ProductCode == "PROD002").IsNd);
     }
 
     [Fact]
@@ -374,26 +417,26 @@ public class BatchPlanningServiceTests
 
         var semiproduct = CreateSemiproduct("SEMI001", 1000);
         var templates = CreateManufactureTemplates();
-        var prod1 = new CatalogAggregate
+        var prod1 = new ProductCatalogSnapshot
         {
             ProductCode = "PROD001",
             ProductName = "Product 1",
-            Stock = new StockData { Erp = 50 },
+            Stock = new ProductStockSnapshot { Erp = 50 },
             NetWeight = 10.0,
             MinimalManufactureQuantity = 10,
             SalesHistory = CreateSalesAcrossRanges(rangeAFrom, 30, 2.0, rangeBFrom, 30, 1.0)
         };
-        var prod2 = new CatalogAggregate
+        var prod2 = new ProductCatalogSnapshot
         {
             ProductCode = "PROD002",
             ProductName = "Product 2",
-            Stock = new StockData { Erp = 25 },
+            Stock = new ProductStockSnapshot { Erp = 25 },
             NetWeight = 5.0,
             MinimalManufactureQuantity = 20,
             SalesHistory = CreateSalesHistory(1)
         };
 
-        SetupRepositoryMocks(semiproduct, templates, new List<CatalogAggregate> { prod1, prod2 });
+        SetupRepositoryMocks(semiproduct, templates, new List<ProductCatalogSnapshot> { prod1, prod2 });
 
         // Act
         var result = await _service.CalculateBatchPlan(request, ranges, CancellationToken.None);
@@ -405,14 +448,14 @@ public class BatchPlanningServiceTests
         Assert.Equal(1.5, item.DailySalesRate, 2);
     }
 
-    private static List<Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord> CreateSalesAcrossRanges(
+    private static List<ProductSalesRecordSnapshot> CreateSalesAcrossRanges(
         DateTime range1From, int range1Days, double range1Daily,
         DateTime range2From, int range2Days, double range2Daily)
     {
-        var sales = new List<Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord>();
+        var sales = new List<ProductSalesRecordSnapshot>();
         for (int i = 0; i < range1Days; i++)
         {
-            sales.Add(new Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord
+            sales.Add(new ProductSalesRecordSnapshot
             {
                 Date = range1From.AddDays(i),
                 AmountB2B = range1Daily / 2,
@@ -421,7 +464,7 @@ public class BatchPlanningServiceTests
         }
         for (int i = 0; i < range2Days; i++)
         {
-            sales.Add(new Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord
+            sales.Add(new ProductSalesRecordSnapshot
             {
                 Date = range2From.AddDays(i),
                 AmountB2B = range2Daily / 2,
@@ -460,13 +503,236 @@ public class BatchPlanningServiceTests
         Assert.Equal(1500, result.TotalVolumeAvailable); // Full volume, nothing reserved
     }
 
-    private CatalogAggregate CreateSemiproduct(string code, double stock)
+    [Fact]
+    public async Task CalculateBatchPlan_ProductWithPlannedManufacture_ExposesPlannedQuantityOnItem()
     {
-        return new CatalogAggregate
+        // Arrange
+        var request = new CalculateBatchPlanRequest
+        {
+            ProductCode = "SEMI001",
+            ControlMode = BatchPlanControlMode.MmqMultiplier,
+            MmqMultiplier = 1.0
+        };
+
+        var semiproduct = CreateSemiproduct("SEMI001", 1000);
+        var templates = CreateManufactureTemplates();
+        var products = CreateProducts();
+        ReplaceStock(products, "PROD001", planned: 40);
+
+        SetupRepositoryMocks(semiproduct, templates, products);
+
+        // Act
+        var result = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        var plannedProduct = result.ProductSizes.First(p => p.ProductCode == "PROD001");
+        Assert.Equal(40, plannedProduct.PlannedQuantity);
+        Assert.Equal(50, plannedProduct.CurrentStock); // Physical stock stays untouched
+
+        var unplannedProduct = result.ProductSizes.First(p => p.ProductCode == "PROD002");
+        Assert.Equal(0, unplannedProduct.PlannedQuantity);
+    }
+
+    [Fact]
+    public async Task CalculateBatchPlan_ProductWithPlannedManufacture_IncludesPlannedInCurrentDaysCoverage()
+    {
+        // Arrange
+        var request = new CalculateBatchPlanRequest
+        {
+            ProductCode = "SEMI001",
+            ControlMode = BatchPlanControlMode.MmqMultiplier,
+            MmqMultiplier = 1.0
+        };
+
+        var semiproduct = CreateSemiproduct("SEMI001", 1000);
+        var templates = CreateManufactureTemplates();
+        var products = CreateProducts();
+        ReplaceStock(products, "PROD001", planned: 40);
+
+        SetupRepositoryMocks(semiproduct, templates, products);
+
+        // Act
+        var result = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        var plannedProduct = result.ProductSizes.First(p => p.ProductCode == "PROD001");
+        var coverageFromStockAlone = plannedProduct.CurrentStock / plannedProduct.DailySalesRate;
+        var expectedCoverage = (plannedProduct.CurrentStock + plannedProduct.PlannedQuantity) / plannedProduct.DailySalesRate;
+
+        Assert.Equal(expectedCoverage, plannedProduct.CurrentDaysCoverage, 6);
+        Assert.True(plannedProduct.CurrentDaysCoverage > coverageFromStockAlone);
+    }
+
+    [Fact]
+    public async Task CalculateBatchPlan_ProductWithoutPlannedManufacture_KeepsCoverageBasedOnStockAlone()
+    {
+        // Arrange
+        var request = new CalculateBatchPlanRequest
+        {
+            ProductCode = "SEMI001",
+            ControlMode = BatchPlanControlMode.MmqMultiplier,
+            MmqMultiplier = 1.0
+        };
+
+        var semiproduct = CreateSemiproduct("SEMI001", 1000);
+        var templates = CreateManufactureTemplates();
+        var products = CreateProducts();
+
+        SetupRepositoryMocks(semiproduct, templates, products);
+
+        // Act
+        var result = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        var product = result.ProductSizes.First(p => p.ProductCode == "PROD001");
+        Assert.Equal(0, product.PlannedQuantity);
+        Assert.Equal(product.CurrentStock / product.DailySalesRate, product.CurrentDaysCoverage, 6);
+    }
+
+    [Fact]
+    public async Task CalculateBatchPlan_ProductWithPlannedManufacture_PassesStockPlusPlannedToDistributionCalculator()
+    {
+        // Arrange
+        var request = new CalculateBatchPlanRequest
+        {
+            ProductCode = "SEMI001",
+            ControlMode = BatchPlanControlMode.MmqMultiplier,
+            MmqMultiplier = 1.0
+        };
+
+        var semiproduct = CreateSemiproduct("SEMI001", 1000);
+        var templates = CreateManufactureTemplates();
+        var products = CreateProducts();
+        ReplaceStock(products, "PROD001", planned: 40);
+
+        SetupRepositoryMocks(semiproduct, templates, products);
+
+        ProductBatch? capturedBatch = null;
+        _batchDistributionCalculatorMock
+            .Setup(x => x.OptimizeBatch(It.IsAny<ProductBatch>(), It.IsAny<bool>()))
+            .Callback<ProductBatch, bool>((batch, _) => capturedBatch = batch);
+
+        // Act
+        await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(capturedBatch);
+        var plannedVariant = capturedBatch!.Variants.First(v => v.ProductCode == "PROD001");
+        Assert.Equal(90, plannedVariant.EffectiveStock); // stock 50 + planned 40
+
+        var unplannedVariant = capturedBatch.Variants.First(v => v.ProductCode == "PROD002");
+        Assert.Equal(25, unplannedVariant.EffectiveStock); // stock 25 + planned 0
+    }
+
+    [Fact]
+    public async Task CalculateBatchPlan_OptimizedProductWithPlannedManufacture_IncludesPlannedInFutureStock()
+    {
+        // Arrange
+        var request = new CalculateBatchPlanRequest
+        {
+            ProductCode = "SEMI001",
+            ControlMode = BatchPlanControlMode.MmqMultiplier,
+            MmqMultiplier = 1.0
+        };
+
+        var semiproduct = CreateSemiproduct("SEMI001", 1000);
+        var templates = CreateManufactureTemplates();
+        var products = CreateProducts();
+        ReplaceStock(products, "PROD001", planned: 40);
+
+        SetupRepositoryMocks(semiproduct, templates, products);
+
+        _batchDistributionCalculatorMock
+            .Setup(x => x.OptimizeBatch(It.IsAny<ProductBatch>(), It.IsAny<bool>()))
+            .Callback<ProductBatch, bool>((batch, _) =>
+            {
+                foreach (var variant in batch.Variants)
+                {
+                    variant.SuggestedAmount = 10;
+                }
+            });
+
+        // Act
+        var result = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        // PROD001: stock 50 + planned 40 + produced 10 = 100
+        var plannedProduct = result.ProductSizes.First(p => p.ProductCode == "PROD001");
+        Assert.True(plannedProduct.WasOptimized);
+        Assert.Equal(100, plannedProduct.FutureStock);
+        Assert.Equal(plannedProduct.FutureStock / plannedProduct.DailySalesRate, plannedProduct.FutureDaysCoverage, 6);
+    }
+
+    [Fact]
+    public async Task CalculateBatchPlan_FixedProductWithPlannedManufacture_IncludesPlannedInFutureStock()
+    {
+        // Arrange
+        var request = new CalculateBatchPlanRequest
+        {
+            ProductCode = "SEMI001",
+            ControlMode = BatchPlanControlMode.MmqMultiplier,
+            MmqMultiplier = 1.0,
+            ProductConstraints = new List<ProductSizeConstraint>
+            {
+                new ProductSizeConstraint { ProductCode = "PROD001", IsFixed = true, FixedQuantity = 10 }
+            }
+        };
+
+        var semiproduct = CreateSemiproduct("SEMI001", 1000);
+        var templates = CreateManufactureTemplates();
+        var products = CreateProducts();
+        ReplaceStock(products, "PROD001", planned: 40);
+
+        SetupRepositoryMocks(semiproduct, templates, products);
+
+        // Act
+        var result = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        // PROD001: stock 50 + planned 40 + fixed 10 = 100
+        var fixedProduct = result.ProductSizes.First(p => p.ProductCode == "PROD001");
+        Assert.True(fixedProduct.IsFixed);
+        Assert.Equal(100, fixedProduct.FutureStock);
+        Assert.Equal(fixedProduct.FutureStock / fixedProduct.DailySalesRate, fixedProduct.FutureDaysCoverage, 6);
+    }
+
+    [Fact]
+    public async Task CalculateBatchPlan_SinglePhaseWithPlannedManufacture_IncludesPlannedInStockFigures()
+    {
+        // Arrange
+        var request = new CalculateBatchPlanRequest
+        {
+            ProductCode = "PROD001",
+            ManufactureType = ManufactureType.SinglePhase,
+            ControlMode = BatchPlanControlMode.MmqMultiplier,
+            MmqMultiplier = 1.0
+        };
+
+        var product = WithPlanned(CreateProducts().First(p => p.ProductCode == "PROD001"), 40);
+
+        _catalogRepositoryMock.Setup(x => x.GetByIdAsync("PROD001", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(product);
+
+        // Act
+        var result = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        var item = Assert.Single(result.ProductSizes);
+        Assert.Equal(40, item.PlannedQuantity);
+        Assert.Equal(50, item.CurrentStock);
+        Assert.Equal((item.CurrentStock + item.PlannedQuantity) / item.DailySalesRate, item.CurrentDaysCoverage, 6);
+        // MMQ 10 * multiplier 1.0 = 10 units produced => 50 + 40 + 10 = 100
+        Assert.Equal(100, item.FutureStock);
+        Assert.Equal(item.FutureStock / item.DailySalesRate, item.FutureDaysCoverage, 6);
+    }
+
+    private ProductCatalogSnapshot CreateSemiproduct(string code, double stock)
+    {
+        return new ProductCatalogSnapshot
         {
             ProductCode = code,
             ProductName = $"Semiproduct {code}",
-            Stock = new StockData { Erp = (decimal)stock },
+            Stock = new ProductStockSnapshot { Erp = (decimal)stock },
             MinimalManufactureQuantity = 1000 // Set MMQ to enable volume calculation
         };
     }
@@ -498,24 +764,59 @@ public class BatchPlanningServiceTests
         };
     }
 
-    private List<CatalogAggregate> CreateProducts()
+    private static ProductCatalogSnapshot WithPlanned(ProductCatalogSnapshot source, decimal planned) => new()
     {
-        return new List<CatalogAggregate>
+        ProductCode = source.ProductCode,
+        ProductName = source.ProductName,
+        ProductNameNormalized = source.ProductNameNormalized,
+        Type = source.Type,
+        MinimalManufactureQuantity = source.MinimalManufactureQuantity,
+        NetWeight = source.NetWeight,
+        HasLots = source.HasLots,
+        ManufactureDifficulty = source.ManufactureDifficulty,
+        Stock = new ProductStockSnapshot
         {
-            new CatalogAggregate
+            Eshop = source.Stock.Eshop,
+            Erp = source.Stock.Erp,
+            Transport = source.Stock.Transport,
+            Manufactured = source.Stock.Manufactured,
+            Reserve = source.Stock.Reserve,
+            Quarantine = source.Stock.Quarantine,
+            Ordered = source.Stock.Ordered,
+            Planned = planned,
+            PrimaryStockSource = source.Stock.PrimaryStockSource,
+        },
+        Properties = source.Properties,
+        SalesHistory = source.SalesHistory,
+        ConsumedHistory = source.ConsumedHistory,
+        ManufactureHistory = source.ManufactureHistory,
+        StockTakingHistory = source.StockTakingHistory,
+    };
+
+    private static void ReplaceStock(List<ProductCatalogSnapshot> products, string code, decimal planned)
+    {
+        var index = products.FindIndex(p => p.ProductCode == code);
+        products[index] = WithPlanned(products[index], planned);
+    }
+
+    private List<ProductCatalogSnapshot> CreateProducts()
+    {
+        return new List<ProductCatalogSnapshot>
+        {
+            new ProductCatalogSnapshot
             {
                 ProductCode = "PROD001",
                 ProductName = "Product 1",
-                Stock = new StockData { Erp = 50 },
+                Stock = new ProductStockSnapshot { Erp = 50 },
                 NetWeight = 10.0, // Set weight for volume calculations
                 MinimalManufactureQuantity = 10,
                 SalesHistory = CreateSalesHistory(2) // 2 units per day
             },
-            new CatalogAggregate
+            new ProductCatalogSnapshot
             {
                 ProductCode = "PROD002",
                 ProductName = "Product 2",
-                Stock = new StockData { Erp = 25 },
+                Stock = new ProductStockSnapshot { Erp = 25 },
                 NetWeight = 5.0, // Set weight for volume calculations
                 MinimalManufactureQuantity = 20,
                 SalesHistory = CreateSalesHistory(1) // 1 unit per day
@@ -523,14 +824,14 @@ public class BatchPlanningServiceTests
         };
     }
 
-    private List<Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord> CreateSalesHistory(double dailyAmount)
+    private List<ProductSalesRecordSnapshot> CreateSalesHistory(double dailyAmount)
     {
-        var sales = new List<Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord>();
+        var sales = new List<ProductSalesRecordSnapshot>();
         var startDate = DateTime.Now.AddDays(-30);
 
         for (int i = 0; i < 30; i++)
         {
-            sales.Add(new Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord
+            sales.Add(new ProductSalesRecordSnapshot
             {
                 Date = startDate.AddDays(i),
                 AmountB2B = dailyAmount / 2,
@@ -541,7 +842,7 @@ public class BatchPlanningServiceTests
         return sales;
     }
 
-    private void SetupRepositoryMocks(CatalogAggregate semiproduct, List<ManufactureTemplate> templates, List<CatalogAggregate> products)
+    private void SetupRepositoryMocks(ProductCatalogSnapshot semiproduct, List<ManufactureTemplate> templates, List<ProductCatalogSnapshot> products)
     {
         _catalogRepositoryMock.Setup(x => x.GetByIdAsync("SEMI001", It.IsAny<CancellationToken>()))
             .ReturnsAsync(semiproduct);
@@ -594,13 +895,13 @@ public class BatchPlanningServiceTests
             });
     }
 
-    private CatalogAggregate CreateSemiproductWithNetWeight(string code, double stock)
+    private ProductCatalogSnapshot CreateSemiproductWithNetWeight(string code, double stock)
     {
-        return new CatalogAggregate
+        return new ProductCatalogSnapshot
         {
             ProductCode = code,
             ProductName = $"Semiproduct {code}",
-            Stock = new StockData { Erp = (decimal)stock },
+            Stock = new ProductStockSnapshot { Erp = (decimal)stock },
             MinimalManufactureQuantity = 1000
         };
     }
@@ -632,24 +933,24 @@ public class BatchPlanningServiceTests
         };
     }
 
-    private List<CatalogAggregate> CreateProductsWithNetWeight()
+    private List<ProductCatalogSnapshot> CreateProductsWithNetWeight()
     {
-        return new List<CatalogAggregate>
+        return new List<ProductCatalogSnapshot>
         {
-            new CatalogAggregate
+            new ProductCatalogSnapshot
             {
                 ProductCode = "PROD001",
                 ProductName = "Product 1",
-                Stock = new StockData { Erp = 50 },
+                Stock = new ProductStockSnapshot { Erp = 50 },
                 NetWeight = 50.0, // 50g per unit
                 MinimalManufactureQuantity = 10,
                 SalesHistory = CreateSalesHistory(2) // 2 units per day
             },
-            new CatalogAggregate
+            new ProductCatalogSnapshot
             {
                 ProductCode = "PROD002",
                 ProductName = "Product 2",
-                Stock = new StockData { Erp = 25 },
+                Stock = new ProductStockSnapshot { Erp = 25 },
                 NetWeight = 25.0, // 25g per unit  
                 MinimalManufactureQuantity = 20,
                 SalesHistory = CreateSalesHistory(1) // 1 unit per day

@@ -106,6 +106,16 @@ EXISTING_BRANCH=$(git ls-remote --heads origin "feature/${ISSUE_ID}-*" | head -1
 
 ## What you do
 
+> **Orphan reaping happens elsewhere.** An `agent-planning` issue closed
+> from outside the pipeline strands its branch and draft PR exactly the way
+> an implementing-stage one does -- candidate selection below only ever
+> queries `--state open`. `_lib/reap_orphans.sh` sweeps that, for this
+> stage's label as well as the implementing stage's, but it is invoked from
+> `/implement-next-task` step 1, not from here, so it runs once per cycle
+> rather than twice. A repo that disables or rarely runs the implementing
+> stage therefore stops reaping planning orphans too, and should call
+> `.claude/skills/_lib/reap_orphans.sh` from its own schedule instead.
+
 1. **Check concurrency.** Refuse to start a new planning cycle if too many
    are already running on this machine:
 
@@ -193,6 +203,14 @@ cd "$WORKTREE"
    architect -> designer -> planner, committing each artifact as it goes,
    and prints `Planning complete for feat-{issue_number}. Ready for
    implementing.` when done.
+
+   If the `plan-orchestrator` agent type is **not available** in this
+   environment, do not skip the unit and do not improvise a substitute:
+   `read` `.claude/agents/plan-orchestrator.md` yourself and **follow**
+   its sections in order, in this session, exactly as the Task tool would
+   have. `agentharness init` installs the file whether or not the agent type
+   is registered, so the instructions are always on disk. Say which of the
+   two you did in your final report.
 
 6. **Open a draft PR.** Base = the repository default branch, head =
    `$BRANCH`, **draft**. Resolve the real default branch instead of
@@ -334,6 +352,26 @@ fi
     checklist actually passed -- otherwise report exactly which guarantee
     is still unmet) -- and stop. Do not proceed to any developer/review
     work; that only happens inside `/implement-next-task`.
+
+## Declining a candidate
+
+`find_candidate.sh` skips issues labelled `agent-blocked` and epic trackers
+(label `epic`, or a title starting `Epic:`), but it cannot know in advance
+that an issue is unplannable by an unattended run. If, after reading the
+issue, you decide you cannot or should not plan it -- it needs a human
+decision, the brief is contradictory, it is out of scope -- **record that
+durably before you exit**. Stopping silently leaves the issue at the head of
+the queue, so every later cycle picks it again and everything behind it
+starves:
+
+```bash
+.claude/skills/_lib/decline_issue.sh --issue "$ISSUE_ID" --reason "<one or two sentences: what a human needs to decide or fix>"
+```
+
+This labels the issue `agent-blocked` and comments the reason; a human
+removing the label puts it back in rotation. Applies to every exit that
+does not hand the issue off -- including a failure after step 3's claim, in
+which case also release the claim by removing `agent-planning`.
 
 ## If something looks wrong
 

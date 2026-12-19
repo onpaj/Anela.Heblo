@@ -20,7 +20,7 @@ public class GetSemiproductRecipePdfHandlerTests
         _manufactureClientMock = new Mock<IManufactureClient>();
         _catalogRepositoryMock = new Mock<IManufactureCatalogSource>();
         _catalogRepositoryMock.Setup(r => r.GetByIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((CatalogAggregate?)null);
+            .ReturnsAsync((ProductCatalogSnapshot?)null);
         _rendererMock = new Mock<ISemiproductRecipeRenderer>();
         _rendererMock.Setup(r => r.Render(It.IsAny<SemiproductRecipeData>()))
             .Returns(new byte[] { 1, 2, 3 });
@@ -175,10 +175,11 @@ public class GetSemiproductRecipePdfHandlerTests
                 new Ingredient { ProductCode = "ING001", ProductName = "Ingredient A", Amount = 1000.0 },
             }
         };
-        var catalogAggregate = new CatalogAggregate
+        var catalogAggregate = new ProductCatalogSnapshot
         {
+            ProductCode = "SEMI001",
             MinimalManufactureQuantity = 500.0,
-            Properties = new CatalogProperties { ExpirationMonths = 24 }
+            Properties = new ProductPropertiesSnapshot { ExpirationMonths = 24 }
         };
 
         _manufactureClientMock.Setup(x => x.GetManufactureTemplateAsync(productCode, It.IsAny<CancellationToken>()))
@@ -198,5 +199,37 @@ public class GetSemiproductRecipePdfHandlerTests
             d.Mmq == 500.0 &&
             d.ExpirationMonths == 24
         )), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_SetsRecipeBarcodeValue_FromProductCode()
+    {
+        // Arrange
+        const string productCode = "DEO001001M";
+        _manufactureClientMock.Setup(x => x.GetManufactureTemplateAsync(productCode, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ManufactureTemplate { ProductCode = productCode, ProductName = "Deodorant", OriginalAmount = 1000.0 });
+
+        // Act
+        var result = await _handler.Handle(new GetSemiproductRecipePdfRequest { ProductCode = productCode }, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Success);
+        _rendererMock.Verify(r => r.Render(It.Is<SemiproductRecipeData>(d => d.BarcodeValue == "R-DEO001001M")), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_OmitsBarcode_WhenProductCodeIsNotEncodable()
+    {
+        // Arrange
+        const string productCode = "DEOŽ01";
+        _manufactureClientMock.Setup(x => x.GetManufactureTemplateAsync(productCode, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ManufactureTemplate { ProductCode = productCode, ProductName = "Deodorant", OriginalAmount = 1000.0 });
+
+        // Act
+        var result = await _handler.Handle(new GetSemiproductRecipePdfRequest { ProductCode = productCode }, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Success);
+        _rendererMock.Verify(r => r.Render(It.Is<SemiproductRecipeData>(d => d.BarcodeValue == null)), Times.Once);
     }
 }

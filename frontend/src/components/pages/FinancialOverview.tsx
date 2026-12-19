@@ -1,13 +1,8 @@
 import React, { useState } from "react";
 import { ChartOptions, type ChartData } from "chart.js";
 import {
-  TrendingUp,
-  TrendingDown,
   DollarSign,
   AlertTriangle,
-  Calendar,
-  Package,
-  BarChart3,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
@@ -28,8 +23,17 @@ import { FinancialComparisonChart } from "./financial-overview/FinancialComparis
 import { FinancialDataTable } from "./financial-overview/FinancialDataTable";
 import { FinancialComparisonTable } from "./financial-overview/FinancialComparisonTable";
 import { FinancialDataCards } from "./financial-overview/FinancialDataCards";
+import { FinancialSummaryCards } from "./financial-overview/FinancialSummaryCards";
 import { COMPARISON_METRIC_LABELS, getYtdForMetric, orderMetrics, type ComparisonMetric } from "./financial-overview/comparisonUtils";
+import { FinancialJournalPanel } from "./financial-overview/FinancialJournalPanel";
+import { getJournalPointProps, useFinancialJournalEntries } from "./financial-overview/journal";
+import { buildJournalTooltipCallback } from "../charts/journalMarkers";
+import type { JournalEntryDto } from "../../api/generated/api-client";
 import { useScreenView } from '../../telemetry/useScreenView';
+
+const NO_JOURNAL_ENTRIES: JournalEntryDto[] = [];
+const BALANCE_LINE_COLOR = "rgb(59, 130, 246)";
+const TOTAL_BALANCE_LINE_COLOR = "rgb(245, 158, 11)";
 
 const FinancialOverview: React.FC = () => {
   const [selectedPeriod, setSelectedPeriod] =
@@ -104,13 +108,28 @@ const FinancialOverview: React.FC = () => {
     viewMode === "comparison",
   );
 
+  const sortedData = React.useMemo(
+    () =>
+      [...(data?.data ?? [])].sort((a, b) => {
+        if (a.year !== b.year) return a.year - b.year;
+        return a.month - b.month;
+      }),
+    [data?.data],
+  );
+
+  const chartMonths = React.useMemo(
+    () => sortedData.map((item) => ({ year: item.year, month: item.month })),
+    [sortedData],
+  );
+
+  const journalQuery = useFinancialJournalEntries(
+    chartMonths,
+    viewMode === "timeline",
+  );
+  const journalEntries = journalQuery.data?.entries ?? NO_JOURNAL_ENTRIES;
+
   const chartData = React.useMemo(() => {
     if (!data?.data) return null;
-
-    const sortedData = [...data.data].sort((a, b) => {
-      if (a.year !== b.year) return a.year - b.year;
-      return a.month - b.month;
-    });
 
     const labels = sortedData.map((item) => item.monthYearDisplay);
     const incomeData = sortedData.map((item) => item.income);
@@ -144,11 +163,12 @@ const FinancialOverview: React.FC = () => {
         label: "Účetní bilance",
         type: "line" as const,
         data: balanceData,
-        borderColor: "rgb(59, 130, 246)",
+        borderColor: BALANCE_LINE_COLOR,
         backgroundColor: "rgba(59, 130, 246, 0.1)",
         fill: false,
         tension: 0.1,
         borderWidth: 3,
+        ...getJournalPointProps(chartMonths, journalEntries, BALANCE_LINE_COLOR),
       },
     ];
 
@@ -166,17 +186,18 @@ const FinancialOverview: React.FC = () => {
           label: "Celková bilance (vč. skladu)",
           type: "line" as const,
           data: totalBalanceData,
-          borderColor: "rgb(245, 158, 11)",
+          borderColor: TOTAL_BALANCE_LINE_COLOR,
           backgroundColor: "rgba(245, 158, 11, 0.1)",
           fill: false,
           tension: 0.1,
           borderWidth: 4,
+          ...getJournalPointProps(chartMonths, journalEntries, TOTAL_BALANCE_LINE_COLOR),
         },
       );
     }
 
     return { labels, datasets } as ChartData<"bar">;
-  }, [data?.data, includeStockData]);
+  }, [data?.data, sortedData, chartMonths, journalEntries, includeStockData]);
 
   const chartOptions: ChartOptions<"bar"> = React.useMemo(
     () => ({
@@ -198,6 +219,7 @@ const FinancialOverview: React.FC = () => {
             label: function (context) {
               return `${context.dataset.label}: ${formatCurrency(context.parsed.y ?? 0)}`;
             },
+            ...buildJournalTooltipCallback(chartMonths, journalEntries),
           },
         },
       },
@@ -223,7 +245,7 @@ const FinancialOverview: React.FC = () => {
       },
       interaction: { intersect: false, mode: "index" },
     }),
-    [isMobile],
+    [isMobile, chartMonths, journalEntries],
   );
 
   const activeLoading = viewMode === "comparison" ? isComparisonLoading : isLoading;
@@ -357,153 +379,10 @@ const FinancialOverview: React.FC = () => {
 
         {/* Summary Cards */}
         {viewMode === "timeline" && data?.summary && (
-          <div
-            className={`grid grid-cols-2 md:grid-cols-2 ${includeStockData ? "xl:grid-cols-6" : "lg:grid-cols-4"} gap-4 mb-6`}
-          >
-            <div className="bg-white dark:bg-graphite-surface overflow-hidden shadow dark:shadow-soft-dark rounded-lg">
-              <div className="p-3">
-                <div className="flex items-center">
-                  <div className="flex-shrink-0">
-                    <TrendingUp className="h-5 w-5 text-emerald-400" />
-                  </div>
-                  <div className="ml-3 w-0 flex-1">
-                    <dl>
-                      <dt className="text-xs font-medium text-gray-500 dark:text-graphite-muted truncate">
-                        Celkové příjmy
-                      </dt>
-                      <dd className="text-sm font-medium text-gray-900 dark:text-graphite-text">
-                        {formatCurrency(data.summary.totalIncome)}
-                      </dd>
-                    </dl>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-graphite-surface overflow-hidden shadow dark:shadow-soft-dark rounded-lg">
-              <div className="p-3">
-                <div className="flex items-center">
-                  <div className="flex-shrink-0">
-                    <TrendingDown className="h-5 w-5 text-red-400" />
-                  </div>
-                  <div className="ml-3 w-0 flex-1">
-                    <dl>
-                      <dt className="text-xs font-medium text-gray-500 dark:text-graphite-muted truncate">
-                        Celkové náklady
-                      </dt>
-                      <dd className="text-sm font-medium text-gray-900 dark:text-graphite-text">
-                        {formatCurrency(data.summary.totalExpenses)}
-                      </dd>
-                    </dl>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-graphite-surface overflow-hidden shadow dark:shadow-soft-dark rounded-lg">
-              <div className="p-3">
-                <div className="flex items-center">
-                  <div className="flex-shrink-0">
-                    <DollarSign
-                      className={`h-5 w-5 ${data.summary.totalBalance >= 0 ? "text-emerald-400" : "text-red-400"}`}
-                    />
-                  </div>
-                  <div className="ml-3 w-0 flex-1">
-                    <dl>
-                      <dt className="text-xs font-medium text-gray-500 dark:text-graphite-muted truncate">
-                        Účetní bilance
-                      </dt>
-                      <dd
-                        className={`text-sm font-medium ${data.summary.totalBalance >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}
-                      >
-                        {formatCurrency(data.summary.totalBalance)}
-                      </dd>
-                    </dl>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-graphite-surface overflow-hidden shadow dark:shadow-soft-dark rounded-lg">
-              <div className="p-3">
-                <div className="flex items-center">
-                  <div className="flex-shrink-0">
-                    <Calendar
-                      className={`h-5 w-5 ${data.summary.averageMonthlyBalance >= 0 ? "text-blue-400" : "text-red-400"}`}
-                    />
-                  </div>
-                  <div className="ml-3 w-0 flex-1">
-                    <dl>
-                      <dt className="text-xs font-medium text-gray-500 dark:text-graphite-muted truncate">
-                        Průměrná měsíční bilance
-                      </dt>
-                      <dd
-                        className={`text-sm font-medium ${data.summary.averageMonthlyBalance >= 0 ? "text-blue-600 dark:text-blue-400" : "text-red-600 dark:text-red-400"}`}
-                      >
-                        {formatCurrency(data.summary.averageMonthlyBalance)}
-                      </dd>
-                    </dl>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {includeStockData && data.summary.stockSummary && (
-              <>
-                <div className="bg-white dark:bg-graphite-surface overflow-hidden shadow dark:shadow-soft-dark rounded-lg">
-                  <div className="p-3">
-                    <div className="flex items-center">
-                      <div className="flex-shrink-0">
-                        <Package
-                          className={`h-5 w-5 ${data.summary.stockSummary.totalStockValueChange && data.summary.stockSummary.totalStockValueChange >= 0 ? "text-purple-400" : "text-orange-400"}`}
-                        />
-                      </div>
-                      <div className="ml-3 w-0 flex-1">
-                        <dl>
-                          <dt className="text-xs font-medium text-gray-500 dark:text-graphite-muted truncate">
-                            Změna hodnoty skladu
-                          </dt>
-                          <dd
-                            className={`text-sm font-medium ${data.summary.stockSummary.totalStockValueChange && data.summary.stockSummary.totalStockValueChange >= 0 ? "text-purple-600 dark:text-purple-400" : "text-orange-600 dark:text-amber-400"}`}
-                          >
-                            {formatCurrency(
-                              data.summary.stockSummary.totalStockValueChange || 0,
-                            )}
-                          </dd>
-                        </dl>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-white dark:bg-graphite-surface overflow-hidden shadow dark:shadow-soft-dark rounded-lg">
-                  <div className="p-3">
-                    <div className="flex items-center">
-                      <div className="flex-shrink-0">
-                        <BarChart3
-                          className={`h-5 w-5 ${data.summary.stockSummary.totalBalanceWithStock && data.summary.stockSummary.totalBalanceWithStock >= 0 ? "text-emerald-400" : "text-red-400"}`}
-                        />
-                      </div>
-                      <div className="ml-3 w-0 flex-1">
-                        <dl>
-                          <dt className="text-xs font-medium text-gray-500 dark:text-graphite-muted truncate">
-                            Celková bilance vč. skladu
-                          </dt>
-                          <dd
-                            className={`text-sm font-medium ${data.summary.stockSummary.totalBalanceWithStock && data.summary.stockSummary.totalBalanceWithStock >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}
-                          >
-                            {formatCurrency(
-                              data.summary.stockSummary.totalBalanceWithStock || 0,
-                            )}
-                          </dd>
-                        </dl>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
+          <FinancialSummaryCards
+            summary={data.summary}
+            includeStockData={includeStockData}
+          />
         )}
 
         {/* Chart */}
@@ -512,6 +391,15 @@ const FinancialOverview: React.FC = () => {
             chartData={chartData}
             chartOptions={chartOptions}
             title={`Finanční přehled - ${getPeriodLabel(selectedPeriod)}${includeStockData ? " (včetně skladu)" : ""}`}
+          />
+        )}
+
+        {/* Journal entries */}
+        {viewMode === "timeline" && chartData && (
+          <FinancialJournalPanel
+            entries={journalEntries}
+            isLoading={journalQuery.isLoading}
+            isError={journalQuery.isError}
           />
         )}
 

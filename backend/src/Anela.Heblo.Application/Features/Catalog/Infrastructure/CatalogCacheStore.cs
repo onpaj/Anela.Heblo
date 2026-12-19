@@ -1,3 +1,5 @@
+using Anela.Heblo.Domain.Features.Catalog.Eshop;
+using System.Collections.Concurrent;
 using Anela.Heblo.Domain.Features.Catalog;
 using Anela.Heblo.Domain.Features.Catalog.Attributes;
 using Anela.Heblo.Domain.Features.Catalog.ConsumedMaterials;
@@ -18,6 +20,7 @@ public sealed class CatalogCacheStore
 {
     private const string CurrentCatalogCacheKey = "CatalogData_Current";
     private const string StaleCatalogCacheKey = "CatalogData_Stale";
+    private const string StaleCatalogCompleteKey = "CatalogData_StaleComplete";
     private const string CacheUpdateTimeKey = "CatalogData_LastUpdate";
     private const string LastMergeDateTimeKey = "LastMergeDateTime";
 
@@ -33,6 +36,7 @@ public sealed class CatalogCacheStore
     private const string CachedPlannedDataKey = "CachedPlannedData";
     private const string CachedErpStockDataKey = "CachedErpStockData";
     private const string CachedEshopStockDataKey = "CachedEshopStockData";
+    private const string CachedEshopProductDataKey = "CachedEshopProductData";
     private const string CachedPurchaseHistoryDataKey = "CachedPurchaseHistoryData";
     private const string CachedManufactureHistoryDataKey = "CachedManufactureHistoryData";
     private const string CachedConsumedDataKey = "CachedConsumedData";
@@ -43,6 +47,34 @@ public sealed class CatalogCacheStore
     private const string CachedEshopUrlDataKey = "CachedEshopUrlData";
     private const string CachedManufactureDifficultySettingsDataKey = "CachedManufactureDifficultySettingsData";
 
+    /// <summary>
+    /// The source caches a merged aggregate is wrong without - not merely sparse. A merge that runs
+    /// before one of these has ever loaded yields aggregates with silently empty history (an empty
+    /// SalesHistory zeroes every product's M2 sales cost, for instance), so such a merge must not be
+    /// granted the CacheValidityPeriod stamp - consumers would treat it as authoritative for hours.
+    /// Decorative sources (prices, URLs, attributes, lots) are deliberately absent: they change no
+    /// computed figure, so gating on them would only widen the window in which the cache is unstamped.
+    ///
+    /// CachedConsumedData is the deliberate borderline case. It loads on the same pattern as the
+    /// histories below and an empty ConsumedHistory is equally silent, but it feeds only display
+    /// (GetCatalogDetail, GetProductStatistics) and purchase-planning consumption rates
+    /// (PurchaseMaterialCatalogAdapter.GetConsumed) - no cost pool. It is left out to keep this
+    /// guard scoped to the costing bug it was added for; widening it to purchase planning is a
+    /// separate, deliberate decision.
+    ///
+    /// Every source listed here must be a tier 1 refresh task (see CatalogModule), or the cost
+    /// providers in tier 2 would read an unstamped cache that this guard then refuses to re-merge.
+    /// </summary>
+    private static readonly IReadOnlyList<string> RequiredSourceKeys = new[]
+    {
+        CachedErpStockDataKey,
+        CachedSalesDataKey,
+        CachedPurchaseHistoryDataKey,
+        CachedManufactureHistoryDataKey,
+    };
+
+    private const string LoadDateSuffix = "_LoadDate";
+
     private readonly IMemoryCache _cache;
     private readonly TimeProvider _timeProvider;
     private readonly IOptions<CatalogCacheOptions> _cacheOptions;
@@ -50,6 +82,16 @@ public sealed class CatalogCacheStore
     private readonly ILogger<CatalogCacheStore> _logger;
 
     private readonly SemaphoreSlim _cacheReplacementSemaphore = new(1, 1);
+
+    /// <summary>
+    /// Sources loaded at least once in this process. Deliberately NOT stored in the shared
+    /// IMemoryCache: this is process state, not cached data, and a cache entry could be evicted
+    /// under a future SizeLimit/Compact - which would silently de-stamp the catalog forever.
+    /// Also deliberately separate from the load date, which expires after CacheValidityPeriod:
+    /// the merge guard asks "was this ever loaded", not "is it fresh", so a source outage cannot
+    /// turn every read into a re-merge.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, bool> _everLoadedSources = new();
 
     /// <summary>
     /// Guards read-modify-write access to the ERP stock and lots source caches. Every other
@@ -123,10 +165,29 @@ public sealed class CatalogCacheStore
             {
                 var staleExpiry = _cacheOptions.Value.StaleDataRetentionPeriod;
                 _cache.Set(StaleCatalogCacheKey, currentCache, staleExpiry);
+
+                // Remember whether the snapshot being demoted was itself merged from complete
+                // sources - it carried a validity stamp exactly when it was. Read back before the
+                // stamp below is rewritten for the incoming data.
+                _cache.Set(StaleCatalogCompleteKey, _cache.TryGetValue(CacheUpdateTimeKey, out _), staleExpiry);
             }
 
             _cache.Set(CurrentCatalogCacheKey, newData);
-            _cache.Set(CacheUpdateTimeKey, _timeProvider.GetUtcNow().DateTime);
+
+            var missingSources = GetMissingRequiredSources();
+            if (missingSources.Count == 0)
+            {
+                _cache.Set(CacheUpdateTimeKey, _timeProvider.GetUtcNow().DateTime);
+            }
+            else
+            {
+                // Serve the data, but withhold validity so the next read re-merges once the
+                // missing sources have landed instead of trusting this merge for hours.
+                _cache.Remove(CacheUpdateTimeKey);
+                _logger.LogWarning(
+                    "Merged catalog cache installed without a validity stamp - these sources have never loaded: {MissingSources}. It will be re-merged on the next read.",
+                    string.Join(", ", missingSources));
+            }
 
             _logger.LogDebug("Cache updated atomically with {ProductCount} products", newData.Count);
         }
@@ -160,6 +221,15 @@ public sealed class CatalogCacheStore
     public List<CatalogAggregate>? TryGetStale() =>
         _cache.Get<List<CatalogAggregate>>(StaleCatalogCacheKey);
 
+    /// <summary>
+    /// Stale catalog data, but only when the demoted snapshot was itself merged from complete
+    /// sources. A stale snapshot built before its sources loaded carries the same silently empty
+    /// history that <see cref="RequiredSourceKeys"/> guards the current snapshot against, so it
+    /// must not be served as a fallback either.
+    /// </summary>
+    public List<CatalogAggregate>? TryGetCompleteStale() =>
+        _cache.Get<bool?>(StaleCatalogCompleteKey) == true ? TryGetStale() : null;
+
     #region Per-Source Data Accessors
 
     public IList<CatalogSaleRecord> GetSalesData() =>
@@ -187,7 +257,10 @@ public sealed class CatalogCacheStore
 
     public void SetCatalogAttributesData(IList<CatalogAttributes> value)
     {
-        _cache.Set(CachedCatalogAttributesDataKey, value);
+        lock (_sourceCacheLock)
+        {
+            _cache.Set(CachedCatalogAttributesDataKey, value);
+        }
         InvalidateSourceData(CachedCatalogAttributesDataKey);
         SetLoadDateInCache(CachedCatalogAttributesDataKey);
     }
@@ -273,6 +346,16 @@ public sealed class CatalogCacheStore
         _cache.Set(CachedEshopStockDataKey, value);
         InvalidateSourceData(CachedEshopStockDataKey);
         SetLoadDateInCache(CachedEshopStockDataKey);
+    }
+
+    public IList<EshopProduct> GetEshopProductData() =>
+        _cache.Get<List<EshopProduct>>(CachedEshopProductDataKey) ?? new List<EshopProduct>();
+
+    public void SetEshopProductData(IList<EshopProduct> value)
+    {
+        _cache.Set(CachedEshopProductDataKey, value);
+        InvalidateSourceData(CachedEshopProductDataKey);
+        SetLoadDateInCache(CachedEshopProductDataKey);
     }
 
     public IList<CatalogPurchaseRecord> GetPurchaseHistoryData() =>
@@ -384,7 +467,8 @@ public sealed class CatalogCacheStore
     /// <param name="productCode">Product the stock taking was submitted for.</param>
     /// <param name="newStock">New ERP stock level as confirmed by the ERP.</param>
     /// <param name="lots">Freshly loaded lots for the product, or null to leave lots untouched.</param>
-    public async Task ApplyErpStockTakingAsync(string productCode, decimal newStock, IReadOnlyList<CatalogLot>? lots)
+    /// <param name="record">Stock taking record to append to the cached aggregates' history (idempotent by Id), or null to leave history untouched.</param>
+    public async Task ApplyErpStockTakingAsync(string productCode, decimal newStock, IReadOnlyList<CatalogLot>? lots, StockTakingRecord? record = null)
     {
         if (string.IsNullOrWhiteSpace(productCode))
         {
@@ -399,12 +483,13 @@ public sealed class CatalogCacheStore
             ApplyStockTakingToLotsSource(productCode, lots);
         }
 
-        // Same guard the merge uses, so a merge completing mid-patch is not reverted either.
+        // Same guard the replacement uses. A merge already in flight can still install a list built from
+        // the old flag, so a debounced merge is scheduled below to converge.
         await _cacheReplacementSemaphore.WaitAsync();
         try
         {
-            ApplyStockTakingToMergedCache(CurrentCatalogCacheKey, productCode, newStock, lots);
-            ApplyStockTakingToMergedCache(StaleCatalogCacheKey, productCode, newStock, lots);
+            ApplyStockTakingToMergedCache(CurrentCatalogCacheKey, productCode, newStock, lots, record);
+            ApplyStockTakingToMergedCache(StaleCatalogCacheKey, productCode, newStock, lots, record);
         }
         finally
         {
@@ -469,7 +554,8 @@ public sealed class CatalogCacheStore
         string cacheKey,
         string productCode,
         decimal newStock,
-        IReadOnlyList<CatalogLot>? lots)
+        IReadOnlyList<CatalogLot>? lots,
+        StockTakingRecord? record)
     {
         var products = _cache.Get<List<CatalogAggregate>>(cacheKey);
         if (products == null)
@@ -489,6 +575,12 @@ public sealed class CatalogCacheStore
         // copies Stock, so writing to the clone's Stock cannot reach the cached instance.
         var patched = products[index].Clone();
         patched.Stock.Erp = newStock;
+
+        // Clone() copies the history list, so appending cannot reach the cached instance.
+        if (record != null && patched.StockTakingHistory.All(r => r.Id != record.Id))
+        {
+            patched.StockTakingHistory.Add(record);
+        }
 
         if (lots != null)
         {
@@ -510,11 +602,100 @@ public sealed class CatalogCacheStore
 
     #endregion
 
+    #region ND Write-Back
+
+    /// <summary>
+    /// Applies an ND flag that the ERP has just accepted to the merged catalog cache AND to
+    /// the attributes source cache, for a single product and without scheduling a merge.
+    ///
+    /// The flag only reaches the merged catalog through a catalog-wide merge that runs after a
+    /// debounce, so without this the UI refetch right after a toggle reads the old value. Patching
+    /// the source cache as well keeps the next merge from reverting it.
+    /// </summary>
+    public async Task ApplyNdAsync(string productCode, bool isNd)
+    {
+        if (string.IsNullOrWhiteSpace(productCode))
+        {
+            throw new ArgumentException("Product code is required", nameof(productCode));
+        }
+
+        lock (_sourceCacheLock)
+        {
+            ApplyNdToAttributesSource(productCode, isNd);
+        }
+
+        // Same guard the merge uses, so a merge completing mid-patch is not reverted either.
+        await _cacheReplacementSemaphore.WaitAsync();
+        try
+        {
+            ApplyNdToMergedCache(CurrentCatalogCacheKey, productCode, isNd);
+            ApplyNdToMergedCache(StaleCatalogCacheKey, productCode, isNd);
+        }
+        finally
+        {
+            _cacheReplacementSemaphore.Release();
+        }
+
+        _mergeScheduler.ScheduleMerge("NdWriteBack");
+
+        _logger.LogInformation("Applied ND flag to catalog caches for {ProductCode}: {IsNd}", productCode, isNd);
+    }
+
+    private void ApplyNdToAttributesSource(string productCode, bool isNd)
+    {
+        var current = _cache.Get<List<CatalogAttributes>>(CachedCatalogAttributesDataKey);
+        var index = current?.FindIndex(a => a.ProductCode == productCode) ?? -1;
+        if (current == null || index < 0)
+        {
+            // A product whose only attribute row is the Top flag is absent from the attributes query.
+            // MergeAttributes skips it, so the merge keeps the merged aggregate's (patched) value, and
+            // the next attributes refresh picks the new row up.
+            return;
+        }
+
+        var replacement = current[index].Clone();
+        replacement.IsNd = isNd;
+
+        var updated = new List<CatalogAttributes>(current) { [index] = replacement };
+
+        // Re-set without InvalidateSourceData or a new load date: the merged cache is patched
+        // directly, and this is not a fresh load from the ERP.
+        _cache.Set(CachedCatalogAttributesDataKey, updated);
+    }
+
+    private void ApplyNdToMergedCache(string cacheKey, string productCode, bool isNd)
+    {
+        var products = _cache.Get<List<CatalogAggregate>>(cacheKey);
+        var index = products?.FindIndex(p => p.ProductCode == productCode) ?? -1;
+        if (products == null || index < 0)
+        {
+            return;
+        }
+
+        // Never mutate an aggregate that is live in the cache - see ApplyStockTakingToMergedCache.
+        // Clone() copies Properties, so writing to the clone cannot reach the cached instance.
+        var patched = products[index].Clone();
+        patched.Properties.IsNd = isNd;
+
+        var updated = new List<CatalogAggregate>(products) { [index] = patched };
+
+        if (cacheKey == StaleCatalogCacheKey)
+        {
+            // Re-setting drops the entry's expiry, so reapply it.
+            _cache.Set(cacheKey, updated, _cacheOptions.Value.StaleDataRetentionPeriod);
+            return;
+        }
+
+        _cache.Set(cacheKey, updated);
+    }
+
+    #endregion
+
     /// <summary>
     /// Gets the load date for a specific data source.
     /// </summary>
     public DateTime? GetLoadDateFromCache(string dataKey) =>
-        _cache.Get<DateTime?>($"{dataKey}_LoadDate");
+        _cache.Get<DateTime?>($"{dataKey}{LoadDateSuffix}");
 
     /// <summary>
     /// Gets the last merge operation timestamp.
@@ -556,6 +737,21 @@ public sealed class CatalogCacheStore
         {
             AbsoluteExpirationRelativeToNow = _cacheOptions.Value.CacheValidityPeriod
         };
-        _cache.Set($"{dataKey}_LoadDate", loadDate, cacheOptions);
+        _cache.Set($"{dataKey}{LoadDateSuffix}", loadDate, cacheOptions);
+        _everLoadedSources[dataKey] = true;
     }
+
+    /// <summary>
+    /// True once every required source has been loaded at least once, i.e. once a merge can
+    /// produce an authoritative aggregate. See <see cref="RequiredSourceKeys"/>.
+    /// </summary>
+    public bool AreRequiredSourcesLoaded() => GetMissingRequiredSources().Count == 0;
+
+    /// <summary>
+    /// Required sources that have never been loaded in this process. See <see cref="RequiredSourceKeys"/>.
+    /// </summary>
+    private List<string> GetMissingRequiredSources() =>
+        RequiredSourceKeys
+            .Where(key => !_everLoadedSources.ContainsKey(key))
+            .ToList();
 }

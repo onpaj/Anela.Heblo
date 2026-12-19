@@ -370,6 +370,10 @@ internal sealed class NoOpSmartsuppRepository : ISmartsuppRepository
         SmartsuppConversationStatus status, int page, int pageSize, CancellationToken cancellationToken) =>
         Task.FromResult((new List<SmartsuppConversation>(), 0));
 
+    public Task<List<SettledConversationRef>> ListSettledConversationRefsAsync(
+        DateTime lastMessageBeforeUtc, CancellationToken cancellationToken) =>
+        Task.FromResult(new List<SettledConversationRef>());
+
     public Task<SmartsuppConversation?> GetConversationAsync(string id, CancellationToken cancellationToken) =>
         Task.FromResult<SmartsuppConversation?>(null);
 

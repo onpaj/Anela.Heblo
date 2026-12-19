@@ -3,15 +3,14 @@ using Anela.Heblo.Application.Features.Logistics.Contracts;
 using Anela.Heblo.Application.Features.Logistics.Contracts.Models;
 using Anela.Heblo.Application.Features.Logistics.UseCases.GiftPackageManufacture.Contracts;
 using Anela.Heblo.Domain.Features.Logistics.GiftPackageManufacture;
-using Anela.Heblo.Domain.Features.Manufacture;
 using AutoMapper;
 using Microsoft.Extensions.Logging;
 
 namespace Anela.Heblo.Application.Features.Logistics.UseCases.GiftPackageManufacture.Services;
 
-public class GiftPackageManufactureService : IGiftPackageManufactureService
+public class GiftPackageManufactureService : IGiftPackageManufactureService, IGiftPackageQueryService
 {
-    private readonly IManufactureClient _manufactureClient;
+    private readonly IGiftPackageBomSource _bomSource;
     private readonly IGiftPackageManufactureRepository _giftPackageRepository;
     private readonly ILogisticsCatalogSource _catalogSource;
     private readonly ILogisticsStockOperationService _stockOperationService;
@@ -20,7 +19,7 @@ public class GiftPackageManufactureService : IGiftPackageManufactureService
     private readonly ILogger<GiftPackageManufactureService> _logger;
 
     public GiftPackageManufactureService(
-        IManufactureClient manufactureClient,
+        IGiftPackageBomSource bomSource,
         IGiftPackageManufactureRepository giftPackageRepository,
         ILogisticsCatalogSource catalogSource,
         ILogisticsStockOperationService stockOperationService,
@@ -28,7 +27,7 @@ public class GiftPackageManufactureService : IGiftPackageManufactureService
         TimeProvider timeProvider,
         ILogger<GiftPackageManufactureService> logger)
     {
-        _manufactureClient = manufactureClient;
+        _bomSource = bomSource;
         _giftPackageRepository = giftPackageRepository;
         _catalogSource = catalogSource;
         _stockOperationService = stockOperationService;
@@ -100,10 +99,10 @@ public class GiftPackageManufactureService : IGiftPackageManufactureService
             Ingredients = new List<GiftPackageIngredientDto>()
         };
 
-        // Load BOM (Bill of Materials) from manufacture repository
-        var productParts = await _manufactureClient.GetSetPartsAsync(giftPackageCode, cancellationToken);
+        // Load BOM (Bill of Materials) via IGiftPackageBomSource
+        var productParts = await _bomSource.GetSetPartsAsync(giftPackageCode, cancellationToken);
 
-        // Map ProductPart objects to GiftPackageIngredientDto with stock data
+        // Map LogisticsGiftPackagePart objects to GiftPackageIngredientDto with stock data
         var ingredientCodes = productParts.Select(p => p.ProductCode).Distinct().ToList();
         var ingredientCatalog = await _catalogSource.GetCatalogItemsAsync(ingredientCodes, cancellationToken);
 
@@ -117,7 +116,10 @@ public class GiftPackageManufactureService : IGiftPackageManufactureService
                 ProductCode = part.ProductCode,
                 ProductName = part.ProductName,
                 RequiredQuantity = part.Amount,
-                AvailableStock = (double)(ingredientItem?.AvailableStock ?? 0),
+                // Warehouse stock only. Goods in transport or in the manufacture warehouse cannot be
+                // picked for a gift package, and counting them here is what let the warehouse go
+                // negative: consumption below is booked against the warehouse.
+                AvailableStock = (double)(ingredientItem?.WarehouseStock ?? 0),
                 Image = ingredientItem?.Image
             };
 
@@ -137,65 +139,127 @@ public class GiftPackageManufactureService : IGiftPackageManufactureService
         string userName,
         CancellationToken cancellationToken = default)
     {
-        // Create the manufacture log
-        var manufactureLog = new GiftPackageManufactureLog(
-            giftPackageCode,
-            quantity,
-            allowStockOverride,
-            _timeProvider.GetUtcNow().DateTime,
-            userName);
-
-        // CRITICAL: Save the log FIRST to get the ID for DocumentNumber
-        await _giftPackageRepository.AddAsync(manufactureLog);
-        await _giftPackageRepository.SaveChangesAsync(cancellationToken);
-
-        _logger.LogInformation("Created GiftPackageManufactureLog {LogId} for {GiftPackageCode}, quantity: {Quantity}",
-            manufactureLog.Id, giftPackageCode, quantity);
-
-        // Add consumed items - get detailed info with ingredients
-        var giftPackage = await GetGiftPackageDetailAsync(giftPackageCode, 1.0m, null, null, cancellationToken);
-
-        // Stock-up for each ingredient (negative amounts = consumption)
-        foreach (var ingredient in giftPackage.Ingredients ?? new List<GiftPackageIngredientDto>())
+        if (quantity <= 0)
         {
-            var consumedQuantity = (int)(ingredient.RequiredQuantity * quantity);
-            manufactureLog.AddConsumedItem(ingredient.ProductCode, consumedQuantity);
-
-            // DocumentNumber format: GPM-{logId:000000}-{productCode}
-            var documentNumber = $"GPM-{manufactureLog.Id:000000}-{ingredient.ProductCode}";
-
-            _logger.LogDebug("Creating stock-down operation: {DocumentNumber} - {ProductCode}, Amount: {Amount}",
-                documentNumber, ingredient.ProductCode, -consumedQuantity);
-
-            await _stockOperationService.CreateOperationAsync(
-                documentNumber,
-                ingredient.ProductCode,
-                -consumedQuantity,  // Negative = consumption
-                LogisticsStockOperationSource.GiftPackageManufacture,
-                manufactureLog.Id,
-                cancellationToken);
-
-            _logger.LogDebug("Created stock operation: {DocumentNumber}", documentNumber);
+            throw new ArgumentOutOfRangeException(nameof(quantity), quantity, "Množství musí být větší než 0");
         }
 
-        // Stock-up for output product (positive amount = production)
-        var outputDocNumber = $"GPM-{manufactureLog.Id:000000}-{giftPackageCode}";
+        // Fetch BOM/ingredient detail BEFORE opening the transaction: this calls out to
+        // IGiftPackageBomSource/ILogisticsCatalogSource (other modules) and must not hold a
+        // DB transaction open across those cross-module reads.
+        var giftPackage = await GetGiftPackageDetailAsync(giftPackageCode, 1.0m, null, null, cancellationToken);
 
-        _logger.LogDebug("Creating output product stock-up operation: {DocumentNumber} - {ProductCode}, Amount: {Amount}",
-            outputDocNumber, giftPackageCode, quantity);
+        if (!allowStockOverride)
+        {
+            EnsureIngredientsAreInStock(giftPackage, quantity);
+        }
 
-        await _stockOperationService.CreateOperationAsync(
-            outputDocNumber,
-            giftPackageCode,
-            quantity,  // Positive = production
-            LogisticsStockOperationSource.GiftPackageManufacture,
-            manufactureLog.Id,
-            cancellationToken);
+        // Cross-repository note: ExecuteInTransactionAsync is opened via _giftPackageRepository,
+        // but it also covers writes made through _stockOperationService (IStockUpOperationRepository)
+        // because both share the same Scoped ApplicationDbContext in this DI scope. If Phase 2 gives
+        // each module its own DbContext, this call site must be re-examined.
+        return await _giftPackageRepository.ExecuteInTransactionAsync(async ct =>
+        {
+            // Create the manufacture log
+            var manufactureLog = new GiftPackageManufactureLog(
+                giftPackageCode,
+                quantity,
+                allowStockOverride,
+                _timeProvider.GetUtcNow().DateTime,
+                userName);
 
-        _logger.LogInformation("Successfully completed GiftPackageManufacture {LogId} for {GiftPackageCode}",
-            manufactureLog.Id, giftPackageCode);
+            // CRITICAL: Save the log FIRST to get the ID for DocumentNumber
+            await _giftPackageRepository.AddAsync(manufactureLog, ct);
+            await _giftPackageRepository.SaveChangesAsync(ct);
 
-        return _mapper.Map<GiftPackageManufactureDto>(manufactureLog);
+            _logger.LogInformation("Created GiftPackageManufactureLog {LogId} for {GiftPackageCode}, quantity: {Quantity}",
+                manufactureLog.Id, giftPackageCode, quantity);
+
+            // Stock-up for each ingredient (negative amounts = consumption)
+            foreach (var ingredient in giftPackage.Ingredients ?? new List<GiftPackageIngredientDto>())
+            {
+                var consumedQuantity = ConsumedQuantity(ingredient, quantity);
+                manufactureLog.AddConsumedItem(ingredient.ProductCode, consumedQuantity);
+
+                // DocumentNumber format: GPM-{logId:000000}-{productCode}
+                var documentNumber = $"GPM-{manufactureLog.Id:000000}-{ingredient.ProductCode}";
+
+                _logger.LogDebug("Creating stock-down operation: {DocumentNumber} - {ProductCode}, Amount: {Amount}",
+                    documentNumber, ingredient.ProductCode, -consumedQuantity);
+
+                await _stockOperationService.CreateOperationAsync(
+                    documentNumber,
+                    ingredient.ProductCode,
+                    -consumedQuantity,  // Negative = consumption
+                    LogisticsStockOperationSource.GiftPackageManufacture,
+                    manufactureLog.Id,
+                    ct);
+
+                _logger.LogDebug("Created stock operation: {DocumentNumber}", documentNumber);
+            }
+
+            // Stock-up for output product (positive amount = production)
+            var outputDocNumber = $"GPM-{manufactureLog.Id:000000}-{giftPackageCode}";
+
+            _logger.LogDebug("Creating output product stock-up operation: {DocumentNumber} - {ProductCode}, Amount: {Amount}",
+                outputDocNumber, giftPackageCode, quantity);
+
+            await _stockOperationService.CreateOperationAsync(
+                outputDocNumber,
+                giftPackageCode,
+                quantity,  // Positive = production
+                LogisticsStockOperationSource.GiftPackageManufacture,
+                manufactureLog.Id,
+                ct);
+
+            _logger.LogInformation("Successfully completed GiftPackageManufacture {LogId} for {GiftPackageCode}",
+                manufactureLog.Id, giftPackageCode);
+
+            return _mapper.Map<GiftPackageManufactureDto>(manufactureLog);
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Quantity of one ingredient consumed by a manufacture run. Validation and the stock-down
+    /// operation must agree exactly, so both go through here.
+    /// </summary>
+    private static int ConsumedQuantity(GiftPackageIngredientDto ingredient, int quantity) =>
+        (int)(ingredient.RequiredQuantity * quantity);
+
+    /// <summary>
+    /// Refuses a run that would consume more than the warehouse holds. The frontend greys out the
+    /// button, but that check alone loses to a stale page, a double submit or a direct API call -
+    /// and the resulting stock-down operations take the warehouse negative.
+    /// <para>
+    /// Best effort, not a lock: stock is read from the catalog cache before the transaction opens
+    /// and nothing re-validates inside it, so two concurrent runs draining the same ingredient can
+    /// both pass. Closing that needs a compare-and-decrement on the authoritative stock source,
+    /// which the stock-up ledger does not offer today.
+    /// </para>
+    /// </summary>
+    private static void EnsureIngredientsAreInStock(GiftPackageDto giftPackage, int quantity)
+    {
+        var shortages = (giftPackage.Ingredients ?? new List<GiftPackageIngredientDto>())
+            .Select(ingredient => new
+            {
+                ingredient.ProductCode,
+                ingredient.ProductName,
+                Required = ConsumedQuantity(ingredient, quantity),
+                Available = ingredient.AvailableStock,
+            })
+            .Where(x => x.Required > x.Available)
+            .ToList();
+
+        if (shortages.Count == 0)
+        {
+            return;
+        }
+
+        var detail = string.Join("; ", shortages.Select(
+            x => $"{x.ProductName} ({x.ProductCode}): potřeba {x.Required} ks, skladem {x.Available:0.##} ks"));
+
+        throw new InsufficientStockException(
+            $"Nelze vyrobit {quantity} ks - nedostatek zásob na skladě. {detail}");
     }
 
     public async Task<GiftPackageDisassemblyDto> DisassembleGiftPackageAsync(
@@ -220,75 +284,80 @@ public class GiftPackageManufactureService : IGiftPackageManufactureService
                 $"Nelze rozebrat {quantity} ks. Dostupné množství: {giftPackage.AvailableStock} ks");
         }
 
-        // 2. Create log entry with OperationType.Disassembly
-        var disassemblyLog = new GiftPackageManufactureLog(
-            giftPackageCode,
-            quantity,
-            _timeProvider.GetUtcNow().DateTime,
-            userName,
-            GiftPackageOperationType.Disassembly);
-
-        // CRITICAL: Save the log FIRST to get the ID for DocumentNumber
-        await _giftPackageRepository.AddAsync(disassemblyLog);
-        await _giftPackageRepository.SaveChangesAsync(cancellationToken);
-
-        _logger.LogInformation("Created GiftPackageDisassemblyLog {LogId} for {GiftPackageCode}, quantity: {Quantity}",
-            disassemblyLog.Id, giftPackageCode, quantity);
-
-        // 3. Stock-DOWN for finished product (negative amount)
-        var packageDocNumber = $"GPD-{disassemblyLog.Id:000000}-{giftPackageCode}";
-
-        _logger.LogDebug("Creating stock-down operation for package: {DocumentNumber} - {ProductCode}, Amount: {Amount}",
-            packageDocNumber, giftPackageCode, -quantity);
-
-        await _stockOperationService.CreateOperationAsync(
-            packageDocNumber,
-            giftPackageCode,
-            -quantity,  // Negative = removal from stock
-            LogisticsStockOperationSource.GiftPackageManufacture,
-            disassemblyLog.Id,
-            cancellationToken);
-
-        // 4. Stock-UP for each component (positive amounts)
-        var returnedComponents = new List<GiftPackageDisassemblyItemDto>();
-
-        foreach (var ingredient in giftPackage.Ingredients ?? new List<GiftPackageIngredientDto>())
+        // Cross-repository note: see CreateManufactureAsync above — same shared ApplicationDbContext
+        // caveat applies to this call site.
+        return await _giftPackageRepository.ExecuteInTransactionAsync(async ct =>
         {
-            var returnedQuantity = (int)(ingredient.RequiredQuantity * quantity);
-            disassemblyLog.AddConsumedItem(ingredient.ProductCode, returnedQuantity);
+            // 2. Create log entry with OperationType.Disassembly
+            var disassemblyLog = new GiftPackageManufactureLog(
+                giftPackageCode,
+                quantity,
+                _timeProvider.GetUtcNow().DateTime,
+                userName,
+                GiftPackageOperationType.Disassembly);
 
-            // DocumentNumber format: GPD-{logId:000000}-{productCode}
-            var documentNumber = $"GPD-{disassemblyLog.Id:000000}-{ingredient.ProductCode}";
+            // CRITICAL: Save the log FIRST to get the ID for DocumentNumber
+            await _giftPackageRepository.AddAsync(disassemblyLog, ct);
+            await _giftPackageRepository.SaveChangesAsync(ct);
 
-            _logger.LogDebug("Creating stock-up operation for component: {DocumentNumber} - {ProductCode}, Amount: {Amount}",
-                documentNumber, ingredient.ProductCode, returnedQuantity);
+            _logger.LogInformation("Created GiftPackageDisassemblyLog {LogId} for {GiftPackageCode}, quantity: {Quantity}",
+                disassemblyLog.Id, giftPackageCode, quantity);
+
+            // 3. Stock-DOWN for finished product (negative amount)
+            var packageDocNumber = $"GPD-{disassemblyLog.Id:000000}-{giftPackageCode}";
+
+            _logger.LogDebug("Creating stock-down operation for package: {DocumentNumber} - {ProductCode}, Amount: {Amount}",
+                packageDocNumber, giftPackageCode, -quantity);
 
             await _stockOperationService.CreateOperationAsync(
-                documentNumber,
-                ingredient.ProductCode,
-                returnedQuantity,  // Positive = return to stock
+                packageDocNumber,
+                giftPackageCode,
+                -quantity,  // Negative = removal from stock
                 LogisticsStockOperationSource.GiftPackageManufacture,
                 disassemblyLog.Id,
-                cancellationToken);
+                ct);
 
-            returnedComponents.Add(new GiftPackageDisassemblyItemDto
+            // 4. Stock-UP for each component (positive amounts)
+            var returnedComponents = new List<GiftPackageDisassemblyItemDto>();
+
+            foreach (var ingredient in giftPackage.Ingredients ?? new List<GiftPackageIngredientDto>())
             {
-                ProductCode = ingredient.ProductCode,
-                QuantityReturned = returnedQuantity
-            });
-        }
+                var returnedQuantity = ConsumedQuantity(ingredient, quantity);
+                disassemblyLog.AddConsumedItem(ingredient.ProductCode, returnedQuantity);
 
-        _logger.LogInformation("Successfully completed GiftPackageDisassembly {LogId} for {GiftPackageCode}",
-            disassemblyLog.Id, giftPackageCode);
+                // DocumentNumber format: GPD-{logId:000000}-{productCode}
+                var documentNumber = $"GPD-{disassemblyLog.Id:000000}-{ingredient.ProductCode}";
 
-        return new GiftPackageDisassemblyDto
-        {
-            GiftPackageCode = giftPackageCode,
-            QuantityDisassembled = quantity,
-            DisassembledAt = disassemblyLog.CreatedAt,
-            DisassembledBy = disassemblyLog.CreatedBy,
-            ReturnedComponents = returnedComponents
-        };
+                _logger.LogDebug("Creating stock-up operation for component: {DocumentNumber} - {ProductCode}, Amount: {Amount}",
+                    documentNumber, ingredient.ProductCode, returnedQuantity);
+
+                await _stockOperationService.CreateOperationAsync(
+                    documentNumber,
+                    ingredient.ProductCode,
+                    returnedQuantity,  // Positive = return to stock
+                    LogisticsStockOperationSource.GiftPackageManufacture,
+                    disassemblyLog.Id,
+                    ct);
+
+                returnedComponents.Add(new GiftPackageDisassemblyItemDto
+                {
+                    ProductCode = ingredient.ProductCode,
+                    QuantityReturned = returnedQuantity
+                });
+            }
+
+            _logger.LogInformation("Successfully completed GiftPackageDisassembly {LogId} for {GiftPackageCode}",
+                disassemblyLog.Id, giftPackageCode);
+
+            return new GiftPackageDisassemblyDto
+            {
+                GiftPackageCode = giftPackageCode,
+                QuantityDisassembled = quantity,
+                DisassembledAt = disassemblyLog.CreatedAt,
+                DisassembledBy = disassemblyLog.CreatedBy,
+                ReturnedComponents = returnedComponents
+            };
+        }, cancellationToken);
     }
 
     private (DateTime From, DateTime To, int Days) ResolveDateRange(DateTime? fromDate, DateTime? toDate)

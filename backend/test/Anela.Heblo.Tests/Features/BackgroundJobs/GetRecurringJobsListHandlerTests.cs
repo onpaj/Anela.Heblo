@@ -14,6 +14,7 @@ public class GetRecurringJobsListHandlerTests
     private readonly Mock<IMapper> _mapperMock;
     private readonly Mock<ILogger<GetRecurringJobsListHandler>> _loggerMock;
     private readonly Mock<TimeProvider> _timeProviderMock;
+    private readonly List<IRecurringJob> _discoveredJobs;
     private readonly GetRecurringJobsListHandler _handler;
 
     // Fixed reference time used in all tests to avoid flakiness
@@ -26,12 +27,21 @@ public class GetRecurringJobsListHandlerTests
         _loggerMock = new Mock<ILogger<GetRecurringJobsListHandler>>();
         _timeProviderMock = new Mock<TimeProvider>();
         _timeProviderMock.Setup(tp => tp.GetUtcNow()).Returns(FixedUtcNow);
+        _discoveredJobs = new List<IRecurringJob>();
         _handler = new GetRecurringJobsListHandler(
             _repositoryMock.Object,
             _mapperMock.Object,
             _loggerMock.Object,
-            _timeProviderMock.Object);
+            _timeProviderMock.Object,
+            _discoveredJobs);
     }
+
+    /// <summary>
+    /// Builds a handler that sees the supplied job implementations. The category lookup is
+    /// built once at construction time, so jobs must be known before the handler is created.
+    /// </summary>
+    private GetRecurringJobsListHandler CreateHandlerWith(params IRecurringJob[] discoveredJobs) =>
+        new(_repositoryMock.Object, _mapperMock.Object, _loggerMock.Object, _timeProviderMock.Object, discoveredJobs);
 
     [Fact]
     public async Task Handle_Should_Return_All_Jobs_From_Repository()
@@ -235,15 +245,17 @@ public class GetRecurringJobsListHandlerTests
     [Fact]
     public async Task Handle_WhenCronExpressionIsInvalid_SetsNextRunAtToNullAndLogsWarning()
     {
-        // Arrange — "NOT_A_CRON" is syntactically invalid and will cause CrontabSchedule.Parse to throw
+        // Arrange — "99 99 * * *" has the field count of a valid 5-field CRON expression (so it
+        // passes RecurringJobConfiguration's own structural ValidateCronFormat check at construction),
+        // but 99 is out of range for both the minute and hour fields, so CrontabSchedule.Parse still throws.
         var request = new GetRecurringJobsListRequest();
         var jobs = new List<RecurringJobConfiguration>
         {
-            new RecurringJobConfiguration("Job1", "Display 1", "Desc", "NOT_A_CRON", "Europe/Prague", true, "User1", DateTime.UtcNow)
+            new RecurringJobConfiguration("Job1", "Display 1", "Desc", "99 99 * * *", "Europe/Prague", true, "User1", DateTime.UtcNow)
         };
         var jobDtos = new List<RecurringJobDto>
         {
-            new RecurringJobDto { JobName = "Job1", CronExpression = "NOT_A_CRON", TimeZoneId = "Europe/Prague", IsEnabled = true }
+            new RecurringJobDto { JobName = "Job1", CronExpression = "99 99 * * *", TimeZoneId = "Europe/Prague", IsEnabled = true }
         };
         _repositoryMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(jobs);
         _mapperMock.Setup(m => m.Map<List<RecurringJobDto>>(jobs)).Returns(jobDtos);
@@ -260,7 +272,7 @@ public class GetRecurringJobsListHandlerTests
                 LogLevel.Warning,
                 It.IsAny<EventId>(),
                 It.Is<It.IsAnyType>((v, t) =>
-                    v.ToString()!.Contains("NOT_A_CRON") &&
+                    v.ToString()!.Contains("99 99 * * *") &&
                     v.ToString()!.Contains("Job1")),
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
@@ -276,7 +288,7 @@ public class GetRecurringJobsListHandlerTests
         summerTimeProvider.Setup(tp => tp.GetUtcNow())
             .Returns(new DateTimeOffset(2026, 4, 29, 12, 0, 0, TimeSpan.Zero));
         var handler = new GetRecurringJobsListHandler(
-            _repositoryMock.Object, _mapperMock.Object, _loggerMock.Object, summerTimeProvider.Object);
+            _repositoryMock.Object, _mapperMock.Object, _loggerMock.Object, summerTimeProvider.Object, _discoveredJobs);
 
         var request = new GetRecurringJobsListRequest();
         var jobs = new List<RecurringJobConfiguration>
@@ -306,7 +318,7 @@ public class GetRecurringJobsListHandlerTests
         winterTimeProvider.Setup(tp => tp.GetUtcNow())
             .Returns(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
         var handler = new GetRecurringJobsListHandler(
-            _repositoryMock.Object, _mapperMock.Object, _loggerMock.Object, winterTimeProvider.Object);
+            _repositoryMock.Object, _mapperMock.Object, _loggerMock.Object, winterTimeProvider.Object, _discoveredJobs);
 
         var request = new GetRecurringJobsListRequest();
         var jobs = new List<RecurringJobConfiguration>
@@ -330,16 +342,18 @@ public class GetRecurringJobsListHandlerTests
     [Fact]
     public async Task Handle_WhenCronExpressionIsInvalid_SetsNextRunAtToNull_DoesNotThrow()
     {
-        // Arrange — "INVALID_CRON" is syntactically invalid and will cause CrontabSchedule.Parse to throw
+        // Arrange — "60 60 * * *" has the field count of a valid 5-field CRON expression (so it
+        // passes RecurringJobConfiguration's own structural ValidateCronFormat check at construction),
+        // but 60 is out of range for both the minute and hour fields, so CrontabSchedule.Parse still throws.
         // The TimeZoneNotFoundException catch is defensive; the CrontabException is what fires here
         var request = new GetRecurringJobsListRequest();
         var jobs = new List<RecurringJobConfiguration>
         {
-            new RecurringJobConfiguration("Job1", "Display 1", "Desc", "INVALID_CRON", "Europe/Prague", true, "User1", DateTime.UtcNow)
+            new RecurringJobConfiguration("Job1", "Display 1", "Desc", "60 60 * * *", "Europe/Prague", true, "User1", DateTime.UtcNow)
         };
         var jobDtos = new List<RecurringJobDto>
         {
-            new RecurringJobDto { JobName = "Job1", CronExpression = "INVALID_CRON", TimeZoneId = "Europe/Prague", IsEnabled = true }
+            new RecurringJobDto { JobName = "Job1", CronExpression = "60 60 * * *", TimeZoneId = "Europe/Prague", IsEnabled = true }
         };
         _repositoryMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(jobs);
         _mapperMock.Setup(m => m.Map<List<RecurringJobDto>>(jobs)).Returns(jobDtos);
@@ -349,5 +363,53 @@ public class GetRecurringJobsListHandlerTests
 
         // Assert
         result.Jobs[0].NextRunAt.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Handle_Should_Stamp_Category_From_Discovered_Job_Metadata()
+    {
+        // Arrange
+        var request = new GetRecurringJobsListRequest();
+        var jobs = new List<RecurringJobConfiguration>
+        {
+            new RecurringJobConfiguration("daily-invoice-dqt", "DQT", "Desc", "0 0 * * *", "Europe/Prague", true, "User1", DateTime.UtcNow)
+        };
+        var jobDtos = new List<RecurringJobDto>
+        {
+            new RecurringJobDto { JobName = "daily-invoice-dqt", CronExpression = "0 0 * * *", TimeZoneId = "Europe/Prague", IsEnabled = true }
+        };
+        var handler = CreateHandlerWith(new FakeRecurringJob("daily-invoice-dqt", RecurringJobCategory.DataQuality));
+        _repositoryMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(jobs);
+        _mapperMock.Setup(m => m.Map<List<RecurringJobDto>>(jobs)).Returns(jobDtos);
+
+        // Act
+        var result = await handler.Handle(request, CancellationToken.None);
+
+        // Assert
+        result.Jobs[0].Category.Should().Be(RecurringJobCategory.DataQuality);
+    }
+
+    [Fact]
+    public async Task Handle_Should_Return_Uncategorized_When_Job_Has_No_Implementation_In_Code()
+    {
+        // Arrange - a stored configuration whose job class was removed from the codebase
+        var request = new GetRecurringJobsListRequest();
+        var jobs = new List<RecurringJobConfiguration>
+        {
+            new RecurringJobConfiguration("removed-job", "Removed", "Desc", "0 0 * * *", "Europe/Prague", true, "User1", DateTime.UtcNow)
+        };
+        var jobDtos = new List<RecurringJobDto>
+        {
+            new RecurringJobDto { JobName = "removed-job", CronExpression = "0 0 * * *", TimeZoneId = "Europe/Prague", IsEnabled = true }
+        };
+        var handler = CreateHandlerWith(new FakeRecurringJob("some-other-job", RecurringJobCategory.Finance));
+        _repositoryMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(jobs);
+        _mapperMock.Setup(m => m.Map<List<RecurringJobDto>>(jobs)).Returns(jobDtos);
+
+        // Act
+        var result = await handler.Handle(request, CancellationToken.None);
+
+        // Assert
+        result.Jobs[0].Category.Should().Be(RecurringJobCategory.Uncategorized);
     }
 }

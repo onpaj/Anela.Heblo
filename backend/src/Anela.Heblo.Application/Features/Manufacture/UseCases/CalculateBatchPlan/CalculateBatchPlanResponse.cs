@@ -36,6 +36,7 @@ public class BatchPlanItemDto
 
     // Current State
     public double CurrentStock { get; set; }
+    public double PlannedQuantity { get; set; }   // Already planned manufacture not yet completed
     public double DailySalesRate { get; set; }
     public double CurrentDaysCoverage { get; set; }
 
@@ -55,6 +56,8 @@ public class BatchPlanItemDto
     public string OptimizationNote { get; set; } = "";    // Explanation of how this was calculated
 
     public bool Enabled { get; set; } = true;
+
+    public bool IsNd { get; set; }
 }
 
 public class BatchPlanSummaryDto

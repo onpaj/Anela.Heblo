@@ -1,3 +1,4 @@
+using Anela.Heblo.Application.Features.MeetingTasks.Services;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -90,6 +91,41 @@ public sealed class PlaudCliClientRunTests
     {
         var tokens = new PlaudTokens(accessToken, refreshToken, FutureExpiresAt, "Bearer");
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(tokens));
+    }
+
+    // ── Recording id is passed to the CLI unchanged for prefixed ids ─────
+
+    [SkippableTheory]
+    [InlineData("f_61d13e01b52688976a6e0b6f6d952888", "f_61d13e01b52688976a6e0b6f6d952888")]
+    [InlineData("61d13e01b52688976a6e0b6f6d952888", "of_61d13e01b52688976a6e0b6f6d952888")]
+    public async Task RecordingCalls_PassExpectedIdToCli(string storedId, string expectedCliId)
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");
+
+        var (dir, shimPath, tokensPath) = CreateTestDir();
+        try
+        {
+            var argsFile = Path.Combine(dir, "args.log");
+            await File.WriteAllTextAsync(shimPath, $"#!/bin/sh\necho \"$@\" >> \"{argsFile}\"\nexit 0\n");
+            File.SetUnixFileMode(shimPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            await WriteTokensAsync(tokensPath);
+            var client = CreateClient(shimPath, FakeRefreshClient.Succeeds(
+                new PlaudTokens("a", "b", FutureExpiresAt, "Bearer")), tokensPath);
+
+            await client.GetFileDetailAsync(storedId);
+            await client.GetTranscriptAsync(storedId);
+            await client.GetSummaryAsync(storedId);
+
+            var lines = await File.ReadAllLinesAsync(argsFile);
+            lines.Should().HaveCount(3);
+            lines[0].Should().Be($"file {expectedCliId}");
+            lines[1].Should().StartWith($"transcript {expectedCliId} -o ");
+            lines[2].Should().StartWith($"summary {expectedCliId} -o ");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     // ── Auth-failed: retry succeeds after refresh ─────────────────────────
@@ -271,6 +307,96 @@ public sealed class PlaudCliClientRunTests
         }
     }
 
+    // ── Upstream 5xx ─────────────────────────────────────────────────────
+
+    private static async Task<(PlaudCliClient client, string dir, FakeTokenRefresherCounting refresher)> CreateShimClientAsync(string stderrText)
+    {
+        var (dir, shimPath, _) = CreateTestDir();
+        var errFile = Path.Combine(dir, "err.txt");
+        await File.WriteAllTextAsync(errFile, stderrText);
+        await File.WriteAllTextAsync(shimPath, $"#!/bin/sh\ncat \"{errFile}\" >&2\nexit 1\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(shimPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var refresher = new FakeTokenRefresherCounting();
+        var client = new PlaudCliClient(
+            NullLogger<PlaudCliClient>.Instance,
+            Options.Create(OptionsFor(shimPath)),
+            refresher);
+        return (client, dir, refresher);
+    }
+
+    private sealed class FakeTokenRefresherCounting : IPlaudTokenRefresher
+    {
+        public int RefreshCallCount { get; private set; }
+
+        public Task RefreshAsync(CancellationToken ct = default)
+        {
+            RefreshCallCount++;
+            return Task.CompletedTask;
+        }
+
+        public Task SyncToKeyVaultAsync(CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    [SkippableFact]
+    public async Task RunCli_WhenUpstreamReturns500_ThrowsPlaudUpstreamUnavailableExceptionWithoutRefresh()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");
+
+        var (client, dir, refresher) = await CreateShimClientAsync(
+            "- Fetching recordings from the last 7 days...\n✗ [FETCH_FAILED] Failed to fetch recent files.\nError: API error: 500 Internal Server Error\n");
+        try
+        {
+            Func<Task> act = () => client.ListRecentAsync(7);
+
+            var thrown = await act.Should().ThrowAsync<PlaudUpstreamUnavailableException>();
+            thrown.Which.StatusCode.Should().Be(500);
+            thrown.Which.Message.Should().Contain("API error: 500 Internal Server Error");
+            refresher.RefreshCallCount.Should().Be(0);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [SkippableFact]
+    public async Task RunCli_WhenCliReportsAuthFailed_StillThrowsPlaudAuthExpiredException()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");
+
+        var (client, dir, _) = await CreateShimClientAsync("[AUTH_FAILED] Token invalid or expired\n");
+        try
+        {
+            Func<Task> act = () => client.ListRecentAsync(7);
+
+            await act.Should().ThrowAsync<PlaudAuthExpiredException>();
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [SkippableFact]
+    public async Task RunCli_When404_ThrowsPlainInvalidOperationException()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");
+
+        var (client, dir, _) = await CreateShimClientAsync("Error: API error: 404 Not Found\n");
+        try
+        {
+            Func<Task> act = () => client.ListRecentAsync(7);
+
+            var thrown = await act.Should().ThrowAsync<InvalidOperationException>();
+            thrown.Which.Should().NotBeOfType<PlaudUpstreamUnavailableException>();
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     // ── Plain success path ─────────────────────────────────────────────────
 
     [SkippableFact]
@@ -302,5 +428,89 @@ public sealed class PlaudCliClientRunTests
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    // ── Recording-id prefixing: lookups must reach the CLI in "of_" form ─────
+
+    private const string BareRecordingId = "61d13e01b52688976a6e0b6f6d952888";
+    private const string PrefixedRecordingId = "of_" + BareRecordingId;
+
+    /// <summary>
+    /// Runs <paramref name="invoke"/> against a shim that records every argument it was handed
+    /// (one per line) and satisfies the "-o &lt;file&gt;" contract the transcript/summary calls use.
+    /// </summary>
+    private static async Task<string[]> CaptureCliArgsAsync(Func<PlaudCliClient, Task> invoke)
+    {
+        // Mirrors the guard in each caller; also satisfies CA1416 for SetUnixFileMode below.
+        if (OperatingSystem.IsWindows()) return Array.Empty<string>();
+
+        var (dir, shimPath, _) = CreateTestDir();
+        try
+        {
+            var argsFile = Path.Combine(dir, "args.log");
+            await File.WriteAllTextAsync(shimPath,
+                $$"""
+                #!/bin/sh
+                for a in "$@"; do
+                    echo "$a" >> "{{argsFile}}"
+                done
+                prev=""
+                for a in "$@"; do
+                    if [ "$prev" = "-o" ]; then printf '{}' > "$a"; fi
+                    prev="$a"
+                done
+                exit 0
+                """);
+            File.SetUnixFileMode(shimPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            var client = new PlaudCliClient(
+                NullLogger<PlaudCliClient>.Instance,
+                Options.Create(OptionsFor(shimPath)),
+                new FakeTokenRefresher());
+
+            await invoke(client);
+
+            return await File.ReadAllLinesAsync(argsFile);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [SkippableFact]
+    public async Task GetTranscriptAsync_PassesPrefixedRecordingIdToCli()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");
+        if (OperatingSystem.IsWindows()) return;
+
+        var args = await CaptureCliArgsAsync(client => client.GetTranscriptAsync(BareRecordingId));
+
+        args.Should().ContainInOrder("transcript", PrefixedRecordingId);
+        args.Should().NotContain(BareRecordingId);
+    }
+
+    [SkippableFact]
+    public async Task GetSummaryAsync_PassesPrefixedRecordingIdToCli()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");
+        if (OperatingSystem.IsWindows()) return;
+
+        var args = await CaptureCliArgsAsync(client => client.GetSummaryAsync(BareRecordingId));
+
+        args.Should().ContainInOrder("summary", PrefixedRecordingId);
+        args.Should().NotContain(BareRecordingId);
+    }
+
+    [SkippableFact]
+    public async Task GetFileDetailAsync_PassesPrefixedRecordingIdToCli()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");
+        if (OperatingSystem.IsWindows()) return;
+
+        var args = await CaptureCliArgsAsync(client => client.GetFileDetailAsync(BareRecordingId));
+
+        args.Should().ContainInOrder("file", PrefixedRecordingId);
+        args.Should().NotContain(BareRecordingId);
     }
 }

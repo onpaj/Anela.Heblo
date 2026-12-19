@@ -122,6 +122,7 @@ public class JournalRepositoryIntegrationTests : IDisposable
             productCodePrefix: null,
             tagIds: null,
             createdByUserId: null,
+            withoutProducts: false,
             pageNumber: 1,
             pageSize: 10,
             sortBy: sortBy!,
@@ -319,6 +320,34 @@ public class JournalRepositoryIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task GetEntriesAsync_EntryDateSortBy_DoesNotLogWarning_AndSortsByEntryDate()
+    {
+        // Arrange — three entries with distinct EntryDate values.
+        var alpha = CreateEntryWithAuthor("alice", new DateTime(2024, 1, 1), "Alpha");
+        var bravo = CreateEntryWithAuthor("bob", new DateTime(2024, 2, 1), "Bravo");
+        var charlie = CreateEntryWithAuthor("carol", new DateTime(2024, 3, 1), "Charlie");
+
+        await _context.Set<JournalEntry>().AddRangeAsync(alpha, bravo, charlie);
+        await _context.SaveChangesAsync();
+
+        // Act — "EntryDate" is the default SortBy value sent by both request types.
+        var result = await _repository.GetEntriesAsync(1, 10, sortBy: "EntryDate", sortDirection: "ASC");
+
+        // Assert — still sorted by EntryDate ascending, exactly as before the fix.
+        result.Items.Select(x => x.Title).Should().Equal("Alpha", "Bravo", "Charlie");
+
+        // Assert — no "Unknown sort key" warning logged for the default sort key.
+        _loggerMock.Verify(
+            x => x.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task SearchEntriesAsync_SortsByCreatedByUsername_Ascending()
     {
         // Arrange — same setup as GetEntriesAsync_SortsByCreatedByUsername_Ascending.
@@ -337,6 +366,7 @@ public class JournalRepositoryIntegrationTests : IDisposable
             productCodePrefix: null,
             tagIds: null,
             createdByUserId: null,
+            withoutProducts: false,
             pageNumber: 1,
             pageSize: 10,
             sortBy: "createdByUsername",
@@ -447,6 +477,7 @@ public class JournalRepositoryIntegrationTests : IDisposable
             productCodePrefix: null,
             tagIds: null,
             createdByUserId: null,
+            withoutProducts: false,
             pageNumber: 1,
             pageSize: 50,
             sortBy: "entrydate",
@@ -456,6 +487,55 @@ public class JournalRepositoryIntegrationTests : IDisposable
         result.TotalCount.Should().Be(1);
         result.Items.Should().ContainSingle(e => e.Title == "Searchable live");
         result.Items.Should().NotContain(e => e.Title == "Searchable deleted");
+    }
+
+    [Theory]
+    [InlineData(true, new[] { "Company-wide" })]
+    [InlineData(false, new[] { "Company-wide", "Product entry" })]
+    public async Task SearchEntriesAsync_WithoutProducts_FiltersOutProductEntries(
+        bool withoutProducts,
+        string[] expectedTitles)
+    {
+        // Arrange
+        var companyWide = new JournalEntry
+        {
+            Title = "Company-wide",
+            Content = "label stocktake write-off",
+            EntryDate = new DateTime(2026, 8, 3),
+            CreatedAt = DateTime.UtcNow,
+            ModifiedAt = DateTime.UtcNow,
+            CreatedByUserId = "test-user"
+        };
+        var productEntry = new JournalEntry
+        {
+            Title = "Product entry",
+            Content = "new recipe",
+            EntryDate = new DateTime(2026, 8, 4),
+            CreatedAt = DateTime.UtcNow,
+            ModifiedAt = DateTime.UtcNow,
+            CreatedByUserId = "test-user"
+        };
+        productEntry.AssociateWithProduct("TON002");
+        await _context.Set<JournalEntry>().AddRangeAsync(companyWide, productEntry);
+        await _context.SaveChangesAsync();
+
+        // Act
+        var result = await _repository.SearchEntriesAsync(
+            searchText: null,
+            dateFrom: null,
+            dateTo: null,
+            productCodePrefix: null,
+            tagIds: null,
+            createdByUserId: null,
+            withoutProducts: withoutProducts,
+            pageNumber: 1,
+            pageSize: 50,
+            sortBy: "entrydate",
+            sortDirection: "ASC");
+
+        // Assert
+        result.Items.Select(e => e.Title).Should().Equal(expectedTitles);
+        result.TotalCount.Should().Be(expectedTitles.Length);
     }
 
     private static JournalEntry CreateEntryWithAuthor(

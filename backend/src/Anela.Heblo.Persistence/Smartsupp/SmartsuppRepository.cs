@@ -155,7 +155,7 @@ public sealed class SmartsuppRepository : ISmartsuppRepository
                         ""LocationCode""        = EXCLUDED.""LocationCode"",
                         ""VariablesJson""       = EXCLUDED.""VariablesJson"",
                         ""TagsJson""            = EXCLUDED.""TagsJson"",
-                        ""LastMessageAt""       = EXCLUDED.""LastMessageAt"",
+                        ""LastMessageAt""       = COALESCE(EXCLUDED.""LastMessageAt"", ""SmartsuppConversations"".""LastMessageAt""),
                         ""LastMessagePreview""  = EXCLUDED.""LastMessagePreview"",
                         ""UpdatedAt""           = EXCLUDED.""UpdatedAt"",
                         ""SyncedAt""            = EXCLUDED.""SyncedAt"",
@@ -204,7 +204,11 @@ public sealed class SmartsuppRepository : ISmartsuppRepository
                 tracked.IsFirstReply = message.IsFirstReply;
                 tracked.ResponseTime = message.ResponseTime;
                 tracked.UpdatedAt = message.UpdatedAt;
-                tracked.AttachmentsJson = message.AttachmentsJson;
+                // A later event without an attachments payload must not wipe stored attachments.
+                // Sticky by design: no Smartsupp event edits/removes attachments today. If message
+                // edits ever arrive, this must change.
+                if (!string.IsNullOrEmpty(message.AttachmentsJson) && message.AttachmentsJson != "[]")
+                    tracked.AttachmentsJson = message.AttachmentsJson;
             }
             else
             {
@@ -219,6 +223,23 @@ public sealed class SmartsuppRepository : ISmartsuppRepository
             .AsNoTracking()
             .Where(c => c.Status == SmartsuppConversationStatus.Open)
             .Select(c => new OpenConversationRef(c.Id, c.LastMessageAt))
+            .ToListAsync(cancellationToken);
+
+    public async Task<List<SettledConversationRef>> ListSettledConversationRefsAsync(
+        DateTime lastMessageBeforeUtc,
+        CancellationToken cancellationToken) =>
+        // Last activity = newest stored message. LastMessageAt is only a fallback for chats with no
+        // stored messages: in prod it is NULL on every conversation (webhooks don't keep it filled).
+        await _db.SmartsuppConversations
+            .AsNoTracking()
+            .Select(c => new
+            {
+                c.Id,
+                LastActivityAt = c.Messages.Max(m => (DateTime?)m.CreatedAt) ?? c.LastMessageAt,
+            })
+            .Where(c => c.LastActivityAt != null && c.LastActivityAt <= lastMessageBeforeUtc)
+            .OrderBy(c => c.LastActivityAt)
+            .Select(c => new SettledConversationRef(c.Id, c.LastActivityAt!.Value))
             .ToListAsync(cancellationToken);
 
     public async Task<List<SmartsuppConversation>> ListConversationsForContactAsync(

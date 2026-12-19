@@ -3,7 +3,6 @@ using Anela.Heblo.Application.Features.Logistics.Contracts.Models;
 using Anela.Heblo.Application.Features.Logistics.UseCases.GiftPackageManufacture.Contracts;
 using Anela.Heblo.Application.Features.Logistics.UseCases.GiftPackageManufacture.Services;
 using Anela.Heblo.Domain.Features.Logistics.GiftPackageManufacture;
-using Anela.Heblo.Domain.Features.Manufacture;
 using AutoMapper;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
@@ -13,7 +12,7 @@ namespace Anela.Heblo.Tests.Features.Logistics;
 
 public class GiftPackageManufactureServiceTests
 {
-    private readonly Mock<IManufactureClient> _manufactureClientMock;
+    private readonly Mock<IGiftPackageBomSource> _bomSourceMock;
     private readonly Mock<IGiftPackageManufactureRepository> _giftPackageRepositoryMock;
     private readonly Mock<ILogisticsCatalogSource> _catalogSourceMock;
     private readonly Mock<ILogisticsStockOperationService> _stockOperationServiceMock;
@@ -25,7 +24,7 @@ public class GiftPackageManufactureServiceTests
 
     public GiftPackageManufactureServiceTests()
     {
-        _manufactureClientMock = new Mock<IManufactureClient>();
+        _bomSourceMock = new Mock<IGiftPackageBomSource>();
         _giftPackageRepositoryMock = new Mock<IGiftPackageManufactureRepository>();
         _catalogSourceMock = new Mock<ILogisticsCatalogSource>();
         _stockOperationServiceMock = new Mock<ILogisticsStockOperationService>();
@@ -36,8 +35,27 @@ public class GiftPackageManufactureServiceTests
         _timeProviderMock.Setup(x => x.GetUtcNow())
             .Returns(new DateTimeOffset(_testDateTime, TimeSpan.Zero));
 
+        // CreateManufactureAsync/DisassembleGiftPackageAsync now wrap their writes in
+        // _giftPackageRepository.ExecuteInTransactionAsync(...). Moq does not invoke a delegate
+        // parameter on an unstubbed call (it returns a completed Task<TResult> with a default
+        // result instead), so every return-type overload actually used must be stubbed to run
+        // the delegate, or the wrapped method body never executes.
+        _giftPackageRepositoryMock
+            .Setup(x => x.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<GiftPackageManufactureDto>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<GiftPackageManufactureDto>>, CancellationToken>(
+                (operation, ct) => operation(ct));
+
+        _giftPackageRepositoryMock
+            .Setup(x => x.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<GiftPackageDisassemblyDto>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<GiftPackageDisassemblyDto>>, CancellationToken>(
+                (operation, ct) => operation(ct));
+
         _service = new GiftPackageManufactureService(
-            _manufactureClientMock.Object,
+            _bomSourceMock.Object,
             _giftPackageRepositoryMock.Object,
             _catalogSourceMock.Object,
             _stockOperationServiceMock.Object,
@@ -104,16 +122,16 @@ public class GiftPackageManufactureServiceTests
         _catalogSourceMock
             .Setup(x => x.GetGiftPackageAsync(giftPackageCode, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        _manufactureClientMock
+        _bomSourceMock
             .Setup(x => x.GetSetPartsAsync(giftPackageCode, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CreateTestProductParts());
+            .ReturnsAsync(CreateTestLogisticsGiftPackageParts());
 
         _catalogSourceMock
             .Setup(x => x.GetCatalogItemsAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, LogisticsCatalogItem>
             {
-                ["ING001"] = new LogisticsCatalogItem { ProductCode = "ING001", AvailableStock = 100m },
-                ["ING002"] = new LogisticsCatalogItem { ProductCode = "ING002", AvailableStock = 75m },
+                ["ING001"] = new LogisticsCatalogItem { ProductCode = "ING001", WarehouseStock = 100m },
+                ["ING002"] = new LogisticsCatalogItem { ProductCode = "ING002", WarehouseStock = 75m },
             });
 
         // Act
@@ -162,16 +180,16 @@ public class GiftPackageManufactureServiceTests
         _catalogSourceMock
             .Setup(x => x.GetGiftPackageAsync(giftPackageCode, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        _manufactureClientMock
+        _bomSourceMock
             .Setup(x => x.GetSetPartsAsync(giftPackageCode, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CreateTestProductParts());
+            .ReturnsAsync(CreateTestLogisticsGiftPackageParts());
 
         _catalogSourceMock
             .Setup(x => x.GetCatalogItemsAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, LogisticsCatalogItem>
             {
-                ["ING001"] = new LogisticsCatalogItem { ProductCode = "ING001", AvailableStock = 100m },
-                ["ING002"] = new LogisticsCatalogItem { ProductCode = "ING002", AvailableStock = 75m },
+                ["ING001"] = new LogisticsCatalogItem { ProductCode = "ING001", WarehouseStock = 100m },
+                ["ING002"] = new LogisticsCatalogItem { ProductCode = "ING002", WarehouseStock = 75m },
             });
 
         var expectedManufactureDto = new GiftPackageManufactureDto
@@ -211,6 +229,49 @@ public class GiftPackageManufactureServiceTests
             log.ConsumedItems.Count == 2), It.IsAny<CancellationToken>()), Times.Once);
 
         _giftPackageRepositoryMock.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task DisassembleGiftPackageAsync_WithZeroQuantity_ThrowsArgumentExceptionBeforeAnyRepositoryCall()
+    {
+        await _service.Invoking(x => x.DisassembleGiftPackageAsync("SET001", 0, "tester", CancellationToken.None))
+            .Should().ThrowAsync<ArgumentException>();
+
+        _giftPackageRepositoryMock.Verify(
+            x => x.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<GiftPackageDisassemblyDto>>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task DisassembleGiftPackageAsync_WithQuantityExceedingAvailableStock_ThrowsInvalidOperationExceptionBeforeAnyRepositoryCall()
+    {
+        var giftPackageCode = "SET001";
+        var product = CreateGiftPackageItem(giftPackageCode, "Test Gift Set 1", 100, 50);
+
+        _catalogSourceMock
+            .Setup(x => x.GetGiftPackageAsync(giftPackageCode, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(product);
+        _bomSourceMock
+            .Setup(x => x.GetSetPartsAsync(giftPackageCode, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateTestLogisticsGiftPackageParts());
+        _catalogSourceMock
+            .Setup(x => x.GetCatalogItemsAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, LogisticsCatalogItem>
+            {
+                ["ING001"] = new LogisticsCatalogItem { ProductCode = "ING001", WarehouseStock = 50m },
+                ["ING002"] = new LogisticsCatalogItem { ProductCode = "ING002", WarehouseStock = 50m },
+            });
+
+        await _service.Invoking(x => x.DisassembleGiftPackageAsync(giftPackageCode, 999, "tester", CancellationToken.None))
+            .Should().ThrowAsync<InvalidOperationException>();
+
+        _giftPackageRepositoryMock.Verify(
+            x => x.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<GiftPackageDisassemblyDto>>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -277,15 +338,15 @@ public class GiftPackageManufactureServiceTests
         _catalogSourceMock
             .Setup(x => x.GetGiftPackageAsync(giftPackageCode, customFromDate, customToDate, It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        _manufactureClientMock
+        _bomSourceMock
             .Setup(x => x.GetSetPartsAsync(giftPackageCode, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CreateTestProductParts());
+            .ReturnsAsync(CreateTestLogisticsGiftPackageParts());
         _catalogSourceMock
             .Setup(x => x.GetCatalogItemsAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyList<string> codes, CancellationToken _) =>
                 (IReadOnlyDictionary<string, LogisticsCatalogItem>)codes.ToDictionary(
                     code => code,
-                    code => new LogisticsCatalogItem { ProductCode = code, AvailableStock = 50m }));
+                    code => new LogisticsCatalogItem { ProductCode = code, WarehouseStock = 50m }));
 
         // Act
         var result = await _service.GetGiftPackageDetailAsync(giftPackageCode, 1.0m, customFromDate, customToDate);
@@ -306,15 +367,15 @@ public class GiftPackageManufactureServiceTests
         _catalogSourceMock
             .Setup(x => x.GetGiftPackageAsync(giftPackageCode, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        _manufactureClientMock
+        _bomSourceMock
             .Setup(x => x.GetSetPartsAsync(giftPackageCode, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CreateTestProductParts());
+            .ReturnsAsync(CreateTestLogisticsGiftPackageParts());
         _catalogSourceMock
             .Setup(x => x.GetCatalogItemsAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyList<string> codes, CancellationToken _) =>
                 (IReadOnlyDictionary<string, LogisticsCatalogItem>)codes.ToDictionary(
                     code => code,
-                    code => new LogisticsCatalogItem { ProductCode = code, AvailableStock = 50m }));
+                    code => new LogisticsCatalogItem { ProductCode = code, WarehouseStock = 50m }));
 
         // Act
         var result = await _service.GetGiftPackageDetailAsync(giftPackageCode);
@@ -336,9 +397,9 @@ public class GiftPackageManufactureServiceTests
         _catalogSourceMock
             .Setup(x => x.GetGiftPackageAsync(giftPackageCode, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        _manufactureClientMock
+        _bomSourceMock
             .Setup(x => x.GetSetPartsAsync(giftPackageCode, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CreateTestProductParts());
+            .ReturnsAsync(CreateTestLogisticsGiftPackageParts());
         _catalogSourceMock
             .Setup(x => x.GetCatalogItemsAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyDictionary<string, LogisticsCatalogItem>)new Dictionary<string, LogisticsCatalogItem>());
@@ -387,12 +448,149 @@ public class GiftPackageManufactureServiceTests
         };
     }
 
-    private List<ProductPart> CreateTestProductParts()
+    private List<LogisticsGiftPackagePart> CreateTestLogisticsGiftPackageParts()
     {
-        return new List<ProductPart>
+        return new List<LogisticsGiftPackagePart>
         {
-            new ProductPart { ProductCode = "ING001", ProductName = "Ingredient 1", Amount = 2.0 },
-            new ProductPart { ProductCode = "ING002", ProductName = "Ingredient 2", Amount = 1.5 }
+            new LogisticsGiftPackagePart { ProductCode = "ING001", ProductName = "Ingredient 1", Amount = 2.0 },
+            new LogisticsGiftPackagePart { ProductCode = "ING002", ProductName = "Ingredient 2", Amount = 1.5 }
         };
+    }
+
+    [Fact]
+    public async Task GetGiftPackageDetailAsync_ReportsIngredientWarehouseStockNotAvailableStock()
+    {
+        // Arrange - ING001 has 184 pcs in the warehouse and 165 pcs sitting in the manufacture
+        // warehouse; only the 184 can actually be consumed by a gift package.
+        var giftPackageCode = "SET001";
+        ArrangeGiftPackage(giftPackageCode, warehouseStockByCode: new Dictionary<string, decimal>
+        {
+            ["ING001"] = 184m,
+            ["ING002"] = 580m,
+        });
+
+        // Act
+        var result = await _service.GetGiftPackageDetailAsync(giftPackageCode, 1.0m, null, null, CancellationToken.None);
+
+        // Assert
+        result.Ingredients.Should().NotBeNull();
+        result.Ingredients!.Single(i => i.ProductCode == "ING001").AvailableStock.Should().Be(184d);
+    }
+
+    [Fact]
+    public async Task CreateManufactureAsync_WithInsufficientWarehouseStock_ThrowsBeforeAnyStockOperation()
+    {
+        // Arrange - ING001 needs 2 per package, so 100 packages need 200 but only 184 are in stock.
+        var giftPackageCode = "SET001";
+        ArrangeGiftPackage(giftPackageCode, warehouseStockByCode: new Dictionary<string, decimal>
+        {
+            ["ING001"] = 184m,
+            ["ING002"] = 580m,
+        });
+
+        // Act
+        var act = () => _service.CreateManufactureAsync(giftPackageCode, 100, allowStockOverride: false, "tester", CancellationToken.None);
+
+        // Assert
+        var exception = await act.Should().ThrowAsync<InsufficientStockException>();
+        exception.Which.Message.Should().Contain("ING001");
+        exception.Which.Message.Should().NotContain("ING002",
+            "ING002 has 580 pcs against the 150 the run needs - only genuine shortages belong in the message");
+
+        _stockOperationServiceMock.Verify(
+            x => x.CreateOperationAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(),
+                It.IsAny<LogisticsStockOperationSource>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _giftPackageRepositoryMock.Verify(
+            x => x.AddAsync(It.IsAny<GiftPackageManufactureLog>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateManufactureAsync_WithSufficientWarehouseStock_CreatesStockOperations()
+    {
+        // Arrange - 50 packages need 100 of ING001 and 75 of ING002; both are covered.
+        var giftPackageCode = "SET001";
+        ArrangeGiftPackage(giftPackageCode, warehouseStockByCode: new Dictionary<string, decimal>
+        {
+            ["ING001"] = 184m,
+            ["ING002"] = 580m,
+        });
+
+        // Act
+        await _service.CreateManufactureAsync(giftPackageCode, 50, allowStockOverride: false, "tester", CancellationToken.None);
+
+        // Assert - two ingredient consumptions plus the package production
+        _stockOperationServiceMock.Verify(
+            x => x.CreateOperationAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(),
+                It.IsAny<LogisticsStockOperationSource>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(3));
+    }
+
+    [Fact]
+    public async Task CreateManufactureAsync_WithStockOverride_ProceedsDespiteInsufficientStock()
+    {
+        // Arrange
+        var giftPackageCode = "SET001";
+        ArrangeGiftPackage(giftPackageCode, warehouseStockByCode: new Dictionary<string, decimal>
+        {
+            ["ING001"] = 184m,
+            ["ING002"] = 580m,
+        });
+
+        // Act
+        await _service.CreateManufactureAsync(giftPackageCode, 100, allowStockOverride: true, "tester", CancellationToken.None);
+
+        // Assert
+        _stockOperationServiceMock.Verify(
+            x => x.CreateOperationAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(),
+                It.IsAny<LogisticsStockOperationSource>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(3));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(-1, true)]
+    public async Task CreateManufactureAsync_WithNonPositiveQuantity_ThrowsArgumentException(int quantity, bool allowStockOverride)
+    {
+        // Arrange - the quantity guard applies even under allowStockOverride, which only waives
+        // the availability check.
+        var giftPackageCode = "SET001";
+        ArrangeGiftPackage(giftPackageCode, warehouseStockByCode: new Dictionary<string, decimal>
+        {
+            ["ING001"] = 184m,
+            ["ING002"] = 580m,
+        });
+
+        // Act
+        var act = () => _service.CreateManufactureAsync(giftPackageCode, quantity, allowStockOverride, "tester", CancellationToken.None);
+
+        // Assert
+        await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
+        _stockOperationServiceMock.Verify(
+            x => x.CreateOperationAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(),
+                It.IsAny<LogisticsStockOperationSource>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    private void ArrangeGiftPackage(string giftPackageCode, Dictionary<string, decimal> warehouseStockByCode)
+    {
+        _catalogSourceMock
+            .Setup(x => x.GetGiftPackageAsync(giftPackageCode, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateGiftPackageItem(giftPackageCode, "Test Gift Set 1", 100, 50));
+        _bomSourceMock
+            .Setup(x => x.GetSetPartsAsync(giftPackageCode, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateTestLogisticsGiftPackageParts());
+        _catalogSourceMock
+            .Setup(x => x.GetCatalogItemsAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(warehouseStockByCode.ToDictionary(
+                kv => kv.Key,
+                kv => new LogisticsCatalogItem { ProductCode = kv.Key, WarehouseStock = kv.Value }));
     }
 }

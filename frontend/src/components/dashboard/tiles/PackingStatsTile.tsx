@@ -1,5 +1,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  createFilteredUrl,
+  isTileClickable,
+  getTileTooltip,
+  TileDataWithDrillDown,
+} from '../../../utils/urlUtils';
 
 interface PackerStat {
   packerId: string | null;
@@ -12,22 +18,21 @@ interface PackingStatsData {
   ordersBeingProcessedCount: number | null;
   ordersBeingPackedCountLastSync: string | null;
   totalOrdersPackedToday: number;
+  /** False unless the caller holds warehouse.packer_statistics.read; packedByPacker is then empty. */
+  canViewPackerBreakdown?: boolean;
   packedByPacker: PackerStat[];
 }
 
 interface PackingStatsTileProps {
-  data: {
-    status: string;
+  data: TileDataWithDrillDown & {
+    status?: string;
     error?: string;
     data?: PackingStatsData;
-    drillDown?: {
-      enabled: boolean;
-      tooltip?: string;
-    };
   };
+  targetUrl?: string;
 }
 
-export const PackingStatsTile: React.FC<PackingStatsTileProps> = ({ data }) => {
+export const PackingStatsTile: React.FC<PackingStatsTileProps> = ({ data, targetUrl }) => {
   const navigate = useNavigate();
 
   if (data.status === 'error') {
@@ -41,13 +46,20 @@ export const PackingStatsTile: React.FC<PackingStatsTileProps> = ({ data }) => {
   const stats = data.data;
   if (!stats) return null;
 
-  const isClickable = data.drillDown?.enabled ?? false;
+  const isClickable = isTileClickable(data);
+  const tooltip = getTileTooltip(data);
+
+  const handleClick = () => {
+    if (isClickable && targetUrl && data.drillDown?.filters) {
+      navigate(createFilteredUrl(targetUrl, data.drillDown.filters));
+    }
+  };
 
   return (
     <div
       className={`h-full flex flex-col gap-3 ${isClickable ? 'cursor-pointer' : ''}`}
-      onClick={isClickable ? () => navigate('/baleni') : undefined}
-      title={data.drillDown?.tooltip}
+      onClick={isClickable ? handleClick : undefined}
+      title={tooltip}
     >
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-secondary-blue-pale dark:bg-graphite-surface-2 rounded-lg p-3 text-center">
@@ -80,7 +92,7 @@ export const PackingStatsTile: React.FC<PackingStatsTileProps> = ({ data }) => {
         </div>
       </div>
 
-      {stats.packedByPacker.length > 0 && (
+      {stats.canViewPackerBreakdown && stats.packedByPacker.length > 0 && (
         <ul className="space-y-1 flex-1 overflow-y-auto">
           {stats.packedByPacker.map((p) => (
             <li
@@ -94,7 +106,7 @@ export const PackingStatsTile: React.FC<PackingStatsTileProps> = ({ data }) => {
         </ul>
       )}
 
-      {stats.packedByPacker.length === 0 && (
+      {stats.canViewPackerBreakdown && stats.packedByPacker.length === 0 && (
         <p className="text-xs text-neutral-gray dark:text-graphite-muted italic">Dnes zatím nikdo nezabalil žádnou objednávku.</p>
       )}
     </div>

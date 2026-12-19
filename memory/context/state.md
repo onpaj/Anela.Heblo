@@ -14,6 +14,33 @@ _Update this file at the end of significant sessions._
 
 ## Recently Completed
 
+- Shoptet orders mirror into `Heblo_V3.shoptet_raw` (branch `feature/data-shoptet-orders`,
+  2026-09-22): headers **and** line items mirrored for Metabase reporting — new
+  `Anela.Heblo.Persistence.ShoptetOrders` context (`order`, `order_item`, `sync_state`),
+  a read-only sync stack under `Adapters/Anela.Heblo.Adapters.ShoptetApi/Analytics/`, the
+  Hangfire job `shoptet-orders-sync` at `30 1 * * *`, a supervised runner at
+  `backend/tools/Anela.Heblo.ShoptetOrdersBackfill`, and eleven month-grain `v_*` views
+  granted to `metabase_ro` (raw tables explicitly revoked). No UI of any kind — reports
+  live in Metabase.
+  Three findings worth remembering are in `memory/gotchas/shoptet-*.md`: every `/snapshot`
+  endpoint is 403 without a `job:finished` webhook so the backfill has to be paged;
+  wholesale is identified by the shipping GUID, not by `salesChannelGuid`; and four
+  order-response traps that silently produce wrong numbers. The two owner-facing
+  definitions (new-vs-returning, set counting) are in
+  `memory/decisions/shoptet-orders-mirror-business-rules.md`.
+  **Not switched on:** the nightly job only registers when
+  `ShoptetOrdersSync:ConnectionString` is set, and that Key Vault secret was deliberately
+  left unset until the branch merges.
+
+- Lot label calibration wizard (branch `feature/calibration-wizard`, PR #4207, 2026-09-16):
+  operators correct label drift from the print tab by reporting direction + speed; the
+  server derives, clamps and persists the nudge on plain material-containers Write. Two
+  review agents (C#, frontend) ran on the PR; all five findings were fixed in separate
+  commits (modal-wide busy flag during a nudge, out-of-range calibrations step by one
+  nudge instead of snapping to the ceiling, accepted lost-update window documented,
+  aria-label on drift buttons, stale hook comment). Backend + frontend CI green; awaiting
+  merge and a manual check on staging.
+
 - Hygiene coverage gap + AgentHarness drift (PR #3956 triage, branch
   `claude/pr-3956-resolver-coverage-oaq9qj`, 2026-09-03): `/hygiene-all`,
   `/automerge-all` and `/rework-all` all filtered on `--label agent`, so an
@@ -324,6 +351,106 @@ _Update this file at the end of significant sessions._
   `issue_write` for the `agent` label. Sibling candidates #4005–#4008 (coverage-gap issues)
   left for a future run; #4003 (the sibling arch-review duplication finding) already had an
   open PR (#4011) before this run started.
+
+- `OrgChartPage` dark mode wrapper fix planned via the real AgentHarness pipeline (issue
+  #4155, PR #4161, `feature/4155-Arch-Review-Orgchart-Orgchartpage-Outer-Wrapper-Mi`,
+  2026-09-13): a scheduled `/plan-next-task` run — this time the `gh_api.sh` Content-Type
+  regression that blocked ~12 prior scheduled runs (see entries above and
+  `memory/gotchas/gh-cli-unavailable-in-cloud-sessions.md`) was NOT present, so the
+  full AgentHarness fan-out pipeline (worktree, `feature/{id}-slug` branch,
+  analyst → architect → designer → planner via `plan-orchestrator`) actually ran, this
+  time as a **stale-reclaim**: a prior interrupted run had already completed
+  analyzing/architecting/designing and pushed those artifacts, but died before
+  planning. Recovered per plan-next-task's self-heal path (re-add `agent-planning`
+  label, merge `main` to catch up — no-op, already current — re-push). Hit a *new*
+  pipeline bug: `.agents/planner.md` (and, found by inspection, `brainstorm.md` and
+  `developer.md`) declare `context_files` globs under
+  `~/.claude/plugins/cache/*/superpowers/*/skills/.../SKILL.md`; the `superpowers`
+  plugin marketplace isn't registered in this cloud environment (only
+  `claude-plugins-official` is), so the glob resolves to zero files and
+  `plan-orchestrator`'s own strict validation correctly refuses to run the planner
+  without its skill content — this would silently kill every future planning run at
+  the last phase, after burning 3 LLM calls each time. Fixed by repointing all three
+  `context_files` entries at the equivalent skill files already checked into this repo
+  under `.claude/skills/` (`writing-plans`, `brainstorming`,
+  `subagent-driven-development`), which carry the same content — first on the issue's
+  own branch to unblock planning of #4155, then as its own dedicated fix on the
+  designated session branch (PR #4162), matching the established precedent of #3980/#3991
+  for fixing real pipeline-tooling bugs found mid-run. Planning for #4155 completed
+  end-to-end (single task: `add-dark-mode-wrapper-class`, a one-line Tailwind `dark:`
+  class addition), draft PR #4161 opened with `agent` label, issue swapped from
+  `agent-planning` to `agent-ready-for-dev`. See
+  `memory/gotchas/agent-context-files-superpowers-plugin-missing.md`.
+
+- `IEshopOrderClient` test-only methods split, planned via the real AgentHarness
+  pipeline (issue #4210, draft PR #4215, `feature/4210-Arch-Review-Shoptetorders-
+  Ieshoporderclient-Expose`, 2026-09-17): a scheduled `/plan-next-task` run, GitHub
+  MCP tools connected and working this time (git-data-API writes for branch/ref
+  creation still proxy-blocked, so used `mcp__github__create_branch`/`issue_write`/
+  `create_pull_request` for those; ordinary REST writes via `gh_api.sh` with
+  `USE_GH_API=1` worked fine for reads and for label/PR-body/title edits). Full
+  pipeline ran (worktree, `plan-orchestrator` subagent x2, analyst → architect →
+  designer → planner). Hit the `agent-context-files-superpowers-plugin-missing.md`
+  regression *again* — `.agents/planner.md`/`developer.md`/`brainstorm.md` back on
+  the broken `~/.claude/plugins/cache/*/...` glob on `main`, despite being fixed
+  once before in PR #4162. Confirmed via `git log` that innocuous "chore: update
+  skill paths..." commits (`d7584a34`, `f7a3e77d`) are a prior session accidentally
+  *committing* the SessionStart hook's `agentharness init --force` revert instead of
+  discarding it — exactly the failure mode the gotcha doc warned about. Fixed
+  locally on the #4210 branch to unblock this run, and separately reapplied the fix
+  to `main` + updated the gotcha doc in its own PR (#4214) — expect this to regress
+  again the next time a session commits the hook's dirty diff without checking
+  `git status` first; the durable fix is upstream in `onpaj/harness`, out of scope
+  here. The `plan-orchestrator` subagent that ran the `planning` phase itself
+  reported the `Task` tool was unavailable in its sandbox, so it wrote
+  `task-plan.r1.md` directly (grounded in the actual current source files) instead
+  of spawning a further subagent — flagged as a deviation, not silently
+  substituted. Planning completed end-to-end: 8 tasks extracted (extract
+  `IShoptetOrderTestClient` in the adapter project, shrink `IEshopOrderClient` to 7
+  methods, implement/register the new interface, update 3 integration test files,
+  final verification). Draft PR #4215 opened with `agent` label, `Closes #4210`,
+  issue swapped `agent-planning` → `agent-ready-for-dev`. See
+  `memory/gotchas/agent-context-files-superpowers-plugin-missing.md`.
+
+- Marketing Performance / "Analýzy" feature (branch `feature/import-advertising-costs`, spec
+  `docs/superpowers/specs/2026-09-18-marketing-performance-design.md`, plan
+  `docs/superpowers/plans/2026-09-18-marketing-performance.md`, 20-task SDD run
+  `.superpowers/sdd/2026-09-18-marketing-performance/`, 2026-09-18): monthly ad-spend vs. e-shop
+  revenue snapshot replacing the hand-maintained `Naklady_reklamy.xlsx`. Shipped: `MarketingPerformance`
+  domain/persistence tables and migration, `IMonthlyRevenueSource`/`IMonthlyAdCostSource` +
+  `ChannelCostBucketer` + `MarketingMetricsCalculator`, `GetMarketingPerformanceMonths`/
+  `GetMarketingPerformanceComparison`/`RecomputeMarketingPerformance` use cases and
+  `MarketingPerformanceController` (routes are `/api/MarketingPerformance/{months,comparison,recompute}`
+  — case follows the controller class name, not lowercase), the `marketing-performance-refresh` Hangfire
+  job, and the `Analýzy` screen at `/marketing/performance` (trend + year-comparison views,
+  recompute dialog).
+  Documented in `docs/features/marketing-performance.md`, including the Flexi
+  `/faktura-prijata/query` read-path traps (bare-URL POST is a write; `?filter=` GET is silently
+  ignored and full-table-scans) and the recompute check-then-lock race
+  (`RecomputeMarketingPerformanceHandler` checks `MarketingPerformanceRunGuard.IsRunning` before
+  enqueueing, but the guard's lock is only taken inside the job when it starts — two rapid requests
+  can both be accepted, the second silently no-ops).
+  The FlexiBeeSDK change (VAT-ID filter + `dic` projection) is now published as **`0.1.141`**
+  (previously pinned `0.1.139`), and the app references it. `FlexiMonthlyAdCostSource` is
+  implemented and registered, overriding `NoOpMonthlyAdCostSource` — advertising costs now flow
+  from ABRA Flexi received invoices, bucketed by supplier VAT ID, instead of reading as zero.
+  Caveats to keep in mind: numbers will not match the old spreadsheet exactly, since the app dates
+  costs by accounting date rather than the owner's spend-accounting convention; and Seznam had no
+  invoice under its configured VAT ID in August 2026, which the owner may want to investigate.
+  **Not yet done (manual owner runbook):**
+  - Staging and production migration (`AddMarketingPerformance`) has not been applied.
+  - `marketing.performance.read`/`.write` permission grants in `/admin/access` have not been made in
+    any environment (seed groups don't update existing environments) — grant `.read` to everyone
+    who needs the screen, `.write` to whoever runs recomputes.
+  - The historical backfill (recompute 2023-01 → current month via the Přepočítat dialog) has not
+    been run anywhere.
+  - `docs/architecture/module-map.md` was checked but not touched: it's an exhaustive per-module
+    partition, and `Features/MarketingPerformance` + `MarketingPerformanceController` +
+    `/marketing/performance` are a genuinely new, unassigned module by its own maintenance rules
+    (`docs/architecture/module-map-maintenance.md`'s refresh triggers). Adding it properly means a
+    full refresh pass (new part number, summary table row, part count, "Coverage & known gaps"
+    section) per that doc's own procedure, not a one-line insert — left for a dedicated
+    `/arch-map` refresh rather than bundling it into this feature's docs.
 
 ## Pending / Known Issues
 
