@@ -12,7 +12,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Shared/Printing/FeatureGatedLabelPrintingService.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Cups/CupsLabelPrintingService.cs
   - frontend/src/components/terminal/reprint-label/ReprintLabelScreen.tsx
-verified_at: "5f954e296"
+verified_at: "56244f6c7"
 related: [sync-catalog-master-data]
 ---
 
