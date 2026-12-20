@@ -7,8 +7,13 @@
     "src/features/feature-flags/featureFlags.ts",
     "src/hooks/useFeatureFlag.ts"
   ],
-  "project": ["src/**/*.{ts,tsx}"],
-  "ignore": ["src/api/generated/**"],
+  "project": [
+    "src/**/*.{ts,tsx}"
+  ],
+  "ignore": [
+    "src/api/generated/**",
+    "src/**/*.generated.ts"
+  ],
   "rules": {
     "duplicates": "off"
   },
@@ -19,8 +24,6 @@
     "@reportportal/agent-js-playwright",
     "lint-staged",
     "eslint-config-react-app",
-    "jest-junit",
-    "jest-environment-jsdom",
-    "jsdom"
+    "jest-junit"
   ]
 }

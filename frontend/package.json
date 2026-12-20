@@ -90,7 +90,6 @@
     "@reportportal/agent-js-playwright": "^5.4.2",
     "eslint": "^8.57.0",
     "husky": "^9.1.7",
-    "jest-environment-jsdom": "^27.5.1",
     "jest-junit": "^16.0.0",
     "knip": "^5.88.1",
     "lint-staged": "^15.2.10"
