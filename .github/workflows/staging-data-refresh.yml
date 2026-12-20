@@ -1,6 +1,6 @@
 name: 🔄 Staging Data Refresh
 
-# Refreshes Heblo staging (Heblo_TST) data. Manual only (issue #4738).
+# Refreshes Heblo staging (Heblo_TST) data. Dispatch runs the copy; pull requests run only the checks job (issue #4738).
 # Runbook / design: docs/development/staging-data-refresh.md
 # Secrets (names only): PROD_DB_READONLY_CONNECTION_STRING (read-only prod role),
 #                       STAGING_DB_CONNECTION_STRING (Heblo_TST).

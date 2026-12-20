@@ -9,6 +9,7 @@
 #                           hold no personal data (company or product data)
 # Every column of a copy table whose name looks personal or free-text (by, user, person, email,
 # note, text, description, comment, error, remark, content, summary, subject, title, name,
+# creator, modifier, owner, author, assignee, employee, worker, operator,
 # OldValue/NewValue, pattern, ExtraProperties) MUST be in mask or reviewed: a unit test checks
 # the EF model, and refresh.py checks both databases at run time (table fails otherwise).
 #
@@ -18,7 +19,7 @@
 #   staging_owned staging's own data (users, permissions, config); NEVER overwritten.
 #   ignore        left as is in staging (not copied, not touched).
 #
-# A table that is in neither file -> the run fails before any write (forces a decision for
+# A table that is not listed in this file -> the run fails before any write (forces a decision for
 # every new table). Entries ending in `*` are prefix patterns (use sparingly, for tables that
 # are not in the EF model, e.g. OpenIddict). All other names are checked against the EF model
 # snapshot by test_refresh.py. REVIEWERS: check the `copy` group for personal data first.
@@ -55,7 +56,7 @@ copy:
     mask: [Note, User]
   # Logistics
   - table: TransportBoxes
-    mask: [Description]
+    mask: [CreatorId, Description, LastModifierId]
     reviewed: [ExtraProperties]
   - table: TransportBoxItems
     mask: [UserAdded]

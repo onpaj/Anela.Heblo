@@ -129,6 +129,7 @@ def toposort(tables, deps):
 
 PERSON_LIKE = re.compile(
     r"(by|user|person|email|note|text|description|comment|error|remark|content|summary|subject"
+    r"|creator|modifier|owner|author|assignee|employee|worker|operator"
     r"|title|oldvalue|newvalue|extraproperties|pattern)|^name$", re.I)
 TEXT_TYPES = ("text", "varchar", "bpchar")
 
