@@ -6,7 +6,7 @@ export interface SelectedProduct {
 
 export const MAX_SELECTED_PRODUCTS = 10;
 
-export interface SelectionResult {
+interface SelectionResult {
   products: SelectedProduct[];
   /** True when the cap dropped at least one requested product. */
   capExceeded: boolean;

@@ -22,7 +22,7 @@ owns:
   - frontend/src/auth/PermissionsContext.tsx
   - frontend/src/auth/accessMatrix.generated.ts
   - frontend/src/api/hooks/usePermissions.ts
-verified_at: "3530b9b04"
+verified_at: "b5ce06e0c"
 related: [flow-user-access-onboarding]
 ---
 

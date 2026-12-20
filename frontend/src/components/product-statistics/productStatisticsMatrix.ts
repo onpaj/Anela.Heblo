@@ -1,10 +1,10 @@
-export interface MatrixSeries {
+interface MatrixSeries {
   productCode: string;
   productName: string;
   values: number[];
 }
 
-export interface MatrixRow {
+interface MatrixRow {
   productCode: string;
   productName: string;
   values: number[];
@@ -13,7 +13,7 @@ export interface MatrixRow {
   share: number | null;
 }
 
-export interface Matrix {
+interface Matrix {
   rows: MatrixRow[];
   monthTotals: number[];
   grandTotal: number;

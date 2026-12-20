@@ -3,7 +3,7 @@ import { RefreshCw, ToggleLeft, ToggleRight, Play, Pencil, Check, X } from 'luci
 import { RecurringJobDto } from '../../api/hooks/useRecurringJobs';
 import { describeCron } from './describeCron';
 
-export interface RecurringJobRowProps {
+interface RecurringJobRowProps {
   job: RecurringJobDto;
   isUpdatingStatus: boolean;
   isTriggering: boolean;

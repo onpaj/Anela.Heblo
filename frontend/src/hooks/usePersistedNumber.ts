@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-export interface NumberBounds {
+interface NumberBounds {
   min?: number;
   max?: number;
 }
