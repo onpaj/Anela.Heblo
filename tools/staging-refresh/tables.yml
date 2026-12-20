@@ -1,6 +1,17 @@
 # Classification of EVERY table in schema `public` for the staging data refresh
 # (workflow .github/workflows/staging-data-refresh.yml, issue #4738).
 #
+# Copy entries are either a plain table name or a mapping:
+#   - table: Name
+#     mask: [Col, ...]      person / free-text columns that are NEVER read from production;
+#                           staging gets NULL (nullable column) or '' (NOT NULL text column)
+#     reviewed: [Col, ...]  columns whose name looks personal / free-text but were checked and
+#                           hold no personal data (company or product data)
+# Every column of a copy table whose name looks personal or free-text (by, user, person, email,
+# note, text, description, comment, error, remark, content, summary, subject, title, name,
+# OldValue/NewValue, pattern, ExtraProperties) MUST be in mask or reviewed: a unit test checks
+# the EF model, and refresh.py checks both databases at run time (table fails otherwise).
+#
 # Each table is in exactly one group:
 #   copy          operational data without personal data; replaced in Heblo_TST from production.
 #   personal      contains (or may contain) personal data; NEVER copied from production.
@@ -17,52 +28,88 @@ version: 1
 
 copy:
   # Manufacturing
-  - ManufactureOrders
+  - table: ManufactureOrders
+    mask: [CreatedByUser, ResponsiblePerson, StateChangedByUser]
   - ManufactureOrderProducts
   - ManufactureOrderSemiProducts
-  - ManufactureOrderNotes            # free-text production notes + staff username (internal staff only)
+  - table: ManufactureOrderNotes   # notes text and author are masked
+    mask: [CreatedByUser, Text]
   - ManufactureOrderConditionsReadings
-  - ManufactureDifficultySettings
-  - MaterialContainers
-  - Lots                             # material lots; Notes/CreatedBy are internal staff only
-  - LotLabelCalibrations
+  - table: ManufactureDifficultySettings
+    mask: [CreatedBy]
+  - table: MaterialContainers
+    mask: [CreatedBy, UpdatedBy]
+  - table: Lots   # notes and staff names are masked
+    mask: [CreatedBy, Notes, UpdatedBy]
+  - table: LotLabelCalibrations
+    mask: [ModifiedBy]
   - GiftPackageManufactureItems
-  - GiftPackageManufactureLogs
-  - GiftSettings
-  - ManufacturedProductInventoryItems
-  - ManufacturedProductInventoryLogs
+  - table: GiftPackageManufactureLogs
+    mask: [CreatedBy]
+  - table: GiftSettings
+    mask: [ModifiedBy]
+    reviewed: [Text]
+  - table: ManufacturedProductInventoryItems
+    mask: [CreatedBy, LastModifiedBy]
+  - table: ManufacturedProductInventoryLogs
+    mask: [Note, User]
   # Logistics
-  - TransportBoxes
-  - TransportBoxItems
-  - TransportBoxStateLogs
-  - CarrierCoolingSettings
-  - StockTakingRecords
-  - StockUpOperations
-  - PackingMaterials
+  - table: TransportBoxes
+    mask: [Description]
+    reviewed: [ExtraProperties]
+  - table: TransportBoxItems
+    mask: [UserAdded]
+  - table: TransportBoxStateLogs
+    mask: [Description, User]
+  - table: CarrierCoolingSettings
+    mask: [ModifiedBy]
+    reviewed: [CoolingText]
+  - table: StockTakingRecords
+    mask: [Error, User]
+  - table: StockUpOperations
+    mask: [ErrorMessage]
+  - table: PackingMaterials
+    reviewed: [Name]
   - PackingMaterialAllocations
   - PackingMaterialConsumptions
   - PackingMaterialDailyRuns
-  - PackingMaterialLogs
+  - table: PackingMaterialLogs
+    mask: [UserId]
   # Purchasing
-  - PurchaseOrders                   # supplier (company) names only
-  - PurchaseOrderLines
-  - PurchaseOrderHistory
+  - table: PurchaseOrders   # supplier (company) names kept; notes and staff names masked
+    mask: [CreatedBy, Notes, UpdatedBy]
+  - table: PurchaseOrderLines
+    mask: [Notes]
+  - table: PurchaseOrderHistory
+    mask: [ChangedBy, NewValue, OldValue]
   # Pricing / classification rules
-  - ClassificationRules
-  - ProductPriceChangeLogs
+  - table: ClassificationRules
+    mask: [CreatedBy, UpdatedBy]
+    reviewed: [Name, Pattern]
+  - table: ProductPriceChangeLogs
+    mask: [ChangedBy, ErrorMessage]
   # Marketing (aggregates, no recipients)
-  - MarketingActions
+  - table: MarketingActions
+    mask: [CreatedByUserId, CreatedByUsername, DeletedByUserId, DeletedByUsername, Description, ModifiedByUserId, ModifiedByUsername, OutlookSyncError]
+    reviewed: [Title]
   - MarketingActionFolderLinks
   - MarketingActionProducts
   - MarketingPerformanceChannelCosts
-  - MarketingPerformanceMonths
-  - EcomailAutomationMonths
+  - table: MarketingPerformanceMonths
+    mask: [LastError]
+  - table: EcomailAutomationMonths
+    mask: [LastError]
   - EcomailAutomationSnapshots
-  - EcomailCampaigns                 # campaign aggregates; no recipient addresses
-  - EcomailPipelines
+  - table: EcomailCampaigns   # campaign aggregates; no recipient addresses
+    mask: [FromEmail]
+    reviewed: [Subject, Title]
+  - table: EcomailPipelines
+    reviewed: [Name]
   # Leaflets (product documents; chunks reference documents by FK, so they travel together)
-  - LeafletDocuments
-  - LeafletChunks
+  - table: LeafletDocuments
+    reviewed: [ContentHash, ContentType]
+  - table: LeafletChunks
+    reviewed: [Content, Summary]
 
 personal:
   - MeetingTranscripts

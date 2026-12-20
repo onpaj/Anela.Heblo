@@ -19,3 +19,12 @@ Issue: onpaj/Anela.Heblo#4738. Paperclip task ANE-378.
 
 ## Not verifiable before merge
 Real run against production/staging: needs `PROD_DB_READONLY_CONNECTION_STRING` and `STAGING_DB_CONNECTION_STRING` and network reachability of both servers from the runner.
+
+## Fix loop 1 (Thufir, head 62334e2)
+- Person / free-text columns of copy tables are masked (`mask`) or explicitly `reviewed` in tables.yml; test + runtime guard.
+- `pull_request` trigger (paths filter) runs only `checks`.
+- Table listing from `pg_class` (limited-role test).
+- All-or-nothing: a real run with plan problems raises before TRUNCATE.
+- `db-copy` bound to environment `staging-data-refresh` (IT-InfraAdmin creates it).
+- TLS verify-full by default; plaintext modes rejected.
+- Verification moved before commit.

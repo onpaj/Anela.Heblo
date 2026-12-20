@@ -15,6 +15,7 @@ Output: table names, counts and column names only. Never row data, never connect
 """
 import argparse
 import os
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -47,23 +48,50 @@ def parse_connection_string(cs):
         key = key.strip().lower()
         if key in aliases:
             out[aliases[key]] = value.strip()
-    if "sslmode" in out:
-        out["sslmode"] = {"require": "require", "disable": "disable", "prefer": "prefer"}.get(
-            out["sslmode"].lower(), "require")
+    out["sslmode"] = resolve_sslmode(out.get("sslmode"))
+    out["sslrootcert"] = "system"  # verify against the OS trust store, never skip verification
     missing = [k for k in ("host", "dbname", "user") if k not in out]
     if missing:
         raise RefreshError("connection string is missing: " + ", ".join(missing))
     return out
 
 
+def resolve_sslmode(value):
+    """TLS is mandatory and always verified: default verify-full, verify modes pass through,
+    `require` (encrypt without verifying) is upgraded to verify-full, anything that may fall
+    back to plaintext is rejected."""
+    if value is None or not value.strip():
+        return "verify-full"
+    key = value.strip().lower().replace("-", "").replace("_", "").replace(" ", "")
+    if key in ("verifyfull", "require"):
+        return "verify-full"
+    if key == "verifyca":
+        return "verify-ca"
+    raise RefreshError("SSL Mode must be verify-full or verify-ca (plaintext fallback is not allowed)")
+
+
 def load_classification(path):
     import yaml
     with open(path, encoding="utf-8") as f:
         data = yaml.safe_load(f)
-    result = {g: list(data.get(g) or []) for g in GROUPS}
+    result = {}
+    rules = {}
+    for g in GROUPS:
+        names = []
+        for entry in data.get(g) or []:
+            if isinstance(entry, dict):
+                if g != "copy":
+                    raise RefreshError(f"only copy entries may be mappings ({entry.get('table')})")
+                names.append(entry["table"])
+                rules[entry["table"]] = {"mask": set(entry.get("mask") or []),
+                                         "reviewed": set(entry.get("reviewed") or [])}
+            else:
+                names.append(entry)
+        result[g] = names
+    result["rules"] = rules
     seen = {}
-    for group, names in result.items():
-        for n in names:
+    for group in GROUPS:
+        for n in result[group]:
             if n in seen:
                 raise RefreshError(f"table {n} is in two groups: {seen[n]} and {group}")
             seen[n] = group
@@ -72,8 +100,8 @@ def load_classification(path):
 
 def classify(table, classification):
     """Return the group of a table, or None if unknown."""
-    for group, names in classification.items():
-        for n in names:
+    for group in GROUPS:
+        for n in classification[group]:
             if n == table or (n.endswith("*") and table.startswith(n[:-1])):
                 return group
     return None
@@ -99,13 +127,28 @@ def toposort(tables, deps):
     return ordered
 
 
-def plan_table(table, src_cols, dst_cols):
+PERSON_LIKE = re.compile(
+    r"(by|user|person|email|note|text|description|comment|error|remark|content|summary|subject"
+    r"|title|oldvalue|newvalue|extraproperties|pattern)|^name$", re.I)
+TEXT_TYPES = ("text", "varchar", "bpchar")
+
+
+def unreviewed_columns(columns_, rule):
+    """Columns that look personal / free-text but are neither masked nor reviewed."""
+    rule = rule or {"mask": set(), "reviewed": set()}
+    return sorted(c for c in columns_
+                  if PERSON_LIKE.search(c) and c not in rule["mask"] and c not in rule["reviewed"])
+
+
+def plan_table(table, src_cols, dst_cols, rule=None):
     """src_cols/dst_cols: {column: (udt_name, is_nullable_no_default_required)}.
 
     dst_cols value: (udt_name, required) where required = NOT NULL and no default.
     src_cols value: (udt_name,).
     Returns (columns_to_copy, problems, only_src, only_dst).
+    Masked columns stay in columns_to_copy (the SELECT replaces them, see select_list).
     """
+    rule = rule or {"mask": set(), "reviewed": set()}
     common = [c for c in dst_cols if c in src_cols]
     only_src = sorted(c for c in src_cols if c not in dst_cols)
     only_dst = sorted(c for c in dst_cols if c not in src_cols)
@@ -113,10 +156,31 @@ def plan_table(table, src_cols, dst_cols):
     for c in common:
         if src_cols[c][0] != dst_cols[c][0]:
             problems.append(f"type mismatch on column {c}")
+    for c in unreviewed_columns(common, rule):
+        problems.append(f"column {c} looks personal/free-text but is neither masked nor reviewed in tables.yml")
+    for c in common:
+        if c in rule["mask"]:
+            not_null = len(dst_cols[c]) > 2 and dst_cols[c][2]
+            if not_null and dst_cols[c][0] not in TEXT_TYPES:
+                problems.append(f"masked column {c} is NOT NULL and not text; cannot mask")
     for c in only_dst:
         if dst_cols[c][1]:
             problems.append(f"column {c} exists only in staging and is NOT NULL without default")
     return common, problems, only_src, only_dst
+
+
+def select_list(cols, rule, dst_cols):
+    """SELECT expressions: masked columns are never read from the source."""
+    mask = (rule or {}).get("mask", set())
+    out = []
+    for c in cols:
+        if c in mask:
+            udt = dst_cols[c][0]
+            value = "''" if (len(dst_cols[c]) > 2 and dst_cols[c][2]) else "NULL"
+            out.append(f"{value}::{q(udt)} AS {q(c)}")
+        else:
+            out.append(q(c))
+    return ", ".join(out)
 
 
 def q(ident):
@@ -134,19 +198,21 @@ def connect(kwargs, read_only, application):
 
 
 def list_tables(conn):
+    # pg_class, not information_schema: the latter shows only tables the role has privileges on,
+    # which would hide every non-copy production table from the read-only role.
     rows = conn.execute(
-        "SELECT table_name FROM information_schema.tables "
-        "WHERE table_schema = %s AND table_type = 'BASE TABLE' ORDER BY 1", (SCHEMA,)).fetchall()
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = %s AND c.relkind IN ('r', 'p') ORDER BY 1", (SCHEMA,)).fetchall()
     return [r[0] for r in rows]
 
 
 def columns(conn, table):
     rows = conn.execute(
         "SELECT column_name, udt_name, (is_nullable = 'NO' AND column_default IS NULL "
-        "AND is_identity = 'NO' AND is_generated = 'NEVER') AS required "
+        "AND is_identity = 'NO' AND is_generated = 'NEVER') AS required, is_nullable = 'NO' AS not_null "
         "FROM information_schema.columns WHERE table_schema = %s AND table_name = %s "
         "ORDER BY ordinal_position", (SCHEMA, table)).fetchall()
-    return {r[0]: (r[1], r[2]) for r in rows}
+    return {r[0]: (r[1], r[2], r[3]) for r in rows}
 
 
 def fk_edges(conn):
@@ -208,15 +274,18 @@ def run(classification, src, dst, dry_run, log=print):
             skipped.append(t)
             failures.append(f"{t}: copy table missing in {where}")
             continue
-        cols, problems, only_src, only_dst = plan_table(t, columns(src, t), columns(dst, t))
+        rule = classification["rules"].get(t)
+        dst_cols = columns(dst, t)
+        cols, problems, only_src, only_dst = plan_table(t, columns(src, t), dst_cols, rule)
         if problems:
             skipped.append(t)
             failures.extend(f"{t}: {p}" for p in problems)
             continue
-        plan[t] = cols
-        diff = ""
+        plan[t] = (cols, select_list(cols, rule, dst_cols))
+        masked = sorted((rule or {}).get("mask", set()) & set(cols))
+        diff = f" (masked columns: {','.join(masked)})" if masked else ""
         if only_src or only_dst:
-            diff = f" (prod-only columns: {','.join(only_src) or '-'}; staging-only columns: {','.join(only_dst) or '-'})"
+            diff += f" (prod-only columns: {','.join(only_src) or '-'}; staging-only columns: {','.join(only_dst) or '-'})"
         log(f"PLAN {t}: prod rows={count(src, t)}, columns={len(cols)}{diff}")
     for t in skipped:
         log(f"SKIP {t}")
@@ -242,6 +311,8 @@ def run(classification, src, dst, dry_run, log=print):
     if dry_run:
         log("DRY RUN: no write performed.")
         return failures
+    if failures:  # all-or-nothing: a partly refreshed staging is worse than an untouched one
+        raise RefreshError("plan has problems, nothing was written: " + "; ".join(failures))
     if not order:
         log("Nothing to copy.")
         return failures
@@ -258,8 +329,9 @@ def run(classification, src, dst, dry_run, log=print):
             snapshot_counts[t] = count(src, t)
         dst.execute("TRUNCATE " + ", ".join(f"{SCHEMA}.{q(t)}" for t in order) + " RESTART IDENTITY")
         for t in order:
-            cl = ", ".join(q(c) for c in plan[t])
-            with src.cursor().copy(f"COPY {SCHEMA}.{q(t)} ({cl}) TO STDOUT (FORMAT BINARY)") as out, \
+            cl = ", ".join(q(c) for c in plan[t][0])
+            with src.cursor().copy(
+                    f"COPY (SELECT {plan[t][1]} FROM {SCHEMA}.{q(t)}) TO STDOUT (FORMAT BINARY)") as out, \
                     dst.cursor().copy(f"COPY {SCHEMA}.{q(t)} ({cl}) FROM STDIN (FORMAT BINARY)") as inp:
                 for block in out:
                     inp.write(block)
@@ -271,7 +343,21 @@ def run(classification, src, dst, dry_run, log=print):
                     f"SELECT setval(pg_get_serial_sequence(%s, %s), coalesce(max({q(col)}), 1), "
                     f"max({q(col)}) IS NOT NULL) FROM {SCHEMA}.{q(t)}", (f"{SCHEMA}.{q(t)}", col))
             log(f"COPIED {t}: rows={count(dst, t)}")
+        # Verify BEFORE commit so a problem rolls everything back.
+        for t in order:
+            n_dst, n_src = count(dst, t), snapshot_counts[t]
+            ok = "OK" if n_dst == n_src else "MISMATCH"
+            log(f"VERIFY {t}: staging={n_dst} prod_snapshot={n_src} {ok}")
+            if n_dst != n_src:
+                raise RefreshError(f"{t}: row count mismatch after copy (rolled back)")
+        for t, (c, h) in before.items():
+            if c != count(dst, t) or (h is not None and h != table_hash(dst, t)):
+                raise RefreshError(f"{t}: protected table changed during the run (rolled back)")
+        log(f"VERIFY protected tables unchanged: {len(before)} checked.")
         dst.commit()
+    except RefreshError:
+        dst.rollback()
+        raise
     except Exception as e:
         dst.rollback()
         sqlstate = getattr(e, "sqlstate", None)
@@ -284,19 +370,6 @@ def run(classification, src, dst, dry_run, log=print):
         dst.autocommit = True
         src.autocommit = True
 
-    # Verify.
-    for t in order:
-        n_dst, n_src = count(dst, t), snapshot_counts[t]
-        ok = "OK" if n_dst == n_src else "MISMATCH"
-        log(f"VERIFY {t}: staging={n_dst} prod_snapshot={n_src} {ok}")
-        if n_dst != n_src:
-            failures.append(f"{t}: row count mismatch after copy")
-    for t, (c, h) in before.items():
-        c2 = count(dst, t)
-        h2 = table_hash(dst, t) if h is not None else None
-        if c != c2 or h != h2:
-            failures.append(f"{t}: protected table changed")
-    log(f"VERIFY protected tables unchanged: {len(before)} checked.")
     return failures
 
 

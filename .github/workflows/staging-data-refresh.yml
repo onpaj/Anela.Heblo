@@ -4,7 +4,16 @@ name: 🔄 Staging Data Refresh
 # Runbook / design: docs/development/staging-data-refresh.md
 # Secrets (names only): PROD_DB_READONLY_CONNECTION_STRING (read-only prod role),
 #                       STAGING_DB_CONNECTION_STRING (Heblo_TST).
+# Both live ONLY in the protected GitHub environment `staging-data-refresh` (required reviewers,
+# deployment branches limited to main), used by the db-copy job.
+# Pull requests that touch the tool or the EF model snapshot run only the `checks` job
+# (classification test), so a new entity without a tables.yml decision fails the PR.
 on:
+  pull_request:
+    paths:
+      - 'tools/staging-refresh/**'
+      - 'backend/src/Anela.Heblo.Persistence/Migrations/ApplicationDbContextModelSnapshot.cs'
+      - '.github/workflows/staging-data-refresh.yml'
   workflow_dispatch:
     inputs:
       steps:
@@ -21,7 +30,7 @@ on:
 
 # Never two refreshes at once.
 concurrency:
-  group: staging-data-refresh
+  group: ${{ github.event_name == 'workflow_dispatch' && 'staging-data-refresh' || format('staging-data-refresh-checks-{0}', github.ref) }}
   cancel-in-progress: false
 
 permissions:
@@ -47,8 +56,9 @@ jobs:
   db-copy:
     name: 🗄️ Copy production tables to Heblo_TST
     needs: [checks]
-    if: inputs.steps == 'all' || inputs.steps == 'db'
+    if: github.event_name == 'workflow_dispatch' && (inputs.steps == 'all' || inputs.steps == 'db')
     runs-on: ubuntu-latest
+    environment: staging-data-refresh
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
