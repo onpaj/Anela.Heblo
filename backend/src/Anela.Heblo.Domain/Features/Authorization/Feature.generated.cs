@@ -16,6 +16,7 @@ public enum Feature
     Customer_KnowledgeBase,
     Customer_ProductRecommendations,
     Customer_Smartsupp,
+    Customer_Orders,
     Purchase_PurchaseOrders,
     Purchase_InvoiceClassification,
     Purchase_PurchaseStock,

@@ -1,6 +1,6 @@
 # MCP Server
 
-The application exposes MCP tools for AI assistants to query catalog data, manufacturing orders, perform batch calculations, user-directory lookups, meeting notes, pricing simulations, month-grain reporting data (GA4, Shoptet, Flexi), and marketing ads (agents' data, proposals, agent runs and approvals).
+The application exposes MCP tools for AI assistants to query catalog data, manufacturing orders, perform batch calculations, user-directory lookups, meeting notes, pricing simulations, month-grain reporting data (GA4, Shoptet, Flexi), read-only customer order lookups for customer care, and marketing ads (agents' data, proposals, agent runs and approvals).
 
 ## Available Tools
 
@@ -79,6 +79,14 @@ The application exposes MCP tools for AI assistants to query catalog data, manuf
 The catalogue (17 datasets) lives in `Application/Features/Reporting/Catalog/`. Payroll, raw tables, per-customer rows and `v_product_pair_monthly` (17 s per month — needs materialising) are deliberately not exposed.
 
 **Operations:** after deploy, grant the three roles in `/admin/access` (staging first, then production). `seedGroups` only apply to a fresh database.
+
+**Customer Orders (2)**: read-only, for the Customer Care agent answering customer e-mails. Both tools require the `Customer_Orders` permission (`customer.orders.read`). The permission is enforced in the MediatR handlers, not in the tool. Data is read live from Shoptet with GET requests only, so nothing in the store is ever changed. Lookups are **exact match only** and always need the **customer e-mail** (case-insensitive), optionally with one complete order number. An order number without an e-mail is rejected with `[CustomerOrdersInvalidLookup]`, so a number alone never reveals another customer's order. Wildcards, partial or malformed values (the e-mail must be a plain ASCII address; Unicode IDN domains only in their `xn--` form) and listing across customers are rejected. When the order does not belong to the e-mail, `FindCustomerOrders` returns no orders and `GetCustomerOrder` returns `[CustomerOrderNotFound]`, the same answer as for a missing order.
+- `FindCustomerOrders`: `customerEmail` (required), optional `orderNumber`, optional `limit` (1-10, default 5). Returns the newest orders first, with `TotalMatches` and `MoreOrdersMayExist`. Each order has its number, date, status, items (name, variant, quantity), total + currency, paid flag, payment method, shipping method and tracking (number, URL, shipment status) once a carrier label exists. If the shipments call fails, the order is still returned with `TrackingUnavailable: true`. A store timeout or an unreadable answer returns `[ShoptetApiError]`.
+- `GetCustomerOrder`: `orderNumber` and `customerEmail` (both required). Returns the same fields plus `StatusHistory`, which contains only status-change entries (`Stav objednávky změněn na "…"`). Other history entries are never returned, including remarks that staff or the API flagged as `system` and "e-mail sent to …" lines. `StatusHistory` is oldest first and holds at most the **20 most recent** status changes; `StatusHistoryTruncated: true` means older changes were left out (noisy orders can flip status hundreds of times).
+
+The tools never return the customer's e-mail, phone, addresses, notes or remarks, purchase prices or margins, the admin URL or the payment link. See `docs/processes/module-customer-orders.md`.
+
+**Operations:** after deploying this feature, grant `customer.orders.read` in `/admin/access` (staging first, then production) to the group or service identity used by the Customer Care agent. `seedGroups` adds it only to `Spravce` on a fresh database. No Entra step is needed: the per-feature app roles in `access-matrix-entra.generated.json` are unused since the in-app permission cutover (`docs/processes/calc-permission-resolution.md`), so the in-app grant is the only step.
 
 ## Implementation
 

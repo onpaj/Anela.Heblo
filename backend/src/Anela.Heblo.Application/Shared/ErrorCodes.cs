@@ -579,6 +579,12 @@ public enum ErrorCodes
     [HttpStatusCode(HttpStatusCode.Unauthorized)]
     ProductRecommendationUnauthorized = 4106,
 
+    // Customer orders lookup errors (42XX)
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    CustomerOrdersInvalidLookup = 4201,
+    [HttpStatusCode(HttpStatusCode.NotFound)]
+    CustomerOrderNotFound = 4202,
+
     // External Service errors (90XX)
     [HttpStatusCode(HttpStatusCode.ServiceUnavailable)]
     ExternalServiceError = 9001,

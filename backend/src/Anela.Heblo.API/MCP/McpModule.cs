@@ -24,7 +24,8 @@ public static class McpModule
             .WithTools<PricingSimulatorMcpTools>()
             .WithTools<ProcessDocsMcpTools>()
             .WithTools<ReportingMcpTools>()
-            .WithTools<MarketingAdsMcpTools>();
+            .WithTools<MarketingAdsMcpTools>()
+            .WithTools<CustomerOrdersMcpTools>();
 
         return services;
     }

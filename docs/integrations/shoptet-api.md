@@ -378,6 +378,28 @@ to. Same restriction as `GET /api/products/snapshot` (§4.3) and `GET /api/price
 **A full-history export therefore has to be paged**: `GET /api/orders` windowed by creation time
 to enumerate codes, then one `GET /api/orders/{code}` per order for the line items.
 
+### 3.11a Customer-care order lookup: endpoints relied on (2026-12-15, ANE-13)
+
+The MCP order lookup (`ShoptetCustomerOrderSource`, `docs/processes/module-customer-orders.md`) makes
+**GET calls only**, using shapes already documented here:
+
+| Call | Section | How the lookup uses it |
+|---|---|---|
+| `GET /api/orders?email=&itemsPerPage=50&page=` | §3.8 | `email` is an exact, case-insensitive match. Heblo re-checks every returned `email` anyway and caps the scan at 4 pages. The list is not ordered, so Heblo sorts by `creationTime`. |
+| `GET /api/orders/{code}` | §3.9 | Status, `paid` (nullable), `price.withVat`/`currencyCode`, `paymentMethod.name`, `shipping.name`, `items[]`. A 404 means no order. |
+| `GET /api/orders/{code}/history?system=true` | §7 | Only entries with `system: true` **and** text exactly matching Shoptet's status-change line `Stav objednávky změněn na "<status>"` are kept. Every other entry is dropped, because the `system` flag alone does not exclude internal remarks (see below). |
+| `GET /api/shipments?orderCode=` | §11 | Packages of non-dead shipments (`canceled`, `cancel_requested`, `deleted` and `request_failed` are excluded), with `trackingNumber`/`trackingUrl`. A 404 means no shipments. |
+
+**Verified on test store 780175 (2026-12-16, ANE-18):** a remark posted with
+`POST /api/orders/{code}/history` and `{"data":{"text":"…","type":"system"}}` comes back from
+`GET /api/orders/{code}/history` (unfiltered and with `?system=true`) as `system: true, type: "system"`. The
+author is the API token's name (`Private API: <name>`), the same as for status changes made through the API.
+So **the `system` flag, `type` and `user` cannot tell an internal remark from a real status change.**
+`?system=true` does filter (with `?system=false` the same order returned nothing), but it filters on that same flag.
+Shoptet also writes `Informační e-mail "<subject>" odeslán na <customer e-mail>` as a system entry.
+That's why the customer-order lookup allowlists only the exact status-change text (Czech admin language, as on anela.cz)
+and drops everything else. If Shoptet changes that wording, the history comes back empty rather than leaking notes.
+
 ### 3.12 GET /api/orders/changes — the edit/delete log
 
 ```
@@ -868,7 +890,7 @@ Location: `backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/`
 - **Silent status change:** per the OpenAPI spec (read 2026-10-13), `PATCH /api/orders/{code}/status` and `PATCH /api/orders/status-change` take query parameters `suppressEmailSending=true`, `suppressSmsSending=true` and `suppressDocumentGeneration=true`; without them, the e-mail / SMS / document set up on the target status is sent or generated. Setting the status an order already has is a no-op. Used by `UpdateStatusWithoutNotificationsAsync` (double-shot hold release: e-mail + SMS suppressed, documents not). Not exercised live yet.
 - **Status update endpoint:** `PATCH /api/orders/{code}/status` — body shape `{"data":{"statusId":<int>}}`. Note: the property is `statusId` (flat integer), NOT `{"status":{"id":x}}` — verified against Shoptet OpenAPI spec (`additionalProperties: false` schema).
 - **Internal note / history remark:** `POST /api/orders/{code}/history` — body `{"data":{"text":"...","type":"system"}}`. The `type` field is either `"comment"` (visible to customer) or `"system"` (internal). `PATCH /api/orders/{code}/notes` is for updating `customerRemark` (= `remark` in GET), `eshopRemark`, `trackingNumber`, and 6 custom fields — it is NOT for writing history entries. See section 3.6 for the full contract.
-- **Read history for one order:** `GET /api/orders/{code}/history` — returns `data.orderHistory[]`. Each entry: `id` (int), `creationTime` (datetime string), `text` (string), `system` (bool — true = Shoptet-generated), `type` ("comment"|"system"), `user` object with `id` (email or system process ID) and `name` (human-readable name). **Author is `user.name`, NOT `author`/`createdBy`/`userName`.** Timestamp is `creationTime`, NOT `createdAt`. Optional query param `system` (bool) to filter system-only or user-only entries. Max 100 history items per order (POST returns 403 if exceeded).
+- **Read history for one order:** `GET /api/orders/{code}/history` — returns `data.orderHistory[]`. Each entry: `id` (int), `creationTime` (datetime string), `text` (string), `system` (bool — true for Shoptet-generated entries, **but also for remarks posted via API with `type: "system"`**, see §3.11a), `type` ("comment"|"system"), `user` object with `id` (email or system process ID) and `name` (human-readable name). **Author is `user.name`, NOT `author`/`createdBy`/`userName`.** Timestamp is `creationTime`, NOT `createdAt`. Optional query param `system` (bool) to filter system-only or user-only entries. Max 100 history items per order (POST returns 403 if exceeded).
 - **Bulk history fetch:** `GET /api/orders/history/snapshot?orderCodes=A,B,C` — async, max 50 codes per call. Returns HTTP 202 with `data.jobId`. Poll `GET /api/orders/history/snapshot/{jobId}` until it returns a download URL. Download is gzip-compressed jsonlines (one entry per line), same schema as single-order history but extended with `orderCode` field identifying the parent order.
 - **Delete endpoint:** `DELETE /api/orders/{code}`.
 - **ExternalCode filter does NOT exist.** `GET /api/orders?externalCode={code}` returns 400 "Unsupported query parameters". There is no server-side filter by externalCode.
