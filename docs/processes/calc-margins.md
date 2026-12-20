@@ -246,7 +246,7 @@ its own sales. The one leak is the `OnlyWithSales` filter, which counts them.
   expansion uses it.
 - **SA… sets are not `Set` (defect).** Only `BAL`/`SET` prefixes are recognised, so the 23
   Shoptet product sets are typed `Product`. Their margins come out the same as BAL (purchase-price
-  M0, M1 = 0), but their component sales are not expanded (calc-bundle-sales-expansion). The
+  M0, M1 = 0), and their component sales are expanded since #4744 (calc-bundle-sales-expansion). The
   `SET` prefix matches no Flexi item.
 - **BAL bundles are hidden by default.** The margins list, MCP `GetProductMargins` and the
   pricing simulator list only Product + Goods without a type filter. The analytics margin reports

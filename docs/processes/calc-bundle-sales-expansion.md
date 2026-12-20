@@ -2,7 +2,7 @@
 process: calc-bundle-sales-expansion
 kind: calculation
 module: catalog
-summary: Turns every sold gift package (BAL…/SET…) into quantity-only sale rows for its components, so manufacture, purchase and stock planning see bundle demand while revenue and margins stay on the bundle.
+summary: Turns every sold gift package (BAL…/SET…) and Shoptet product set (SA…) into quantity-only sale rows for its components, so manufacture, purchase and stock planning see bundle demand while revenue and margins stay on the bundle.
 owns:
   - backend/src/Anela.Heblo.Application/Features/Catalog/Infrastructure/BundleSalesExpander.cs
   - backend/src/Anela.Heblo.Domain/Features/Catalog/BundleProductRule.cs
@@ -12,7 +12,7 @@ owns:
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Sales/FlexiCatalogSetPartsClient.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Sales/FlexiCatalogSalesClient.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Sales/CatalogSalesFlexiDto.cs
-verified_at: "abfbe9d40"
+verified_at: "4cf2f65a9"
 related: [calc-margins, feed-stock-up]
 ---
 
@@ -47,8 +47,8 @@ inside every catalog merge (`CatalogMergeService.Merge`), which any source refre
    `Mnozstvi = Σ mnozmj`, `Suma = Σ SumZkl` (excl. VAT), split into VO (invoice has a DIČ) and
    MO (no DIČ). The result is one `CatalogSaleRecord` per product per day, kept in cache key
    `CachedSalesData`.
-2. **Composition.** `RefreshSetPartsData` takes every ERP stock item that
-   `BundleProductRule.Resolve` turns into `ProductType.Set`. For each, `FlexiCatalogSetPartsClient`
+2. **Composition.** `RefreshSetPartsData` takes every ERP stock item of type `Product` for which
+   `BundleProductRule.HasComponentParts` is true (code `BAL…`, `SET…` or `SA…`). For each, `FlexiCatalogSetPartsClient`
    reads Flexi `sady-a-komplety` (`cenikSada = code:<bundle>`). That is **not** the kusovník
    (BoM): sets have no kusovník. One `CatalogSetPart(SetCode, ComponentCode, ComponentName,
    Amount = mnozMj)` is created per row. The result goes to cache key `CachedSetPartsData`.
@@ -59,9 +59,15 @@ inside every catalog merge (`CatalogMergeService.Merge`), which any source refre
    combines the latest sales with the latest composition.
 
 ## Logic & formulas
-**Which codes are bundles** (`BundleProductRule`): an ERP `Product` whose code starts `BAL` or
-`SET` (ordinal, case-sensitive) becomes `ProductType.Set`. Nothing else is expanded. Shoptet
-product sets coded `SA…` stay `Product` and are **not** expanded (see quirks).
+**Which codes are expanded** (`BundleProductRule.HasComponentParts`): an ERP `Product` whose code
+starts `BAL`, `SET` or `SA` (ordinal, case-sensitive; lower-case `sa…` and non-`Product` types
+such as Goods do not match). Nothing else is expanded.
+
+**Which codes are gift packages** (`BundleProductRule.Resolve`): only `BAL…`/`SET…` become
+`ProductType.Set`. Shoptet sets `SA…` deliberately **stay `Product`**: as `Set` they would drop out
+of the default margins/pricing/analytics lists and appear on the gift package screen, where
+assembly fails because Shoptet refuses stock changes on product sets (`stock-change-not-allowed`,
+shoptet-api §8.5). All 34 product codes `SA…` in the catalog are sets.
 
 **Synthetic row**, for a bundle sale row `s` and a part `p` of that bundle:
 
@@ -119,7 +125,7 @@ Any new consumer that derives money from quantities must apply the same filter.
   priced as a separate purchase. Query 37 therefore returns only the set's own code for a set
   sale — read-only Flexi queries — 2026-10-01.
 - Sales 2025-10-01..2026-09-30 (query 37, excl. VAT): BAL 1 450 pcs / 991 526 Kč (expanded);
-  SA 1 763 pcs / 1 071 154 Kč (**not** expanded); MAS009X50 80 pcs / 17 851 Kč and
+  SA 1 763 pcs / 1 071 154 Kč (expanded since #4744); MAS009X50 80 pcs / 17 851 Kč and
   SLU000001 364 pcs / 2 Kč (not expanded) — 2026-10-01.
 - `sady-a-komplety` defines 114 set codes:
   - 61 BAL. 38 of them have an active ceník row; 22 sold in Aug–Sep 2026.
@@ -134,17 +140,9 @@ Any new consumer that derives money from quantities must apply the same filter.
   products in the manufacturing stock analysis — 2026-10-01.
 
 ## Known quirks
-- **SA… sets are not expanded (defect).** `BundleProductRule` knows only `BAL`/`SET`. The 23
-  Shoptet product sets (`SA…`) have `sady-a-komplety` definitions exactly like BAL, but they
-  resolve to `Product`, so their composition is never fetched. That is about 1 760 sets a year of
-  component demand (more than BAL) missing from manufacture and purchase planning. Before adding
-  `SA` to the rule, note that it also changes the type. As a `Set`, SA would:
-  - drop out of the default margins, pricing and analytics lists (Product + Goods only);
-  - appear on the gift package screen, where assembling it would fail because Shoptet refuses
-    stock changes on product sets (`stock-change-not-allowed`, shoptet-api §8.5).
-
-  Separating "expand sales" from "is a gift package" avoids both. Expansion fits SA even better
-  than BAL: Shoptet deducts SA components at the moment of sale, so there is no assembly lag.
+- **SA… sets are expanded but stay `Product`** (fixed by #4744). Shoptet deducts SA components at
+  the moment of sale, so unlike BAL there is no assembly lag. Their definitions are fetched from
+  `sady-a-komplety` like BAL's.
 - **Other sets are not expanded either:** `MAS009X50` ("1+1 zdarma"; its 80 pieces a year are
   really 160 × MAS009050) and `SLU000001` (364 free TON002030 a year).
 - **Pricing simulator counts bundle pieces as the component's own sales (defect).**

@@ -63,6 +63,8 @@ public sealed class BundleProductRuleTests
     [InlineData(ProductType.Product, "SA016005", true)]
     [InlineData(ProductType.Product, "KRM001", false)]
     [InlineData(ProductType.Material, "SA016005", false)]
+    [InlineData(ProductType.Goods, "SA016005", false)]
+    [InlineData(ProductType.Product, "sa016005", false)]
     [InlineData(ProductType.Product, null, false)]
     public void HasComponentParts_CoversGiftPackagesAndShoptetSets(ProductType erpType, string? code, bool expected)
     {
