@@ -101,6 +101,7 @@ const RecurringJobRow: React.FC<RecurringJobRowProps> = ({
         ) : (
           <div className="flex items-center gap-1 group">
             <span
+              data-testid="recurring-job-cron-expression"
               className={`font-mono${cronDescription ? ' cursor-help underline decoration-dotted underline-offset-2' : ''}`}
               title={cronDescription?.text}
             >
