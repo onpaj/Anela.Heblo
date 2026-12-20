@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Anela.Heblo.Application.Features.FileStorage.Contracts;
 using Anela.Heblo.Application.Features.FileStorage.Infrastructure;
 using Anela.Heblo.Application.Shared;
 using Anela.Heblo.Domain.Features.FileStorage;
@@ -37,12 +38,13 @@ public sealed class DownloadFromUrlHandler : IRequestHandler<DownloadFromUrlRequ
 
     public async Task<DownloadFromUrlResponse> Handle(DownloadFromUrlRequest request, CancellationToken cancellationToken)
     {
+        var redactedUrl = UrlRedactor.Redact(request.FileUrl);
+
         _logger.LogInformation(
-            "Processing file download and upload request from URL: {FileUrl} to container: {ContainerName}",
-            request.FileUrl,
+            "Processing file download and upload request from URL: {RedactedUrl} to container: {ContainerName}",
+            redactedUrl,
             request.ContainerName);
 
-        var redactedUrl = RedactUrl(request.FileUrl);
         var sw = Stopwatch.StartNew();
         int attemptCount = 0;
 
@@ -55,11 +57,7 @@ public sealed class DownloadFromUrlHandler : IRequestHandler<DownloadFromUrlRequ
                 async ct =>
                 {
                     Interlocked.Increment(ref attemptCount);
-                    return await _blobStorageService.DownloadFromUrlAsync(
-                        request.FileUrl,
-                        request.ContainerName,
-                        request.BlobName,
-                        ct);
+                    return await DownloadAndStoreAsync(request, ct);
                 },
                 FileStorageModule.FileDownloadClientName,
                 cancellationToken);
@@ -80,7 +78,7 @@ public sealed class DownloadFromUrlHandler : IRequestHandler<DownloadFromUrlRequ
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            _logger.LogInformation("File download operation was cancelled for URL: {FileUrl}", request.FileUrl);
+            _logger.LogInformation("File download operation was cancelled for URL: {RedactedUrl}", redactedUrl);
             throw;
         }
         catch (OperationCanceledException oce)
@@ -101,6 +99,37 @@ public sealed class DownloadFromUrlHandler : IRequestHandler<DownloadFromUrlRequ
             sw.Stop();
             _logger.LogError(ex, "Unexpected failure during DownloadFromUrl for URL: {RedactedUrl}", redactedUrl);
             return Failure(redactedUrl, "retry-exhausted", attemptCount, sw.ElapsedMilliseconds, ex.Message);
+        }
+    }
+
+    private async Task<string> DownloadAndStoreAsync(DownloadFromUrlRequest request, CancellationToken ct)
+    {
+        var redactedUrl = UrlRedactor.Redact(request.FileUrl);
+        try
+        {
+            _logger.LogInformation("Starting download from URL: {FileUrl}", redactedUrl);
+
+            // Resolve the named client per call so socket pooling is managed by IHttpClientFactory
+            // (SocketsHttpHandler with PooledConnectionLifetime).
+            var client = _httpClientFactory.CreateClient(FileStorageModule.FileDownloadClientName);
+            using var response = await client.GetAsync(request.FileUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+            response.EnsureSuccessStatusCode();
+
+            using var stream = await response.Content.ReadAsStreamAsync(ct);
+
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            var blobName = BlobNaming.ResolveBlobName(request.BlobName, request.FileUrl, mediaType);
+            var contentType = mediaType ?? BlobNaming.GetContentTypeFromExtension(blobName);
+
+            var blobUrl = await _blobStorageService.UploadAsync(stream, request.ContainerName, blobName, contentType, ct);
+
+            _logger.LogInformation("Successfully downloaded from URL and uploaded to blob: {BlobUrl}", blobUrl);
+            return blobUrl;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error downloading from URL {FileUrl} and uploading to container {ContainerName}", redactedUrl, request.ContainerName);
+            throw;
         }
     }
 
@@ -151,19 +180,6 @@ public sealed class DownloadFromUrlHandler : IRequestHandler<DownloadFromUrlRequ
                 ["error"] = error,
             },
         };
-
-    private static string RedactUrl(string url)
-    {
-        try
-        {
-            var ub = new UriBuilder(url) { Query = null };
-            return ub.Uri.ToString();
-        }
-        catch
-        {
-            return "[redacted]";
-        }
-    }
 
     private static string GetBlobNameFromUrl(string blobUrl)
     {

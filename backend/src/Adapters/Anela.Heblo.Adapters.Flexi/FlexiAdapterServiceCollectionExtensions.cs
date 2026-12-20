@@ -63,12 +63,14 @@ public static class FlexiAdapterServiceCollectionExtensions
         services.AddScoped<IErpStockDomainService, FlexiStockTakingDomainService>();
 
         services.AddSingleton<ICatalogAttributesClient, FlexiProductAttributesQueryClient>();
+        services.AddSingleton<ICatalogNdWriter, FlexiNdWriter>();
         services.AddSingleton<ICatalogSalesClient, FlexiCatalogSalesClient>();
         services.AddSingleton<ICatalogSetPartsClient, FlexiCatalogSetPartsClient>();
         services.AddSingleton<IConsumedMaterialsClient, FlexiConsumedMaterialsQueryClient>();
         services.AddSingleton<IErpStockClient, FlexiStockClient>();
         services.AddScoped<IProductPriceErpClient, FlexiProductPriceErpClient>();
         services.AddScoped<IErpPriceWriter, FlexiProductPriceWriter>();
+        services.AddScoped<IErpPurchasePriceWriter, FlexiPurchasePriceWriter>();
         services.AddScoped<IProductVatRateProvider, FlexiProductVatRateProvider>();
         services.AddSingleton<IPurchaseHistoryClient, FlexiPurchaseHistoryQueryClient>();
 
@@ -81,6 +83,7 @@ public static class FlexiAdapterServiceCollectionExtensions
         services.AddSingleton<ISeasonalDataParser, SeasonalDataParser>();
 
         services.AddSingleton<ILedgerService, LedgerService>();
+        services.Configure<FlexiLedgerOptions>(configuration.GetSection(FlexiLedgerOptions.SectionName));
         services.AddSingleton<IManufactureTemplateCache, ManufactureTemplateCache>();
         services.AddScoped<IFlexiManufactureTemplateService, FlexiManufactureTemplateService>();
         services.AddScoped<IFefoConsumptionAllocator, FefoConsumptionAllocator>();
@@ -119,7 +122,9 @@ public static class FlexiAdapterServiceCollectionExtensions
                 configuration.GetSection(FlexiAnalyticsSyncOptions.ConfigurationKey));
             services.AddScoped<ISyncWatermarkRepository, SyncWatermarkRepository>();
 
-            services.AddScoped<IEntitySyncService, LedgerSyncService>();
+            services.AddScoped<LedgerSyncService>();
+            services.AddScoped<IEntitySyncService>(sp => sp.GetRequiredService<LedgerSyncService>());
+            services.AddScoped<ILedgerBackfillService>(sp => sp.GetRequiredService<LedgerSyncService>());
             services.AddScoped<IEntitySyncService, DepartmentSyncService>();
             services.AddScoped<IEntitySyncService, AccountingTemplateSyncService>();
             services.AddScoped<IEntitySyncService, ContactSyncService>();

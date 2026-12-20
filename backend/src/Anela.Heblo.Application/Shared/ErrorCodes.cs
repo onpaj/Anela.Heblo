@@ -105,6 +105,8 @@ public enum ErrorCodes
     ManufacturedInventoryInsufficientStock = 1216,
     [HttpStatusCode(HttpStatusCode.BadRequest)]
     ManufactureOrderNotCompleted = 1217,
+    [HttpStatusCode(HttpStatusCode.UnprocessableEntity)]
+    ManufactureInsufficientMaterialStock = 1218,
 
     // Catalog module errors (13XX)
     [HttpStatusCode(HttpStatusCode.NotFound)]
@@ -139,6 +141,8 @@ public enum ErrorCodes
     ShoptetSyncFailed = 1315,
     [HttpStatusCode(HttpStatusCode.BadRequest)]
     StockTakingFailed = 1316,
+    [HttpStatusCode(HttpStatusCode.ServiceUnavailable)]
+    NdWriteFailed = 1317,
 
     // Transport module errors (14XX)
     [HttpStatusCode(HttpStatusCode.NotFound)]
@@ -197,6 +201,8 @@ public enum ErrorCodes
     ProductNotFoundForAnalysis = 1704,
     [HttpStatusCode(HttpStatusCode.BadRequest)]
     InvalidReportPeriod = 1705,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    InvalidTimeWindow = 1706,
 
     // FileStorage module errors (18XX)
     [HttpStatusCode(HttpStatusCode.BadRequest)]
@@ -346,6 +352,12 @@ public enum ErrorCodes
     SmartsuppDraftReplyFeedbackLogNotFound = 2709,
     [HttpStatusCode(HttpStatusCode.Conflict)]
     SmartsuppDraftReplyFeedbackAlreadySubmitted = 2710,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    SmartsuppAttachmentInvalid = 2711,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    SmartsuppAttachmentTooLarge = 2712,
+    [HttpStatusCode(HttpStatusCode.ServiceUnavailable)]
+    SmartsuppAttachmentUploadFailed = 2713,
 
     // Inventory module errors (28XX)
     [HttpStatusCode(HttpStatusCode.NotFound)]
@@ -386,6 +398,8 @@ public enum ErrorCodes
     ShipmentLabelNotReady = 2908,
     [HttpStatusCode(HttpStatusCode.UnprocessableEntity)]
     ShipmentOrderWeightUnavailable = 2909,
+    [HttpStatusCode(HttpStatusCode.UnprocessableEntity)]
+    ShipmentValidationFailed = 2910,
 
     // Packaging module errors (30XX)
     [HttpStatusCode(HttpStatusCode.Conflict)]
@@ -506,6 +520,64 @@ public enum ErrorCodes
     PricingScenarioNameConflict = 3806,
     [HttpStatusCode(HttpStatusCode.BadRequest)]
     PricingProductNotInBaseline = 3807,
+
+    // Reporting module errors (39XX)
+    [HttpStatusCode(HttpStatusCode.NotFound)]
+    ReportingDatasetNotFound = 3901,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    ReportingInvalidQuery = 3902,
+    [HttpStatusCode(HttpStatusCode.GatewayTimeout)]
+    ReportingQueryTimeout = 3903,
+
+    // Marketing Ads — proposal & approval layer (40XX)
+    [HttpStatusCode(HttpStatusCode.NotFound)]
+    MarketingAdsProposalNotFound = 4001,
+    [HttpStatusCode(HttpStatusCode.Conflict)]
+    MarketingAdsProposalVersionMismatch = 4002,
+    [HttpStatusCode(HttpStatusCode.Conflict)]
+    MarketingAdsProposalNotPending = 4003,
+    [HttpStatusCode(HttpStatusCode.Conflict)]
+    MarketingAdsProposalExpired = 4004,
+    [HttpStatusCode(HttpStatusCode.Forbidden)]
+    MarketingAdsApprovalChannelDenied = 4005,
+    [HttpStatusCode(HttpStatusCode.UnprocessableEntity)]
+    MarketingAdsLimitsDenied = 4006,
+    [HttpStatusCode(HttpStatusCode.Forbidden)]
+    MarketingAdsNeedsWebApproval = 4007,
+    [HttpStatusCode(HttpStatusCode.Conflict)]
+    MarketingAdsAlreadyApprovedByPrincipal = 4008,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    MarketingAdsInvalidProposal = 4009,
+    [HttpStatusCode(HttpStatusCode.Conflict)]
+    MarketingAdsNotRevertible = 4010,
+    [HttpStatusCode(HttpStatusCode.BadGateway)]
+    MarketingAdsRevertFailed = 4011,
+    [HttpStatusCode(HttpStatusCode.NotFound)]
+    MarketingAdsAgentRunNotFound = 4012,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    MarketingAdsInvalidSetting = 4013,
+    [HttpStatusCode(HttpStatusCode.Conflict)]
+    MarketingAdsConcurrentChange = 4014,
+    [HttpStatusCode(HttpStatusCode.Conflict)]
+    MarketingAdsNoExecutor = 4015,
+    [HttpStatusCode(HttpStatusCode.Forbidden)]
+    MarketingAdsNotProposalOwner = 4016,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    MarketingAdsInvalidAgentRun = 4017,
+
+    // Product Recommendations errors (41XX)
+    [HttpStatusCode(HttpStatusCode.NotFound)]
+    ProductRecommendationNotFound = 4101,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    ProductRecommendationInvalidText = 4102,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    ProductRecommendationInvalidKeywords = 4103,
+    [HttpStatusCode(HttpStatusCode.NotFound)]
+    ProductRecommendationProductNotFound = 4104,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    ProductRecommendationProductTypeNotSupported = 4105,
+    [HttpStatusCode(HttpStatusCode.Unauthorized)]
+    ProductRecommendationUnauthorized = 4106,
 
     // External Service errors (90XX)
     [HttpStatusCode(HttpStatusCode.ServiceUnavailable)]

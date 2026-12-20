@@ -1856,7 +1856,7 @@ export class ApiClient {
         return Promise.resolve<SetCarrierCoolingResponse>(null as any);
     }
 
-    catalog_GetCatalogList(productTypes: ProductType[] | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | null | undefined, sortDescending: boolean | undefined, productName: string | null | undefined, productCode: string | null | undefined, searchTerm: string | null | undefined, expirationFrom: string | null | undefined, expirationTo: string | null | undefined): Promise<GetCatalogListResponse> {
+    catalog_GetCatalogList(productTypes: ProductType[] | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | null | undefined, sortDescending: boolean | undefined, productName: string | null | undefined, productCode: string | null | undefined, searchTerm: string | null | undefined, expirationFrom: string | null | undefined, expirationTo: string | null | undefined, isNd: boolean | null | undefined, hasExpiration: boolean | null | undefined): Promise<GetCatalogListResponse> {
         let url_ = this.baseUrl + "/api/Catalog?";
         if (productTypes !== undefined && productTypes !== null)
             productTypes && productTypes.forEach(item => { url_ += "ProductTypes=" + encodeURIComponent("" + item) + "&"; });
@@ -1884,6 +1884,10 @@ export class ApiClient {
             url_ += "ExpirationFrom=" + encodeURIComponent("" + expirationFrom) + "&";
         if (expirationTo !== undefined && expirationTo !== null)
             url_ += "ExpirationTo=" + encodeURIComponent("" + expirationTo) + "&";
+        if (isNd !== undefined && isNd !== null)
+            url_ += "IsNd=" + encodeURIComponent("" + isNd) + "&";
+        if (hasExpiration !== undefined && hasExpiration !== null)
+            url_ += "HasExpiration=" + encodeURIComponent("" + hasExpiration) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -2445,6 +2449,47 @@ export class ApiClient {
         return Promise.resolve<RecalculateProductWeightResponse>(null as any);
     }
 
+    catalog_SetNd(productCode: string, request: SetNdRequest): Promise<SetNdResponse> {
+        let url_ = this.baseUrl + "/api/Catalog/{productCode}/nd";
+        if (productCode === undefined || productCode === null)
+            throw new Error("The parameter 'productCode' must be defined.");
+        url_ = url_.replace("{productCode}", encodeURIComponent("" + productCode));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processCatalog_SetNd(_response);
+        });
+    }
+
+    protected processCatalog_SetNd(response: Response): Promise<SetNdResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = SetNdResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SetNdResponse>(null as any);
+    }
+
     catalog_RecalculateProductWeight2(productCode: string): Promise<RecalculateProductWeightResponse> {
         let url_ = this.baseUrl + "/api/Catalog/recalculate-product-weight/{productCode}";
         if (productCode === undefined || productCode === null)
@@ -2519,7 +2564,7 @@ export class ApiClient {
         return Promise.resolve<ListCatalogDocumentsResponse>(null as any);
     }
 
-    catalogDocuments_UploadMaterialDocument(productCode: string, file: FileParameter | null | undefined, documentTypeCode: string | null | undefined, lot: string | null | undefined, commonName: string | null | undefined, uploadAsIs: boolean | undefined): Promise<UploadDocumentResponse> {
+    catalogDocuments_UploadMaterialDocument(productCode: string, file: FileParameter | null | undefined, documentTypeCode: string | null | undefined, lot: string | null | undefined, commonName: string | null | undefined, uploadAsIs: boolean | undefined): Promise<CatalogDocumentsUploadDocumentResponse> {
         let url_ = this.baseUrl + "/api/catalog-documents/materials/{productCode}";
         if (productCode === undefined || productCode === null)
             throw new Error("The parameter 'productCode' must be defined.");
@@ -2553,14 +2598,14 @@ export class ApiClient {
         });
     }
 
-    protected processCatalogDocuments_UploadMaterialDocument(response: Response): Promise<UploadDocumentResponse> {
+    protected processCatalogDocuments_UploadMaterialDocument(response: Response): Promise<CatalogDocumentsUploadDocumentResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
             let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
-            result200 = UploadDocumentResponse.fromJS(resultData200);
+            result200 = CatalogDocumentsUploadDocumentResponse.fromJS(resultData200);
             return result200;
             });
         } else if (status !== 200 && status !== 204) {
@@ -2568,7 +2613,7 @@ export class ApiClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UploadDocumentResponse>(null as any);
+        return Promise.resolve<CatalogDocumentsUploadDocumentResponse>(null as any);
     }
 
     catalogDocuments_ListPifDocuments(productCode: string): Promise<ListCatalogDocumentsResponse> {
@@ -2608,7 +2653,7 @@ export class ApiClient {
         return Promise.resolve<ListCatalogDocumentsResponse>(null as any);
     }
 
-    catalogDocuments_UploadPifDocument(productCode: string, file: FileParameter | null | undefined): Promise<UploadDocumentResponse> {
+    catalogDocuments_UploadPifDocument(productCode: string, file: FileParameter | null | undefined): Promise<CatalogDocumentsUploadDocumentResponse> {
         let url_ = this.baseUrl + "/api/catalog-documents/pif/{productCode}";
         if (productCode === undefined || productCode === null)
             throw new Error("The parameter 'productCode' must be defined.");
@@ -2632,14 +2677,14 @@ export class ApiClient {
         });
     }
 
-    protected processCatalogDocuments_UploadPifDocument(response: Response): Promise<UploadDocumentResponse> {
+    protected processCatalogDocuments_UploadPifDocument(response: Response): Promise<CatalogDocumentsUploadDocumentResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
             let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
-            result200 = UploadDocumentResponse.fromJS(resultData200);
+            result200 = CatalogDocumentsUploadDocumentResponse.fromJS(resultData200);
             return result200;
             });
         } else if (status !== 200 && status !== 204) {
@@ -2647,7 +2692,7 @@ export class ApiClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UploadDocumentResponse>(null as any);
+        return Promise.resolve<CatalogDocumentsUploadDocumentResponse>(null as any);
     }
 
     catalogDocuments_GetMaterialDocumentTypes(): Promise<GetMaterialDocumentTypesResponse> {
@@ -2878,7 +2923,7 @@ export class ApiClient {
         return Promise.resolve<DashboardTileDto[]>(null as any);
     }
 
-    dashboard_EnableTile(tileId: string): Promise<FileResponse> {
+    dashboard_EnableTile(tileId: string): Promise<EnableTileResponse> {
         let url_ = this.baseUrl + "/api/Dashboard/tiles/{tileId}/enable";
         if (tileId === undefined || tileId === null)
             throw new Error("The parameter 'tileId' must be defined.");
@@ -2888,7 +2933,7 @@ export class ApiClient {
         let options_: RequestInit = {
             method: "POST",
             headers: {
-                "Accept": "application/octet-stream"
+                "Accept": "application/json"
             }
         };
 
@@ -2897,29 +2942,25 @@ export class ApiClient {
         });
     }
 
-    protected processDashboard_EnableTile(response: Response): Promise<FileResponse> {
+    protected processDashboard_EnableTile(response: Response): Promise<EnableTileResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
-        if (status === 200 || status === 206) {
-            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
-            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
-            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
-            if (fileName) {
-                fileName = decodeURIComponent(fileName);
-            } else {
-                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
-                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
-            }
-            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = EnableTileResponse.fromJS(resultData200);
+            return result200;
+            });
         } else if (status !== 200 && status !== 204) {
             return response.text().then((_responseText) => {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<FileResponse>(null as any);
+        return Promise.resolve<EnableTileResponse>(null as any);
     }
 
-    dashboard_DisableTile(tileId: string): Promise<FileResponse> {
+    dashboard_DisableTile(tileId: string): Promise<DisableTileResponse> {
         let url_ = this.baseUrl + "/api/Dashboard/tiles/{tileId}/disable";
         if (tileId === undefined || tileId === null)
             throw new Error("The parameter 'tileId' must be defined.");
@@ -2929,7 +2970,7 @@ export class ApiClient {
         let options_: RequestInit = {
             method: "POST",
             headers: {
-                "Accept": "application/octet-stream"
+                "Accept": "application/json"
             }
         };
 
@@ -2938,26 +2979,22 @@ export class ApiClient {
         });
     }
 
-    protected processDashboard_DisableTile(response: Response): Promise<FileResponse> {
+    protected processDashboard_DisableTile(response: Response): Promise<DisableTileResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
-        if (status === 200 || status === 206) {
-            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
-            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
-            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
-            if (fileName) {
-                fileName = decodeURIComponent(fileName);
-            } else {
-                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
-                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
-            }
-            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = DisableTileResponse.fromJS(resultData200);
+            return result200;
+            });
         } else if (status !== 200 && status !== 204) {
             return response.text().then((_responseText) => {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<FileResponse>(null as any);
+        return Promise.resolve<DisableTileResponse>(null as any);
     }
 
     dataQuality_GetRuns(testType: DqtTestType | null | undefined, status: DqtRunStatus | null | undefined, pageNumber: number | undefined, pageSize: number | undefined): Promise<GetDqtRunsResponse> {
@@ -5018,7 +5055,7 @@ export class ApiClient {
         return Promise.resolve<CreateJournalEntryResponse>(null as any);
     }
 
-    journal_SearchJournalEntries(searchText: string | null | undefined, dateFrom: Date | null | undefined, dateTo: Date | null | undefined, productCodePrefix: string | null | undefined, tagIds: number[] | null | undefined, createdByUserId: string | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | undefined, sortDirection: string | undefined): Promise<SearchJournalEntriesResponse> {
+    journal_SearchJournalEntries(searchText: string | null | undefined, dateFrom: Date | null | undefined, dateTo: Date | null | undefined, productCodePrefix: string | null | undefined, tagIds: number[] | null | undefined, createdByUserId: string | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | undefined, sortDirection: string | undefined, withoutProducts: boolean | undefined): Promise<SearchJournalEntriesResponse> {
         let url_ = this.baseUrl + "/api/Journal/search?";
         if (searchText !== undefined && searchText !== null)
             url_ += "SearchText=" + encodeURIComponent("" + searchText) + "&";
@@ -5048,6 +5085,10 @@ export class ApiClient {
             throw new Error("The parameter 'sortDirection' cannot be null.");
         else if (sortDirection !== undefined)
             url_ += "SortDirection=" + encodeURIComponent("" + sortDirection) + "&";
+        if (withoutProducts === null)
+            throw new Error("The parameter 'withoutProducts' cannot be null.");
+        else if (withoutProducts !== undefined)
+            url_ += "WithoutProducts=" + encodeURIComponent("" + withoutProducts) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -5549,7 +5590,7 @@ export class ApiClient {
         return Promise.resolve<DeleteDocumentResponse>(null as any);
     }
 
-    knowledgeBase_GetFeedbackList(pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | undefined, sortDescending: boolean | undefined, hasFeedback: boolean | null | undefined, userId: string | null | undefined): Promise<GetFeedbackListResponse> {
+    knowledgeBase_GetFeedbackList(pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | undefined, sortDescending: boolean | undefined, hasFeedback: boolean | null | undefined, userId: string | null | undefined, dateFrom: Date | null | undefined, dateTo: Date | null | undefined, problemTag: string | null | undefined, productTag: string | null | undefined): Promise<GetFeedbackListResponse> {
         let url_ = this.baseUrl + "/api/KnowledgeBase/feedback/list?";
         if (pageNumber === null)
             throw new Error("The parameter 'pageNumber' cannot be null.");
@@ -5571,6 +5612,14 @@ export class ApiClient {
             url_ += "hasFeedback=" + encodeURIComponent("" + hasFeedback) + "&";
         if (userId !== undefined && userId !== null)
             url_ += "userId=" + encodeURIComponent("" + userId) + "&";
+        if (dateFrom !== undefined && dateFrom !== null)
+            url_ += "dateFrom=" + encodeURIComponent(dateFrom ? "" + dateFrom.toISOString() : "") + "&";
+        if (dateTo !== undefined && dateTo !== null)
+            url_ += "dateTo=" + encodeURIComponent(dateTo ? "" + dateTo.toISOString() : "") + "&";
+        if (problemTag !== undefined && problemTag !== null)
+            url_ += "problemTag=" + encodeURIComponent("" + problemTag) + "&";
+        if (productTag !== undefined && productTag !== null)
+            url_ += "productTag=" + encodeURIComponent("" + productTag) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -5601,6 +5650,44 @@ export class ApiClient {
             });
         }
         return Promise.resolve<GetFeedbackListResponse>(null as any);
+    }
+
+    knowledgeBase_GetQuestionTagStats(dateFrom: Date | null | undefined, dateTo: Date | null | undefined): Promise<GetQuestionTagStatsResponse> {
+        let url_ = this.baseUrl + "/api/KnowledgeBase/feedback/tag-stats?";
+        if (dateFrom !== undefined && dateFrom !== null)
+            url_ += "dateFrom=" + encodeURIComponent(dateFrom ? "" + dateFrom.toISOString() : "") + "&";
+        if (dateTo !== undefined && dateTo !== null)
+            url_ += "dateTo=" + encodeURIComponent(dateTo ? "" + dateTo.toISOString() : "") + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processKnowledgeBase_GetQuestionTagStats(_response);
+        });
+    }
+
+    protected processKnowledgeBase_GetQuestionTagStats(response: Response): Promise<GetQuestionTagStatsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetQuestionTagStatsResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<GetQuestionTagStatsResponse>(null as any);
     }
 
     knowledgeBase_SubmitFeedback(request: SubmitFeedbackRequest): Promise<SubmitFeedbackResponse> {
@@ -5641,7 +5728,7 @@ export class ApiClient {
         return Promise.resolve<SubmitFeedbackResponse>(null as any);
     }
 
-    knowledgeBase_UploadDocument(file: FileParameter | null | undefined, documentType: string | null | undefined): Promise<UploadDocumentResponse2> {
+    knowledgeBase_UploadDocument(file: FileParameter | null | undefined, documentType: string | null | undefined): Promise<KnowledgeBaseUploadDocumentResponse> {
         let url_ = this.baseUrl + "/api/KnowledgeBase/documents/upload";
         url_ = url_.replace(/[?&]$/, "");
 
@@ -5664,14 +5751,14 @@ export class ApiClient {
         });
     }
 
-    protected processKnowledgeBase_UploadDocument(response: Response): Promise<UploadDocumentResponse2> {
+    protected processKnowledgeBase_UploadDocument(response: Response): Promise<KnowledgeBaseUploadDocumentResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
             return response.text().then((_responseText) => {
             let result200: any = null;
             let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
-            result200 = UploadDocumentResponse2.fromJS(resultData200);
+            result200 = KnowledgeBaseUploadDocumentResponse.fromJS(resultData200);
             return result200;
             });
         } else if (status !== 200 && status !== 204) {
@@ -5679,7 +5766,7 @@ export class ApiClient {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
             });
         }
-        return Promise.resolve<UploadDocumentResponse2>(null as any);
+        return Promise.resolve<KnowledgeBaseUploadDocumentResponse>(null as any);
     }
 
     labelIdentification_Identify(photo: FileParameter | null | undefined): Promise<IdentifyLabelResponse> {
@@ -7852,6 +7939,858 @@ export class ApiClient {
         return Promise.resolve<GetManufacturingStockAnalysisResponse>(null as any);
     }
 
+    marketingAdsActivity_ListAuditEvents(proposalId: number | null | undefined, eventType: AdAuditEventType | null | undefined, page: number | undefined, pageSize: number | undefined): Promise<ListAdAuditEventsResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/activity/audit?";
+        if (proposalId !== undefined && proposalId !== null)
+            url_ += "ProposalId=" + encodeURIComponent("" + proposalId) + "&";
+        if (eventType !== undefined && eventType !== null)
+            url_ += "EventType=" + encodeURIComponent("" + eventType) + "&";
+        if (page === null)
+            throw new Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "Page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "PageSize=" + encodeURIComponent("" + pageSize) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsActivity_ListAuditEvents(_response);
+        });
+    }
+
+    protected processMarketingAdsActivity_ListAuditEvents(response: Response): Promise<ListAdAuditEventsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ListAdAuditEventsResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ProblemDetails.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ListAdAuditEventsResponse>(null as any);
+    }
+
+    marketingAdsActivity_ListAgentRuns(page: number | undefined, pageSize: number | undefined): Promise<ListAgentRunsResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/activity/agent-runs?";
+        if (page === null)
+            throw new Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "Page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "PageSize=" + encodeURIComponent("" + pageSize) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsActivity_ListAgentRuns(_response);
+        });
+    }
+
+    protected processMarketingAdsActivity_ListAgentRuns(response: Response): Promise<ListAgentRunsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ListAgentRunsResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ProblemDetails.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ListAgentRunsResponse>(null as any);
+    }
+
+    marketingAdsActivity_ListChangeEvents(platform: AdPlatform | null | undefined, accountExternalId: string | null | undefined, origin: AdChangeOrigin | null | undefined, actorKind: AdChangeActorKind | null | undefined, from: Date | null | undefined, to: Date | null | undefined, pageNumber: number | undefined, pageSize: number | undefined): Promise<GetAdChangeHistoryResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/activity/change-events?";
+        if (platform !== undefined && platform !== null)
+            url_ += "Platform=" + encodeURIComponent("" + platform) + "&";
+        if (accountExternalId !== undefined && accountExternalId !== null)
+            url_ += "AccountExternalId=" + encodeURIComponent("" + accountExternalId) + "&";
+        if (origin !== undefined && origin !== null)
+            url_ += "Origin=" + encodeURIComponent("" + origin) + "&";
+        if (actorKind !== undefined && actorKind !== null)
+            url_ += "ActorKind=" + encodeURIComponent("" + actorKind) + "&";
+        if (from !== undefined && from !== null)
+            url_ += "From=" + encodeURIComponent(from ? "" + from.toISOString() : "") + "&";
+        if (to !== undefined && to !== null)
+            url_ += "To=" + encodeURIComponent(to ? "" + to.toISOString() : "") + "&";
+        if (pageNumber === null)
+            throw new Error("The parameter 'pageNumber' cannot be null.");
+        else if (pageNumber !== undefined)
+            url_ += "PageNumber=" + encodeURIComponent("" + pageNumber) + "&";
+        if (pageSize === null)
+            throw new Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "PageSize=" + encodeURIComponent("" + pageSize) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsActivity_ListChangeEvents(_response);
+        });
+    }
+
+    protected processMarketingAdsActivity_ListChangeEvents(response: Response): Promise<GetAdChangeHistoryResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetAdChangeHistoryResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = GetAdChangeHistoryResponse.fromJS(resultData400);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result400);
+            });
+        } else if (status === 500) {
+            return response.text().then((_responseText) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = GetAdChangeHistoryResponse.fromJS(resultData500);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result500);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ProblemDetails.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<GetAdChangeHistoryResponse>(null as any);
+    }
+
+    marketingAdsProposals_ListProposals(status: AdProposalStatus | null | undefined, platform: AdPlatform | null | undefined, mine: boolean | undefined, page: number | undefined, pageSize: number | undefined, oldestFirst: boolean | undefined): Promise<ListAdProposalsResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/proposals?";
+        if (status !== undefined && status !== null)
+            url_ += "Status=" + encodeURIComponent("" + status) + "&";
+        if (platform !== undefined && platform !== null)
+            url_ += "Platform=" + encodeURIComponent("" + platform) + "&";
+        if (mine === null)
+            throw new Error("The parameter 'mine' cannot be null.");
+        else if (mine !== undefined)
+            url_ += "Mine=" + encodeURIComponent("" + mine) + "&";
+        if (page === null)
+            throw new Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "Page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "PageSize=" + encodeURIComponent("" + pageSize) + "&";
+        if (oldestFirst === null)
+            throw new Error("The parameter 'oldestFirst' cannot be null.");
+        else if (oldestFirst !== undefined)
+            url_ += "OldestFirst=" + encodeURIComponent("" + oldestFirst) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsProposals_ListProposals(_response);
+        });
+    }
+
+    protected processMarketingAdsProposals_ListProposals(response: Response): Promise<ListAdProposalsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ListAdProposalsResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ProblemDetails.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ListAdProposalsResponse>(null as any);
+    }
+
+    marketingAdsProposals_SubmitProposal(request: SubmitAdProposalRequest): Promise<SubmitAdProposalResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/proposals";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsProposals_SubmitProposal(_response);
+        });
+    }
+
+    protected processMarketingAdsProposals_SubmitProposal(response: Response): Promise<SubmitAdProposalResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = SubmitAdProposalResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = SubmitAdProposalResponse.fromJS(resultData400);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result400);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = SubmitAdProposalResponse.fromJS(resultData404);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result404);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            let resultData422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result422 = SubmitAdProposalResponse.fromJS(resultData422);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result422);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ProblemDetails.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SubmitAdProposalResponse>(null as any);
+    }
+
+    marketingAdsProposals_GetProposal(id: number): Promise<GetAdProposalResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/proposals/{id}";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsProposals_GetProposal(_response);
+        });
+    }
+
+    protected processMarketingAdsProposals_GetProposal(response: Response): Promise<GetAdProposalResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetAdProposalResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = GetAdProposalResponse.fromJS(resultData404);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result404);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ProblemDetails.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<GetAdProposalResponse>(null as any);
+    }
+
+    marketingAdsProposals_ReviseProposal(id: number, request: ReviseAdProposalRequest): Promise<ReviseAdProposalResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/proposals/{id}/revisions";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsProposals_ReviseProposal(_response);
+        });
+    }
+
+    protected processMarketingAdsProposals_ReviseProposal(response: Response): Promise<ReviseAdProposalResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ReviseAdProposalResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ReviseAdProposalResponse.fromJS(resultData400);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result400);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ReviseAdProposalResponse.fromJS(resultData404);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = ReviseAdProposalResponse.fromJS(resultData409);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            let resultData422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result422 = ReviseAdProposalResponse.fromJS(resultData422);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result422);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ReviseAdProposalResponse.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ReviseAdProposalResponse>(null as any);
+    }
+
+    marketingAdsProposals_ApproveProposal(id: number, request: ApproveAdProposalRequest): Promise<ApproveAdProposalResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/proposals/{id}/approve";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsProposals_ApproveProposal(_response);
+        });
+    }
+
+    protected processMarketingAdsProposals_ApproveProposal(response: Response): Promise<ApproveAdProposalResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ApproveAdProposalResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ApproveAdProposalResponse.fromJS(resultData404);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = ApproveAdProposalResponse.fromJS(resultData409);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result409);
+            });
+        } else if (status === 422) {
+            return response.text().then((_responseText) => {
+            let result422: any = null;
+            let resultData422 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result422 = ApproveAdProposalResponse.fromJS(resultData422);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result422);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ApproveAdProposalResponse.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ApproveAdProposalResponse>(null as any);
+    }
+
+    marketingAdsProposals_RejectProposal(id: number, request: RejectAdProposalRequest): Promise<RejectAdProposalResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/proposals/{id}/reject";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsProposals_RejectProposal(_response);
+        });
+    }
+
+    protected processMarketingAdsProposals_RejectProposal(response: Response): Promise<RejectAdProposalResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = RejectAdProposalResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = RejectAdProposalResponse.fromJS(resultData400);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result400);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = RejectAdProposalResponse.fromJS(resultData404);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = RejectAdProposalResponse.fromJS(resultData409);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result409);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = RejectAdProposalResponse.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RejectAdProposalResponse>(null as any);
+    }
+
+    marketingAdsProposals_RevertProposal(id: number): Promise<RevertAdProposalResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/proposals/{id}/revert";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsProposals_RevertProposal(_response);
+        });
+    }
+
+    protected processMarketingAdsProposals_RevertProposal(response: Response): Promise<RevertAdProposalResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = RevertAdProposalResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = RevertAdProposalResponse.fromJS(resultData404);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result404);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = RevertAdProposalResponse.fromJS(resultData409);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result409);
+            });
+        } else if (status === 502) {
+            return response.text().then((_responseText) => {
+            let result502: any = null;
+            let resultData502 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result502 = RevertAdProposalResponse.fromJS(resultData502);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result502);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = RevertAdProposalResponse.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<RevertAdProposalResponse>(null as any);
+    }
+
+    marketingAdsSettings_GetSettings(): Promise<GetAdSettingsResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/settings";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsSettings_GetSettings(_response);
+        });
+    }
+
+    protected processMarketingAdsSettings_GetSettings(response: Response): Promise<GetAdSettingsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetAdSettingsResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = ProblemDetails.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<GetAdSettingsResponse>(null as any);
+    }
+
+    marketingAdsSettings_UpdateAutonomy(request: UpdateAdAutonomySettingRequest): Promise<UpdateAdAutonomySettingResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/settings/autonomy";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsSettings_UpdateAutonomy(_response);
+        });
+    }
+
+    protected processMarketingAdsSettings_UpdateAutonomy(response: Response): Promise<UpdateAdAutonomySettingResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = UpdateAdAutonomySettingResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = UpdateAdAutonomySettingResponse.fromJS(resultData400);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result400);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = UpdateAdAutonomySettingResponse.fromJS(resultData409);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result409);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = UpdateAdAutonomySettingResponse.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<UpdateAdAutonomySettingResponse>(null as any);
+    }
+
+    marketingAdsSettings_UpdateLimit(request: UpdateAdLimitSettingRequest): Promise<UpdateAdLimitSettingResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/settings/limits";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsSettings_UpdateLimit(_response);
+        });
+    }
+
+    protected processMarketingAdsSettings_UpdateLimit(response: Response): Promise<UpdateAdLimitSettingResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = UpdateAdLimitSettingResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = UpdateAdLimitSettingResponse.fromJS(resultData400);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result400);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = UpdateAdLimitSettingResponse.fromJS(resultData409);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result409);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = UpdateAdLimitSettingResponse.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<UpdateAdLimitSettingResponse>(null as any);
+    }
+
+    marketingAdsSettings_SetKillSwitch(request: SetAdKillSwitchRequest): Promise<SetAdKillSwitchResponse> {
+        let url_ = this.baseUrl + "/api/marketing-ads/settings/kill-switch";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMarketingAdsSettings_SetKillSwitch(_response);
+        });
+    }
+
+    protected processMarketingAdsSettings_SetKillSwitch(response: Response): Promise<SetAdKillSwitchResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = SetAdKillSwitchResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = SetAdKillSwitchResponse.fromJS(resultData400);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result400);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = SetAdKillSwitchResponse.fromJS(resultData409);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result409);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            let resultData403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result403 = SetAdKillSwitchResponse.fromJS(resultData403);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SetAdKillSwitchResponse>(null as any);
+    }
+
     marketingCalendar_GetMarketingActions(pageNumber: number | undefined, pageSize: number | undefined, searchTerm: string | null | undefined, actionType: MarketingActionType | null | undefined, productCodePrefix: string | null | undefined, startDateFrom: Date | null | undefined, startDateTo: Date | null | undefined, endDateFrom: Date | null | undefined, endDateTo: Date | null | undefined, includeDeleted: boolean | undefined): Promise<GetMarketingActionsResponse> {
         let url_ = this.baseUrl + "/api/MarketingCalendar?";
         if (pageNumber === null)
@@ -8668,6 +9607,47 @@ export class ApiClient {
             });
         }
         return Promise.resolve<PrintMaterialContainerLabelsResponse>(null as any);
+    }
+
+    materialContainers_Reprint(code: string, body: ReprintMaterialContainerLabelBody): Promise<ReprintMaterialContainerLabelResponse> {
+        let url_ = this.baseUrl + "/api/material-containers/{code}/reprint";
+        if (code === undefined || code === null)
+            throw new Error("The parameter 'code' must be defined.");
+        url_ = url_.replace("{code}", encodeURIComponent("" + code));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processMaterialContainers_Reprint(_response);
+        });
+    }
+
+    protected processMaterialContainers_Reprint(response: Response): Promise<ReprintMaterialContainerLabelResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ReprintMaterialContainerLabelResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<ReprintMaterialContainerLabelResponse>(null as any);
     }
 
     meetingTasks_List(statusFilter: string | null | undefined, searchText: string | null | undefined, searchInTranscript: boolean | undefined, pageNumber: number | undefined, pageSize: number | undefined): Promise<GetTranscriptListResponse> {
@@ -9970,14 +10950,16 @@ export class ApiClient {
         return Promise.resolve<ResetOrderShipmentResponse>(null as any);
     }
 
-    packaging_GetPackageLabelPdf(orderCode: string, packageNumber: number): Promise<FileResponse> {
-        let url_ = this.baseUrl + "/api/packaging/orders/{orderCode}/packages/{packageNumber}/label.pdf";
+    packaging_GetPackageLabelPdf(orderCode: string, packageNumber: number, offsets: string | null | undefined): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/packaging/orders/{orderCode}/packages/{packageNumber}/label.pdf?";
         if (orderCode === undefined || orderCode === null)
             throw new Error("The parameter 'orderCode' must be defined.");
         url_ = url_.replace("{orderCode}", encodeURIComponent("" + orderCode));
         if (packageNumber === undefined || packageNumber === null)
             throw new Error("The parameter 'packageNumber' must be defined.");
         url_ = url_.replace("{packageNumber}", encodeURIComponent("" + packageNumber));
+        if (offsets !== undefined && offsets !== null)
+            url_ += "offsets=" + encodeURIComponent("" + offsets) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -12157,7 +13139,7 @@ export class ApiClient {
         return Promise.resolve<RecalculatePricingResponse>(null as any);
     }
 
-    productMargins_GetProductMargins(productCode: string | null | undefined, productName: string | null | undefined, productType: ProductType | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | null | undefined, sortDescending: boolean | undefined): Promise<GetProductMarginsResponse> {
+    productMargins_GetProductMargins(productCode: string | null | undefined, productName: string | null | undefined, productType: ProductType | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | null | undefined, sortDescending: boolean | undefined, onlyWithSales: boolean | undefined): Promise<GetProductMarginsResponse> {
         let url_ = this.baseUrl + "/api/ProductMargins?";
         if (productCode !== undefined && productCode !== null)
             url_ += "ProductCode=" + encodeURIComponent("" + productCode) + "&";
@@ -12179,6 +13161,10 @@ export class ApiClient {
             throw new Error("The parameter 'sortDescending' cannot be null.");
         else if (sortDescending !== undefined)
             url_ += "SortDescending=" + encodeURIComponent("" + sortDescending) + "&";
+        if (onlyWithSales === null)
+            throw new Error("The parameter 'onlyWithSales' cannot be null.");
+        else if (onlyWithSales !== undefined)
+            url_ += "OnlyWithSales=" + encodeURIComponent("" + onlyWithSales) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_: RequestInit = {
@@ -12322,6 +13308,196 @@ export class ApiClient {
             });
         }
         return Promise.resolve<SetProductPriceResponse>(null as any);
+    }
+
+    productRecommendations_GetRecommendations(productCode: string | undefined): Promise<GetProductRecommendationsResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations?";
+        if (productCode === null)
+            throw new Error("The parameter 'productCode' cannot be null.");
+        else if (productCode !== undefined)
+            url_ += "ProductCode=" + encodeURIComponent("" + productCode) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_GetRecommendations(_response);
+        });
+    }
+
+    protected processProductRecommendations_GetRecommendations(response: Response): Promise<GetProductRecommendationsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetProductRecommendationsResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<GetProductRecommendationsResponse>(null as any);
+    }
+
+    productRecommendations_Create(request: CreateProductRecommendationRequest): Promise<CreateProductRecommendationResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_Create(_response);
+        });
+    }
+
+    protected processProductRecommendations_Create(response: Response): Promise<CreateProductRecommendationResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = CreateProductRecommendationResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<CreateProductRecommendationResponse>(null as any);
+    }
+
+    productRecommendations_GetKeywords(search: string | null | undefined): Promise<GetRecommendationKeywordsResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations/keywords?";
+        if (search !== undefined && search !== null)
+            url_ += "Search=" + encodeURIComponent("" + search) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_GetKeywords(_response);
+        });
+    }
+
+    protected processProductRecommendations_GetKeywords(response: Response): Promise<GetRecommendationKeywordsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetRecommendationKeywordsResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<GetRecommendationKeywordsResponse>(null as any);
+    }
+
+    productRecommendations_Update(id: number, request: UpdateProductRecommendationRequest): Promise<UpdateProductRecommendationResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations/{id}";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_Update(_response);
+        });
+    }
+
+    protected processProductRecommendations_Update(response: Response): Promise<UpdateProductRecommendationResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = UpdateProductRecommendationResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<UpdateProductRecommendationResponse>(null as any);
+    }
+
+    productRecommendations_Delete(id: number): Promise<DeleteProductRecommendationResponse> {
+        let url_ = this.baseUrl + "/api/product-recommendations/{id}";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "DELETE",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processProductRecommendations_Delete(_response);
+        });
+    }
+
+    protected processProductRecommendations_Delete(response: Response): Promise<DeleteProductRecommendationResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = DeleteProductRecommendationResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<DeleteProductRecommendationResponse>(null as any);
     }
 
     purchaseOrders_GetPurchaseOrders(searchTerm: string | null | undefined, status: string | null | undefined, fromDate: Date | null | undefined, toDate: Date | null | undefined, activeOrdersOnly: boolean | null | undefined, pageNumber: number | undefined, pageSize: number | undefined, sortBy: string | undefined, sortDescending: boolean | undefined): Promise<GetPurchaseOrdersResponse> {
@@ -13429,6 +14605,70 @@ export class ApiClient {
     }
 
     protected processSmartsupp_SendMessage(response: Response): Promise<SendMessageResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = SendMessageResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result400);
+            });
+        } else if (status === 404) {
+            return response.text().then((_responseText) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("A server side error occurred.", status, _responseText, _headers, result404);
+            });
+        } else if (status === 503) {
+            return response.text().then((_responseText) => {
+            return throwException("A server side error occurred.", status, _responseText, _headers);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SendMessageResponse>(null as any);
+    }
+
+    smartsupp_SendMessageWithAttachments(conversationId: string, content: string | null | undefined, draftLogId: string | null | undefined, files: FileParameter[] | null | undefined): Promise<SendMessageResponse> {
+        let url_ = this.baseUrl + "/api/smartsupp/conversations/{conversationId}/messages/with-attachments";
+        if (conversationId === undefined || conversationId === null)
+            throw new Error("The parameter 'conversationId' must be defined.");
+        url_ = url_.replace("{conversationId}", encodeURIComponent("" + conversationId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = new FormData();
+        if (content !== null && content !== undefined)
+            content_.append("content", content.toString());
+        if (draftLogId !== null && draftLogId !== undefined)
+            content_.append("draftLogId", draftLogId.toString());
+        if (files !== null && files !== undefined)
+            files.forEach(item_ => content_.append("files", item_.data, item_.fileName ? item_.fileName : "files") );
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSmartsupp_SendMessageWithAttachments(_response);
+        });
+    }
+
+    protected processSmartsupp_SendMessageWithAttachments(response: Response): Promise<SendMessageResponse> {
         const status = response.status;
         let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
         if (status === 200) {
@@ -15109,6 +16349,7 @@ export enum ErrorCodes {
     ManufacturedInventoryItemNotFound = "ManufacturedInventoryItemNotFound",
     ManufacturedInventoryInsufficientStock = "ManufacturedInventoryInsufficientStock",
     ManufactureOrderNotCompleted = "ManufactureOrderNotCompleted",
+    ManufactureInsufficientMaterialStock = "ManufactureInsufficientMaterialStock",
     CatalogItemNotFound = "CatalogItemNotFound",
     ManufactureDifficultyNotFound = "ManufactureDifficultyNotFound",
     ManufactureDifficultyConflict = "ManufactureDifficultyConflict",
@@ -15125,6 +16366,7 @@ export enum ErrorCodes {
     AbraIntegrationFailed = "AbraIntegrationFailed",
     ShoptetSyncFailed = "ShoptetSyncFailed",
     StockTakingFailed = "StockTakingFailed",
+    NdWriteFailed = "NdWriteFailed",
     TransportBoxNotFound = "TransportBoxNotFound",
     TransportBoxStateChangeError = "TransportBoxStateChangeError",
     TransportBoxCreationError = "TransportBoxCreationError",
@@ -15150,6 +16392,7 @@ export enum ErrorCodes {
     InsufficientData = "InsufficientData",
     ProductNotFoundForAnalysis = "ProductNotFoundForAnalysis",
     InvalidReportPeriod = "InvalidReportPeriod",
+    InvalidTimeWindow = "InvalidTimeWindow",
     InvalidUrlFormat = "InvalidUrlFormat",
     InvalidContainerName = "InvalidContainerName",
     FileDownloadFailed = "FileDownloadFailed",
@@ -15214,6 +16457,9 @@ export enum ErrorCodes {
     SmartsuppCloseConversationUnavailable = "SmartsuppCloseConversationUnavailable",
     SmartsuppDraftReplyFeedbackLogNotFound = "SmartsuppDraftReplyFeedbackLogNotFound",
     SmartsuppDraftReplyFeedbackAlreadySubmitted = "SmartsuppDraftReplyFeedbackAlreadySubmitted",
+    SmartsuppAttachmentInvalid = "SmartsuppAttachmentInvalid",
+    SmartsuppAttachmentTooLarge = "SmartsuppAttachmentTooLarge",
+    SmartsuppAttachmentUploadFailed = "SmartsuppAttachmentUploadFailed",
     LotNotFound = "LotNotFound",
     MaterialContainerNotFound = "MaterialContainerNotFound",
     LotAlreadyExists = "LotAlreadyExists",
@@ -15231,6 +16477,7 @@ export enum ErrorCodes {
     ShipmentCreationFailed = "ShipmentCreationFailed",
     ShipmentLabelNotReady = "ShipmentLabelNotReady",
     ShipmentOrderWeightUnavailable = "ShipmentOrderWeightUnavailable",
+    ShipmentValidationFailed = "ShipmentValidationFailed",
     OrderNotInPackingState = "OrderNotInPackingState",
     ShipmentCancelFailed = "ShipmentCancelFailed",
     NoShipmentToReset = "NoShipmentToReset",
@@ -15282,6 +16529,32 @@ export enum ErrorCodes {
     PricingScenarioNotFound = "PricingScenarioNotFound",
     PricingScenarioNameConflict = "PricingScenarioNameConflict",
     PricingProductNotInBaseline = "PricingProductNotInBaseline",
+    ReportingDatasetNotFound = "ReportingDatasetNotFound",
+    ReportingInvalidQuery = "ReportingInvalidQuery",
+    ReportingQueryTimeout = "ReportingQueryTimeout",
+    MarketingAdsProposalNotFound = "MarketingAdsProposalNotFound",
+    MarketingAdsProposalVersionMismatch = "MarketingAdsProposalVersionMismatch",
+    MarketingAdsProposalNotPending = "MarketingAdsProposalNotPending",
+    MarketingAdsProposalExpired = "MarketingAdsProposalExpired",
+    MarketingAdsApprovalChannelDenied = "MarketingAdsApprovalChannelDenied",
+    MarketingAdsLimitsDenied = "MarketingAdsLimitsDenied",
+    MarketingAdsNeedsWebApproval = "MarketingAdsNeedsWebApproval",
+    MarketingAdsAlreadyApprovedByPrincipal = "MarketingAdsAlreadyApprovedByPrincipal",
+    MarketingAdsInvalidProposal = "MarketingAdsInvalidProposal",
+    MarketingAdsNotRevertible = "MarketingAdsNotRevertible",
+    MarketingAdsRevertFailed = "MarketingAdsRevertFailed",
+    MarketingAdsAgentRunNotFound = "MarketingAdsAgentRunNotFound",
+    MarketingAdsInvalidSetting = "MarketingAdsInvalidSetting",
+    MarketingAdsConcurrentChange = "MarketingAdsConcurrentChange",
+    MarketingAdsNoExecutor = "MarketingAdsNoExecutor",
+    MarketingAdsNotProposalOwner = "MarketingAdsNotProposalOwner",
+    MarketingAdsInvalidAgentRun = "MarketingAdsInvalidAgentRun",
+    ProductRecommendationNotFound = "ProductRecommendationNotFound",
+    ProductRecommendationInvalidText = "ProductRecommendationInvalidText",
+    ProductRecommendationInvalidKeywords = "ProductRecommendationInvalidKeywords",
+    ProductRecommendationProductNotFound = "ProductRecommendationProductNotFound",
+    ProductRecommendationProductTypeNotSupported = "ProductRecommendationProductTypeNotSupported",
+    ProductRecommendationUnauthorized = "ProductRecommendationUnauthorized",
     ExternalServiceError = "ExternalServiceError",
     FlexiApiError = "FlexiApiError",
     ShoptetApiError = "ShoptetApiError",
@@ -16844,8 +18117,8 @@ export class RunBreakInsertionResponse extends BaseResponse implements IRunBreak
     daysScanned?: number;
     breaksInserted?: number;
     daysHealed?: number;
-    recordsTouched?: number;
-    touchFailed?: number;
+    recordsRecreated?: number;
+    recreateFailed?: number;
     skippedExistingBreak?: number;
     skippedInProgress?: number;
     skippedBelowThreshold?: number;
@@ -16863,8 +18136,8 @@ export class RunBreakInsertionResponse extends BaseResponse implements IRunBreak
             this.daysScanned = _data["daysScanned"];
             this.breaksInserted = _data["breaksInserted"];
             this.daysHealed = _data["daysHealed"];
-            this.recordsTouched = _data["recordsTouched"];
-            this.touchFailed = _data["touchFailed"];
+            this.recordsRecreated = _data["recordsRecreated"];
+            this.recreateFailed = _data["recreateFailed"];
             this.skippedExistingBreak = _data["skippedExistingBreak"];
             this.skippedInProgress = _data["skippedInProgress"];
             this.skippedBelowThreshold = _data["skippedBelowThreshold"];
@@ -16886,8 +18159,8 @@ export class RunBreakInsertionResponse extends BaseResponse implements IRunBreak
         data["daysScanned"] = this.daysScanned;
         data["breaksInserted"] = this.breaksInserted;
         data["daysHealed"] = this.daysHealed;
-        data["recordsTouched"] = this.recordsTouched;
-        data["touchFailed"] = this.touchFailed;
+        data["recordsRecreated"] = this.recordsRecreated;
+        data["recreateFailed"] = this.recreateFailed;
         data["skippedExistingBreak"] = this.skippedExistingBreak;
         data["skippedInProgress"] = this.skippedInProgress;
         data["skippedBelowThreshold"] = this.skippedBelowThreshold;
@@ -16903,8 +18176,8 @@ export interface IRunBreakInsertionResponse extends IBaseResponse {
     daysScanned?: number;
     breaksInserted?: number;
     daysHealed?: number;
-    recordsTouched?: number;
-    touchFailed?: number;
+    recordsRecreated?: number;
+    recreateFailed?: number;
     skippedExistingBreak?: number;
     skippedInProgress?: number;
     skippedBelowThreshold?: number;
@@ -18976,6 +20249,7 @@ export interface IGetCatalogListResponse extends IBaseResponse {
 export class CatalogItemDto implements ICatalogItemDto {
     productCode?: string;
     productName?: string;
+    productNameSuffix?: string | undefined;
     type?: ProductType;
     stock?: StockDto;
     price?: PriceDto;
@@ -18993,6 +20267,7 @@ export class CatalogItemDto implements ICatalogItemDto {
     minimalExpiration?: Date | undefined;
     hasLots?: boolean;
     lots?: LotDto[];
+    eshopFlags?: EshopFlagDto[];
 
     constructor(data?: ICatalogItemDto) {
         if (data) {
@@ -19007,6 +20282,7 @@ export class CatalogItemDto implements ICatalogItemDto {
         if (_data) {
             this.productCode = _data["productCode"];
             this.productName = _data["productName"];
+            this.productNameSuffix = _data["productNameSuffix"];
             this.type = _data["type"];
             this.stock = _data["stock"] ? StockDto.fromJS(_data["stock"]) : <any>undefined;
             this.price = _data["price"] ? PriceDto.fromJS(_data["price"]) : <any>undefined;
@@ -19028,6 +20304,11 @@ export class CatalogItemDto implements ICatalogItemDto {
                 for (let item of _data["lots"])
                     this.lots!.push(LotDto.fromJS(item));
             }
+            if (Array.isArray(_data["eshopFlags"])) {
+                this.eshopFlags = [] as any;
+                for (let item of _data["eshopFlags"])
+                    this.eshopFlags!.push(EshopFlagDto.fromJS(item));
+            }
         }
     }
 
@@ -19042,6 +20323,7 @@ export class CatalogItemDto implements ICatalogItemDto {
         data = typeof data === 'object' ? data : {};
         data["productCode"] = this.productCode;
         data["productName"] = this.productName;
+        data["productNameSuffix"] = this.productNameSuffix;
         data["type"] = this.type;
         data["stock"] = this.stock ? this.stock.toJSON() : <any>undefined;
         data["price"] = this.price ? this.price.toJSON() : <any>undefined;
@@ -19063,6 +20345,11 @@ export class CatalogItemDto implements ICatalogItemDto {
             for (let item of this.lots)
                 data["lots"].push(item.toJSON());
         }
+        if (Array.isArray(this.eshopFlags)) {
+            data["eshopFlags"] = [];
+            for (let item of this.eshopFlags)
+                data["eshopFlags"].push(item.toJSON());
+        }
         return data;
     }
 }
@@ -19070,6 +20357,7 @@ export class CatalogItemDto implements ICatalogItemDto {
 export interface ICatalogItemDto {
     productCode?: string;
     productName?: string;
+    productNameSuffix?: string | undefined;
     type?: ProductType;
     stock?: StockDto;
     price?: PriceDto;
@@ -19087,6 +20375,7 @@ export interface ICatalogItemDto {
     minimalExpiration?: Date | undefined;
     hasLots?: boolean;
     lots?: LotDto[];
+    eshopFlags?: EshopFlagDto[];
 }
 
 export enum ProductType {
@@ -19163,6 +20452,7 @@ export class PriceDto implements IPriceDto {
     currentPurchasePrice?: number | undefined;
     sellingPriceWithVat?: number | undefined;
     purchasePriceWithVat?: number | undefined;
+    stockPrice?: number | undefined;
     eshopPrice?: EshopPriceDto | undefined;
     erpPrice?: ErpPriceDto | undefined;
 
@@ -19181,6 +20471,7 @@ export class PriceDto implements IPriceDto {
             this.currentPurchasePrice = _data["currentPurchasePrice"];
             this.sellingPriceWithVat = _data["sellingPriceWithVat"];
             this.purchasePriceWithVat = _data["purchasePriceWithVat"];
+            this.stockPrice = _data["stockPrice"];
             this.eshopPrice = _data["eshopPrice"] ? EshopPriceDto.fromJS(_data["eshopPrice"]) : <any>undefined;
             this.erpPrice = _data["erpPrice"] ? ErpPriceDto.fromJS(_data["erpPrice"]) : <any>undefined;
         }
@@ -19199,6 +20490,7 @@ export class PriceDto implements IPriceDto {
         data["currentPurchasePrice"] = this.currentPurchasePrice;
         data["sellingPriceWithVat"] = this.sellingPriceWithVat;
         data["purchasePriceWithVat"] = this.purchasePriceWithVat;
+        data["stockPrice"] = this.stockPrice;
         data["eshopPrice"] = this.eshopPrice ? this.eshopPrice.toJSON() : <any>undefined;
         data["erpPrice"] = this.erpPrice ? this.erpPrice.toJSON() : <any>undefined;
         return data;
@@ -19210,6 +20502,7 @@ export interface IPriceDto {
     currentPurchasePrice?: number | undefined;
     sellingPriceWithVat?: number | undefined;
     purchasePriceWithVat?: number | undefined;
+    stockPrice?: number | undefined;
     eshopPrice?: EshopPriceDto | undefined;
     erpPrice?: ErpPriceDto | undefined;
 }
@@ -19218,6 +20511,11 @@ export class EshopPriceDto implements IEshopPriceDto {
     priceWithVat?: number;
     purchasePrice?: number;
     priceWithoutVat?: number;
+    regularPriceWithVat?: number | undefined;
+    actionPriceWithVat?: number | undefined;
+    actionFrom?: Date | undefined;
+    actionUntil?: Date | undefined;
+    isInAction?: boolean;
 
     constructor(data?: IEshopPriceDto) {
         if (data) {
@@ -19233,6 +20531,11 @@ export class EshopPriceDto implements IEshopPriceDto {
             this.priceWithVat = _data["priceWithVat"];
             this.purchasePrice = _data["purchasePrice"];
             this.priceWithoutVat = _data["priceWithoutVat"];
+            this.regularPriceWithVat = _data["regularPriceWithVat"];
+            this.actionPriceWithVat = _data["actionPriceWithVat"];
+            this.actionFrom = _data["actionFrom"] ? new Date(_data["actionFrom"].toString()) : <any>undefined;
+            this.actionUntil = _data["actionUntil"] ? new Date(_data["actionUntil"].toString()) : <any>undefined;
+            this.isInAction = _data["isInAction"];
         }
     }
 
@@ -19248,6 +20551,11 @@ export class EshopPriceDto implements IEshopPriceDto {
         data["priceWithVat"] = this.priceWithVat;
         data["purchasePrice"] = this.purchasePrice;
         data["priceWithoutVat"] = this.priceWithoutVat;
+        data["regularPriceWithVat"] = this.regularPriceWithVat;
+        data["actionPriceWithVat"] = this.actionPriceWithVat;
+        data["actionFrom"] = this.actionFrom ? formatDate(this.actionFrom) : <any>undefined;
+        data["actionUntil"] = this.actionUntil ? formatDate(this.actionUntil) : <any>undefined;
+        data["isInAction"] = this.isInAction;
         return data;
     }
 }
@@ -19256,6 +20564,11 @@ export interface IEshopPriceDto {
     priceWithVat?: number;
     purchasePrice?: number;
     priceWithoutVat?: number;
+    regularPriceWithVat?: number | undefined;
+    actionPriceWithVat?: number | undefined;
+    actionFrom?: Date | undefined;
+    actionUntil?: Date | undefined;
+    isInAction?: boolean;
 }
 
 export class ErpPriceDto implements IErpPriceDto {
@@ -19312,6 +20625,7 @@ export class PropertiesDto implements IPropertiesDto {
     batchSize?: number;
     seasonMonths?: number[];
     cooling?: Cooling;
+    isNd?: boolean;
 
     constructor(data?: IPropertiesDto) {
         if (data) {
@@ -19333,6 +20647,7 @@ export class PropertiesDto implements IPropertiesDto {
                     this.seasonMonths!.push(item);
             }
             this.cooling = _data["cooling"];
+            this.isNd = _data["isNd"];
         }
     }
 
@@ -19354,6 +20669,7 @@ export class PropertiesDto implements IPropertiesDto {
                 data["seasonMonths"].push(item);
         }
         data["cooling"] = this.cooling;
+        data["isNd"] = this.isNd;
         return data;
     }
 }
@@ -19364,6 +20680,7 @@ export interface IPropertiesDto {
     batchSize?: number;
     seasonMonths?: number[];
     cooling?: Cooling;
+    isNd?: boolean;
 }
 
 export class LotDto implements ILotDto {
@@ -19408,6 +20725,46 @@ export interface ILotDto {
     lotCode?: string | undefined;
     amount?: number;
     expiration?: Date | undefined;
+}
+
+export class EshopFlagDto implements IEshopFlagDto {
+    code?: string;
+    title?: string;
+
+    constructor(data?: IEshopFlagDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.code = _data["code"];
+            this.title = _data["title"];
+        }
+    }
+
+    static fromJS(data: any): EshopFlagDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new EshopFlagDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["code"] = this.code;
+        data["title"] = this.title;
+        return data;
+    }
+}
+
+export interface IEshopFlagDto {
+    code?: string;
+    title?: string;
 }
 
 export class GetCatalogDetailResponse extends BaseResponse implements IGetCatalogDetailResponse {
@@ -20325,6 +21682,7 @@ export interface IGetMaterialsForPurchaseResponse extends IBaseResponse {
 export class MaterialForPurchaseDto implements IMaterialForPurchaseDto {
     productCode?: string;
     productName?: string;
+    productNameSuffix?: string | undefined;
     productType?: string;
     lastPurchasePrice?: number | undefined;
     location?: string | undefined;
@@ -20344,6 +21702,7 @@ export class MaterialForPurchaseDto implements IMaterialForPurchaseDto {
         if (_data) {
             this.productCode = _data["productCode"];
             this.productName = _data["productName"];
+            this.productNameSuffix = _data["productNameSuffix"];
             this.productType = _data["productType"];
             this.lastPurchasePrice = _data["lastPurchasePrice"];
             this.location = _data["location"];
@@ -20363,6 +21722,7 @@ export class MaterialForPurchaseDto implements IMaterialForPurchaseDto {
         data = typeof data === 'object' ? data : {};
         data["productCode"] = this.productCode;
         data["productName"] = this.productName;
+        data["productNameSuffix"] = this.productNameSuffix;
         data["productType"] = this.productType;
         data["lastPurchasePrice"] = this.lastPurchasePrice;
         data["location"] = this.location;
@@ -20375,6 +21735,7 @@ export class MaterialForPurchaseDto implements IMaterialForPurchaseDto {
 export interface IMaterialForPurchaseDto {
     productCode?: string;
     productName?: string;
+    productNameSuffix?: string | undefined;
     productType?: string;
     lastPurchasePrice?: number | undefined;
     location?: string | undefined;
@@ -21027,6 +22388,83 @@ export interface IRecalculateProductWeightRequest {
     productCode?: string | undefined;
 }
 
+export class SetNdResponse extends BaseResponse implements ISetNdResponse {
+    productCode?: string;
+    isNd?: boolean;
+
+    constructor(data?: ISetNdResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.productCode = _data["productCode"];
+            this.isNd = _data["isNd"];
+        }
+    }
+
+    static override fromJS(data: any): SetNdResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new SetNdResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["productCode"] = this.productCode;
+        data["isNd"] = this.isNd;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface ISetNdResponse extends IBaseResponse {
+    productCode?: string;
+    isNd?: boolean;
+}
+
+export class SetNdRequest implements ISetNdRequest {
+    productCode?: string;
+    isNd?: boolean;
+
+    constructor(data?: ISetNdRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.productCode = _data["productCode"];
+            this.isNd = _data["isNd"];
+        }
+    }
+
+    static fromJS(data: any): SetNdRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new SetNdRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["productCode"] = this.productCode;
+        data["isNd"] = this.isNd;
+        return data;
+    }
+}
+
+export interface ISetNdRequest {
+    productCode?: string;
+    isNd?: boolean;
+}
+
 export class ListCatalogDocumentsResponse extends BaseResponse implements IListCatalogDocumentsResponse {
     folderStatus?: FolderStatus;
     expectedPrefix?: string;
@@ -21219,10 +22657,10 @@ export interface IMaterialDocumentTypeDto {
     lotRequired?: boolean;
 }
 
-export class UploadDocumentResponse extends BaseResponse implements IUploadDocumentResponse {
+export class CatalogDocumentsUploadDocumentResponse extends BaseResponse implements ICatalogDocumentsUploadDocumentResponse {
     uploadedFilename?: string;
 
-    constructor(data?: IUploadDocumentResponse) {
+    constructor(data?: ICatalogDocumentsUploadDocumentResponse) {
         super(data);
     }
 
@@ -21233,9 +22671,9 @@ export class UploadDocumentResponse extends BaseResponse implements IUploadDocum
         }
     }
 
-    static override fromJS(data: any): UploadDocumentResponse {
+    static override fromJS(data: any): CatalogDocumentsUploadDocumentResponse {
         data = typeof data === 'object' ? data : {};
-        let result = new UploadDocumentResponse();
+        let result = new CatalogDocumentsUploadDocumentResponse();
         result.init(data);
         return result;
     }
@@ -21248,7 +22686,7 @@ export class UploadDocumentResponse extends BaseResponse implements IUploadDocum
     }
 }
 
-export interface IUploadDocumentResponse extends IBaseResponse {
+export interface ICatalogDocumentsUploadDocumentResponse extends IBaseResponse {
     uploadedFilename?: string;
 }
 
@@ -21256,7 +22694,6 @@ export class GetConfigurationResponse extends BaseResponse implements IGetConfig
     version?: string;
     environment?: string;
     useMockAuth?: boolean;
-    timestamp?: Date;
 
     constructor(data?: IGetConfigurationResponse) {
         super(data);
@@ -21268,7 +22705,6 @@ export class GetConfigurationResponse extends BaseResponse implements IGetConfig
             this.version = _data["version"];
             this.environment = _data["environment"];
             this.useMockAuth = _data["useMockAuth"];
-            this.timestamp = _data["timestamp"] ? new Date(_data["timestamp"].toString()) : <any>undefined;
         }
     }
 
@@ -21284,7 +22720,6 @@ export class GetConfigurationResponse extends BaseResponse implements IGetConfig
         data["version"] = this.version;
         data["environment"] = this.environment;
         data["useMockAuth"] = this.useMockAuth;
-        data["timestamp"] = this.timestamp ? this.timestamp.toISOString() : <any>undefined;
         super.toJSON(data);
         return data;
     }
@@ -21294,7 +22729,6 @@ export interface IGetConfigurationResponse extends IBaseResponse {
     version?: string;
     environment?: string;
     useMockAuth?: boolean;
-    timestamp?: Date;
 }
 
 export class DashboardTileDto implements IDashboardTileDto {
@@ -21511,6 +22945,60 @@ export class SaveUserSettingsRequest implements ISaveUserSettingsRequest {
 
 export interface ISaveUserSettingsRequest {
     tiles?: UserDashboardTileDto[];
+}
+
+export class EnableTileResponse extends BaseResponse implements IEnableTileResponse {
+
+    constructor(data?: IEnableTileResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+    }
+
+    static override fromJS(data: any): EnableTileResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new EnableTileResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IEnableTileResponse extends IBaseResponse {
+}
+
+export class DisableTileResponse extends BaseResponse implements IDisableTileResponse {
+
+    constructor(data?: IDisableTileResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+    }
+
+    static override fromJS(data: any): DisableTileResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new DisableTileResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IDisableTileResponse extends IBaseResponse {
 }
 
 export class GetDqtRunsResponse extends BaseResponse implements IGetDqtRunsResponse {
@@ -22549,9 +24037,9 @@ export interface IClearFlagOverrideResponse extends IBaseResponse {
 }
 
 export class DownloadFromUrlResponse extends BaseResponse implements IDownloadFromUrlResponse {
-    blobUrl?: string;
-    blobName?: string;
-    containerName?: string;
+    blobUrl?: string | undefined;
+    blobName?: string | undefined;
+    containerName?: string | undefined;
     fileSizeBytes?: number;
 
     constructor(data?: IDownloadFromUrlResponse) {
@@ -22587,9 +24075,9 @@ export class DownloadFromUrlResponse extends BaseResponse implements IDownloadFr
 }
 
 export interface IDownloadFromUrlResponse extends IBaseResponse {
-    blobUrl?: string;
-    blobName?: string;
-    containerName?: string;
+    blobUrl?: string | undefined;
+    blobName?: string | undefined;
+    containerName?: string | undefined;
     fileSizeBytes?: number;
 }
 
@@ -25951,6 +27439,7 @@ export class AskQuestionResponse extends BaseResponse implements IAskQuestionRes
     id?: string | undefined;
     answer?: string;
     sources?: SourceReference[];
+    recommendations?: UsedRecommendation[];
 
     constructor(data?: IAskQuestionResponse) {
         super(data);
@@ -25965,6 +27454,11 @@ export class AskQuestionResponse extends BaseResponse implements IAskQuestionRes
                 this.sources = [] as any;
                 for (let item of _data["sources"])
                     this.sources!.push(SourceReference.fromJS(item));
+            }
+            if (Array.isArray(_data["recommendations"])) {
+                this.recommendations = [] as any;
+                for (let item of _data["recommendations"])
+                    this.recommendations!.push(UsedRecommendation.fromJS(item));
             }
         }
     }
@@ -25985,6 +27479,11 @@ export class AskQuestionResponse extends BaseResponse implements IAskQuestionRes
             for (let item of this.sources)
                 data["sources"].push(item.toJSON());
         }
+        if (Array.isArray(this.recommendations)) {
+            data["recommendations"] = [];
+            for (let item of this.recommendations)
+                data["recommendations"].push(item.toJSON());
+        }
         super.toJSON(data);
         return data;
     }
@@ -25994,6 +27493,7 @@ export interface IAskQuestionResponse extends IBaseResponse {
     id?: string | undefined;
     answer?: string;
     sources?: SourceReference[];
+    recommendations?: UsedRecommendation[];
 }
 
 export class SourceReference implements ISourceReference {
@@ -26046,6 +27546,63 @@ export interface ISourceReference {
     filename?: string;
     excerpt?: string;
     score?: number;
+}
+
+export class UsedRecommendation implements IUsedRecommendation {
+    id?: number;
+    productFamily?: string;
+    excerpt?: string;
+    matchedOn?: RecommendationMatchKind;
+    matchedValue?: string;
+
+    constructor(data?: IUsedRecommendation) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.productFamily = _data["productFamily"];
+            this.excerpt = _data["excerpt"];
+            this.matchedOn = _data["matchedOn"];
+            this.matchedValue = _data["matchedValue"];
+        }
+    }
+
+    static fromJS(data: any): UsedRecommendation {
+        data = typeof data === 'object' ? data : {};
+        let result = new UsedRecommendation();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["productFamily"] = this.productFamily;
+        data["excerpt"] = this.excerpt;
+        data["matchedOn"] = this.matchedOn;
+        data["matchedValue"] = this.matchedValue;
+        return data;
+    }
+}
+
+export interface IUsedRecommendation {
+    id?: number;
+    productFamily?: string;
+    excerpt?: string;
+    matchedOn?: RecommendationMatchKind;
+    matchedValue?: string;
+}
+
+export enum RecommendationMatchKind {
+    Product = "Product",
+    Tag = "Tag",
 }
 
 export class AskQuestionRequest implements IAskQuestionRequest {
@@ -26198,6 +27755,9 @@ export class RagFeedbackLogSummary implements IRagFeedbackLogSummary {
     precisionScore?: number | undefined;
     styleScore?: number | undefined;
     feedbackComment?: string | undefined;
+    problemTags?: string[];
+    productTags?: string[];
+    recommendedProductCodes?: string[];
     hasFeedback?: boolean;
 
     constructor(data?: IRagFeedbackLogSummary) {
@@ -26236,6 +27796,21 @@ export class RagFeedbackLogSummary implements IRagFeedbackLogSummary {
             this.precisionScore = _data["precisionScore"];
             this.styleScore = _data["styleScore"];
             this.feedbackComment = _data["feedbackComment"];
+            if (Array.isArray(_data["problemTags"])) {
+                this.problemTags = [] as any;
+                for (let item of _data["problemTags"])
+                    this.problemTags!.push(item);
+            }
+            if (Array.isArray(_data["productTags"])) {
+                this.productTags = [] as any;
+                for (let item of _data["productTags"])
+                    this.productTags!.push(item);
+            }
+            if (Array.isArray(_data["recommendedProductCodes"])) {
+                this.recommendedProductCodes = [] as any;
+                for (let item of _data["recommendedProductCodes"])
+                    this.recommendedProductCodes!.push(item);
+            }
             this.hasFeedback = _data["hasFeedback"];
         }
     }
@@ -26274,6 +27849,21 @@ export class RagFeedbackLogSummary implements IRagFeedbackLogSummary {
         data["precisionScore"] = this.precisionScore;
         data["styleScore"] = this.styleScore;
         data["feedbackComment"] = this.feedbackComment;
+        if (Array.isArray(this.problemTags)) {
+            data["problemTags"] = [];
+            for (let item of this.problemTags)
+                data["problemTags"].push(item);
+        }
+        if (Array.isArray(this.productTags)) {
+            data["productTags"] = [];
+            for (let item of this.productTags)
+                data["productTags"].push(item);
+        }
+        if (Array.isArray(this.recommendedProductCodes)) {
+            data["recommendedProductCodes"] = [];
+            for (let item of this.recommendedProductCodes)
+                data["recommendedProductCodes"].push(item);
+        }
         data["hasFeedback"] = this.hasFeedback;
         return data;
     }
@@ -26301,6 +27891,9 @@ export interface IRagFeedbackLogSummary {
     precisionScore?: number | undefined;
     styleScore?: number | undefined;
     feedbackComment?: string | undefined;
+    problemTags?: string[];
+    productTags?: string[];
+    recommendedProductCodes?: string[];
     hasFeedback?: boolean;
 }
 
@@ -26409,6 +28002,115 @@ export interface IRagFeedbackStatsDto {
     avgStyleScore?: number | undefined;
 }
 
+export class GetQuestionTagStatsResponse extends BaseResponse implements IGetQuestionTagStatsResponse {
+    problemTags?: QuestionTagCountDto[];
+    productTags?: QuestionTagCountDto[];
+    recommendedProducts?: QuestionTagCountDto[];
+
+    constructor(data?: IGetQuestionTagStatsResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            if (Array.isArray(_data["problemTags"])) {
+                this.problemTags = [] as any;
+                for (let item of _data["problemTags"])
+                    this.problemTags!.push(QuestionTagCountDto.fromJS(item));
+            }
+            if (Array.isArray(_data["productTags"])) {
+                this.productTags = [] as any;
+                for (let item of _data["productTags"])
+                    this.productTags!.push(QuestionTagCountDto.fromJS(item));
+            }
+            if (Array.isArray(_data["recommendedProducts"])) {
+                this.recommendedProducts = [] as any;
+                for (let item of _data["recommendedProducts"])
+                    this.recommendedProducts!.push(QuestionTagCountDto.fromJS(item));
+            }
+        }
+    }
+
+    static override fromJS(data: any): GetQuestionTagStatsResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetQuestionTagStatsResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        if (Array.isArray(this.problemTags)) {
+            data["problemTags"] = [];
+            for (let item of this.problemTags)
+                data["problemTags"].push(item.toJSON());
+        }
+        if (Array.isArray(this.productTags)) {
+            data["productTags"] = [];
+            for (let item of this.productTags)
+                data["productTags"].push(item.toJSON());
+        }
+        if (Array.isArray(this.recommendedProducts)) {
+            data["recommendedProducts"] = [];
+            for (let item of this.recommendedProducts)
+                data["recommendedProducts"].push(item.toJSON());
+        }
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IGetQuestionTagStatsResponse extends IBaseResponse {
+    problemTags?: QuestionTagCountDto[];
+    productTags?: QuestionTagCountDto[];
+    recommendedProducts?: QuestionTagCountDto[];
+}
+
+export class QuestionTagCountDto implements IQuestionTagCountDto {
+    tag?: string;
+    label?: string;
+    count?: number;
+
+    constructor(data?: IQuestionTagCountDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.tag = _data["tag"];
+            this.label = _data["label"];
+            this.count = _data["count"];
+        }
+    }
+
+    static fromJS(data: any): QuestionTagCountDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new QuestionTagCountDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["tag"] = this.tag;
+        data["label"] = this.label;
+        data["count"] = this.count;
+        return data;
+    }
+}
+
+export interface IQuestionTagCountDto {
+    tag?: string;
+    label?: string;
+    count?: number;
+}
+
 export class SubmitFeedbackResponse extends BaseResponse implements ISubmitFeedbackResponse {
 
     constructor(data?: ISubmitFeedbackResponse) {
@@ -26484,10 +28186,10 @@ export interface ISubmitFeedbackRequest {
     comment?: string | undefined;
 }
 
-export class UploadDocumentResponse2 extends BaseResponse implements IUploadDocumentResponse2 {
+export class KnowledgeBaseUploadDocumentResponse extends BaseResponse implements IKnowledgeBaseUploadDocumentResponse {
     document?: DocumentSummary | undefined;
 
-    constructor(data?: IUploadDocumentResponse2) {
+    constructor(data?: IKnowledgeBaseUploadDocumentResponse) {
         super(data);
     }
 
@@ -26498,9 +28200,9 @@ export class UploadDocumentResponse2 extends BaseResponse implements IUploadDocu
         }
     }
 
-    static override fromJS(data: any): UploadDocumentResponse2 {
+    static override fromJS(data: any): KnowledgeBaseUploadDocumentResponse {
         data = typeof data === 'object' ? data : {};
-        let result = new UploadDocumentResponse2();
+        let result = new KnowledgeBaseUploadDocumentResponse();
         result.init(data);
         return result;
     }
@@ -26513,7 +28215,7 @@ export class UploadDocumentResponse2 extends BaseResponse implements IUploadDocu
     }
 }
 
-export interface IUploadDocumentResponse2 extends IBaseResponse {
+export interface IKnowledgeBaseUploadDocumentResponse extends IBaseResponse {
     document?: DocumentSummary | undefined;
 }
 
@@ -29319,6 +31021,7 @@ export class BatchPlanItemDto implements IBatchPlanItemDto {
     wasOptimized?: boolean;
     optimizationNote?: string;
     enabled?: boolean;
+    isNd?: boolean;
 
     constructor(data?: IBatchPlanItemDto) {
         if (data) {
@@ -29348,6 +31051,7 @@ export class BatchPlanItemDto implements IBatchPlanItemDto {
             this.wasOptimized = _data["wasOptimized"];
             this.optimizationNote = _data["optimizationNote"];
             this.enabled = _data["enabled"];
+            this.isNd = _data["isNd"];
         }
     }
 
@@ -29377,6 +31081,7 @@ export class BatchPlanItemDto implements IBatchPlanItemDto {
         data["wasOptimized"] = this.wasOptimized;
         data["optimizationNote"] = this.optimizationNote;
         data["enabled"] = this.enabled;
+        data["isNd"] = this.isNd;
         return data;
     }
 }
@@ -29399,6 +31104,7 @@ export interface IBatchPlanItemDto {
     wasOptimized?: boolean;
     optimizationNote?: string;
     enabled?: boolean;
+    isNd?: boolean;
 }
 
 export class BatchPlanSummaryDto implements IBatchPlanSummaryDto {
@@ -29485,6 +31191,7 @@ export class CalculateBatchPlanRequest implements ICalculateBatchPlanRequest {
     toDate?: Date | undefined;
     timePeriod?: TimePeriod | undefined;
     salesMultiplier?: number | undefined;
+    ndCoverageFactor?: number | undefined;
     controlMode?: BatchPlanControlMode;
     mmqMultiplier?: number | undefined;
     totalWeightToUse?: number | undefined;
@@ -29509,6 +31216,7 @@ export class CalculateBatchPlanRequest implements ICalculateBatchPlanRequest {
             this.toDate = _data["toDate"] ? new Date(_data["toDate"].toString()) : <any>undefined;
             this.timePeriod = _data["timePeriod"];
             this.salesMultiplier = _data["salesMultiplier"];
+            this.ndCoverageFactor = _data["ndCoverageFactor"];
             this.controlMode = _data["controlMode"];
             this.mmqMultiplier = _data["mmqMultiplier"];
             this.totalWeightToUse = _data["totalWeightToUse"];
@@ -29537,6 +31245,7 @@ export class CalculateBatchPlanRequest implements ICalculateBatchPlanRequest {
         data["toDate"] = this.toDate ? this.toDate.toISOString() : <any>undefined;
         data["timePeriod"] = this.timePeriod;
         data["salesMultiplier"] = this.salesMultiplier;
+        data["ndCoverageFactor"] = this.ndCoverageFactor;
         data["controlMode"] = this.controlMode;
         data["mmqMultiplier"] = this.mmqMultiplier;
         data["totalWeightToUse"] = this.totalWeightToUse;
@@ -29558,6 +31267,7 @@ export interface ICalculateBatchPlanRequest {
     toDate?: Date | undefined;
     timePeriod?: TimePeriod | undefined;
     salesMultiplier?: number | undefined;
+    ndCoverageFactor?: number | undefined;
     controlMode?: BatchPlanControlMode;
     mmqMultiplier?: number | undefined;
     totalWeightToUse?: number | undefined;
@@ -30514,6 +32224,7 @@ export interface IManufactureOrderConditionsReadingDto {
 
 export class GetManufactureOrderResponse extends BaseResponse implements IGetManufactureOrderResponse {
     order?: ManufactureOrderDto | undefined;
+    availableTransitions?: ManufactureOrderState[];
 
     constructor(data?: IGetManufactureOrderResponse) {
         super(data);
@@ -30523,6 +32234,11 @@ export class GetManufactureOrderResponse extends BaseResponse implements IGetMan
         super.init(_data);
         if (_data) {
             this.order = _data["order"] ? ManufactureOrderDto.fromJS(_data["order"]) : <any>undefined;
+            if (Array.isArray(_data["availableTransitions"])) {
+                this.availableTransitions = [] as any;
+                for (let item of _data["availableTransitions"])
+                    this.availableTransitions!.push(item);
+            }
         }
     }
 
@@ -30536,6 +32252,11 @@ export class GetManufactureOrderResponse extends BaseResponse implements IGetMan
     override toJSON(data?: any) {
         data = typeof data === 'object' ? data : {};
         data["order"] = this.order ? this.order.toJSON() : <any>undefined;
+        if (Array.isArray(this.availableTransitions)) {
+            data["availableTransitions"] = [];
+            for (let item of this.availableTransitions)
+                data["availableTransitions"].push(item);
+        }
         super.toJSON(data);
         return data;
     }
@@ -30543,6 +32264,7 @@ export class GetManufactureOrderResponse extends BaseResponse implements IGetMan
 
 export interface IGetManufactureOrderResponse extends IBaseResponse {
     order?: ManufactureOrderDto | undefined;
+    availableTransitions?: ManufactureOrderState[];
 }
 
 export class CreateManufactureOrderResponse extends BaseResponse implements ICreateManufactureOrderResponse {
@@ -32255,6 +33977,7 @@ export class ProductContribution implements IProductContribution {
     quantity?: number;
     difficulty?: number;
     weightedValue?: number;
+    isNd?: boolean;
 
     constructor(data?: IProductContribution) {
         if (data) {
@@ -32272,6 +33995,7 @@ export class ProductContribution implements IProductContribution {
             this.quantity = _data["quantity"];
             this.difficulty = _data["difficulty"];
             this.weightedValue = _data["weightedValue"];
+            this.isNd = _data["isNd"];
         }
     }
 
@@ -32289,6 +34013,7 @@ export class ProductContribution implements IProductContribution {
         data["quantity"] = this.quantity;
         data["difficulty"] = this.difficulty;
         data["weightedValue"] = this.weightedValue;
+        data["isNd"] = this.isNd;
         return data;
     }
 }
@@ -32299,6 +34024,7 @@ export interface IProductContribution {
     quantity?: number;
     difficulty?: number;
     weightedValue?: number;
+    isNd?: boolean;
 }
 
 export class ProductionDetail implements IProductionDetail {
@@ -32769,6 +34495,7 @@ export class ManufacturingStockItemDto implements IManufacturingStockItemDto {
     productFamily?: string | undefined;
     severity?: ManufacturingStockSeverity;
     isConfigured?: boolean;
+    isNd?: boolean;
 
     constructor(data?: IManufacturingStockItemDto) {
         if (data) {
@@ -32803,6 +34530,7 @@ export class ManufacturingStockItemDto implements IManufacturingStockItemDto {
             this.productFamily = _data["productFamily"];
             this.severity = _data["severity"];
             this.isConfigured = _data["isConfigured"];
+            this.isNd = _data["isNd"];
         }
     }
 
@@ -32837,6 +34565,7 @@ export class ManufacturingStockItemDto implements IManufacturingStockItemDto {
         data["productFamily"] = this.productFamily;
         data["severity"] = this.severity;
         data["isConfigured"] = this.isConfigured;
+        data["isNd"] = this.isNd;
         return data;
     }
 }
@@ -32864,6 +34593,7 @@ export interface IManufacturingStockItemDto {
     productFamily?: string | undefined;
     severity?: ManufacturingStockSeverity;
     isConfigured?: boolean;
+    isNd?: boolean;
 }
 
 export enum ManufacturingStockSeverity {
@@ -32964,6 +34694,2026 @@ export enum ManufacturingStockSortBy {
     MinimumStock = "MinimumStock",
     OverstockPercentage = "OverstockPercentage",
     BatchSize = "BatchSize",
+}
+
+export class ListAdAuditEventsResponse extends BaseResponse implements IListAdAuditEventsResponse {
+    items?: AdAuditEventDto[];
+    totalCount?: number;
+
+    constructor(data?: IListAdAuditEventsResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            if (Array.isArray(_data["items"])) {
+                this.items = [] as any;
+                for (let item of _data["items"])
+                    this.items!.push(AdAuditEventDto.fromJS(item));
+            }
+            this.totalCount = _data["totalCount"];
+        }
+    }
+
+    static override fromJS(data: any): ListAdAuditEventsResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new ListAdAuditEventsResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        if (Array.isArray(this.items)) {
+            data["items"] = [];
+            for (let item of this.items)
+                data["items"].push(item.toJSON());
+        }
+        data["totalCount"] = this.totalCount;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IListAdAuditEventsResponse extends IBaseResponse {
+    items?: AdAuditEventDto[];
+    totalCount?: number;
+}
+
+export class AdAuditEventDto implements IAdAuditEventDto {
+    id?: number;
+    proposalId?: number | undefined;
+    version?: number | undefined;
+    eventType?: AdAuditEventType;
+    actorPrincipal?: string;
+    actorKind?: AdActorKind;
+    channel?: ApprovalChannel;
+    payloadJson?: string;
+    occurredAt?: Date;
+
+    constructor(data?: IAdAuditEventDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.proposalId = _data["proposalId"];
+            this.version = _data["version"];
+            this.eventType = _data["eventType"];
+            this.actorPrincipal = _data["actorPrincipal"];
+            this.actorKind = _data["actorKind"];
+            this.channel = _data["channel"];
+            this.payloadJson = _data["payloadJson"];
+            this.occurredAt = _data["occurredAt"] ? new Date(_data["occurredAt"].toString()) : <any>undefined;
+        }
+    }
+
+    static fromJS(data: any): AdAuditEventDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdAuditEventDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["proposalId"] = this.proposalId;
+        data["version"] = this.version;
+        data["eventType"] = this.eventType;
+        data["actorPrincipal"] = this.actorPrincipal;
+        data["actorKind"] = this.actorKind;
+        data["channel"] = this.channel;
+        data["payloadJson"] = this.payloadJson;
+        data["occurredAt"] = this.occurredAt ? this.occurredAt.toISOString() : <any>undefined;
+        return data;
+    }
+}
+
+export interface IAdAuditEventDto {
+    id?: number;
+    proposalId?: number | undefined;
+    version?: number | undefined;
+    eventType?: AdAuditEventType;
+    actorPrincipal?: string;
+    actorKind?: AdActorKind;
+    channel?: ApprovalChannel;
+    payloadJson?: string;
+    occurredAt?: Date;
+}
+
+export enum AdAuditEventType {
+    Submitted = "Submitted",
+    Revised = "Revised",
+    Approved = "Approved",
+    Rejected = "Rejected",
+    Expired = "Expired",
+    ExecutionStarted = "ExecutionStarted",
+    ActionExecuted = "ActionExecuted",
+    ActionFailed = "ActionFailed",
+    Reverted = "Reverted",
+    SettingChanged = "SettingChanged",
+    KillSwitchChanged = "KillSwitchChanged",
+}
+
+export enum AdActorKind {
+    Human = "Human",
+    Agent = "Agent",
+    System = "System",
+}
+
+export enum ApprovalChannel {
+    Web = "Web",
+    Mcp = "Mcp",
+    System = "System",
+}
+
+export class ListAgentRunsResponse extends BaseResponse implements IListAgentRunsResponse {
+    items?: AgentRunDto[];
+    totalCount?: number;
+
+    constructor(data?: IListAgentRunsResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            if (Array.isArray(_data["items"])) {
+                this.items = [] as any;
+                for (let item of _data["items"])
+                    this.items!.push(AgentRunDto.fromJS(item));
+            }
+            this.totalCount = _data["totalCount"];
+        }
+    }
+
+    static override fromJS(data: any): ListAgentRunsResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new ListAgentRunsResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        if (Array.isArray(this.items)) {
+            data["items"] = [];
+            for (let item of this.items)
+                data["items"].push(item.toJSON());
+        }
+        data["totalCount"] = this.totalCount;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IListAgentRunsResponse extends IBaseResponse {
+    items?: AgentRunDto[];
+    totalCount?: number;
+}
+
+export class AgentRunDto implements IAgentRunDto {
+    id?: string;
+    agentName?: string;
+    principal?: string;
+    startedAt?: Date;
+    finishedAt?: Date | undefined;
+    status?: AgentRunStatus;
+    summary?: string | undefined;
+    dataScopesRead?: string[];
+    proposalsCreated?: number;
+    inputTokens?: number | undefined;
+    outputTokens?: number | undefined;
+    costCzk?: number | undefined;
+
+    constructor(data?: IAgentRunDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.agentName = _data["agentName"];
+            this.principal = _data["principal"];
+            this.startedAt = _data["startedAt"] ? new Date(_data["startedAt"].toString()) : <any>undefined;
+            this.finishedAt = _data["finishedAt"] ? new Date(_data["finishedAt"].toString()) : <any>undefined;
+            this.status = _data["status"];
+            this.summary = _data["summary"];
+            if (Array.isArray(_data["dataScopesRead"])) {
+                this.dataScopesRead = [] as any;
+                for (let item of _data["dataScopesRead"])
+                    this.dataScopesRead!.push(item);
+            }
+            this.proposalsCreated = _data["proposalsCreated"];
+            this.inputTokens = _data["inputTokens"];
+            this.outputTokens = _data["outputTokens"];
+            this.costCzk = _data["costCzk"];
+        }
+    }
+
+    static fromJS(data: any): AgentRunDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AgentRunDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["agentName"] = this.agentName;
+        data["principal"] = this.principal;
+        data["startedAt"] = this.startedAt ? this.startedAt.toISOString() : <any>undefined;
+        data["finishedAt"] = this.finishedAt ? this.finishedAt.toISOString() : <any>undefined;
+        data["status"] = this.status;
+        data["summary"] = this.summary;
+        if (Array.isArray(this.dataScopesRead)) {
+            data["dataScopesRead"] = [];
+            for (let item of this.dataScopesRead)
+                data["dataScopesRead"].push(item);
+        }
+        data["proposalsCreated"] = this.proposalsCreated;
+        data["inputTokens"] = this.inputTokens;
+        data["outputTokens"] = this.outputTokens;
+        data["costCzk"] = this.costCzk;
+        return data;
+    }
+}
+
+export interface IAgentRunDto {
+    id?: string;
+    agentName?: string;
+    principal?: string;
+    startedAt?: Date;
+    finishedAt?: Date | undefined;
+    status?: AgentRunStatus;
+    summary?: string | undefined;
+    dataScopesRead?: string[];
+    proposalsCreated?: number;
+    inputTokens?: number | undefined;
+    outputTokens?: number | undefined;
+    costCzk?: number | undefined;
+}
+
+export enum AgentRunStatus {
+    Running = "Running",
+    Succeeded = "Succeeded",
+    Failed = "Failed",
+}
+
+export class GetAdChangeHistoryResponse extends BaseResponse implements IGetAdChangeHistoryResponse {
+    from?: Date;
+    to?: Date;
+    pageNumber?: number;
+    pageSize?: number;
+    totalCount?: number;
+    events?: AdChangeEventDto[];
+
+    constructor(data?: IGetAdChangeHistoryResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.from = _data["from"] ? new Date(_data["from"].toString()) : <any>undefined;
+            this.to = _data["to"] ? new Date(_data["to"].toString()) : <any>undefined;
+            this.pageNumber = _data["pageNumber"];
+            this.pageSize = _data["pageSize"];
+            this.totalCount = _data["totalCount"];
+            if (Array.isArray(_data["events"])) {
+                this.events = [] as any;
+                for (let item of _data["events"])
+                    this.events!.push(AdChangeEventDto.fromJS(item));
+            }
+        }
+    }
+
+    static override fromJS(data: any): GetAdChangeHistoryResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetAdChangeHistoryResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["from"] = this.from ? this.from.toISOString() : <any>undefined;
+        data["to"] = this.to ? this.to.toISOString() : <any>undefined;
+        data["pageNumber"] = this.pageNumber;
+        data["pageSize"] = this.pageSize;
+        data["totalCount"] = this.totalCount;
+        if (Array.isArray(this.events)) {
+            data["events"] = [];
+            for (let item of this.events)
+                data["events"].push(item.toJSON());
+        }
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IGetAdChangeHistoryResponse extends IBaseResponse {
+    from?: Date;
+    to?: Date;
+    pageNumber?: number;
+    pageSize?: number;
+    totalCount?: number;
+    events?: AdChangeEventDto[];
+}
+
+export class AdChangeEventDto implements IAdChangeEventDto {
+    id?: number;
+    platform?: AdPlatform;
+    accountExternalId?: string;
+    occurredAt?: Date;
+    actor?: string | undefined;
+    actorKind?: AdChangeActorKind;
+    entityLevel?: AdEntityLevel | undefined;
+    entityExternalId?: string | undefined;
+    entityName?: string | undefined;
+    changeType?: string;
+    oldValueJson?: string | undefined;
+    newValueJson?: string | undefined;
+    source?: AdChangeSource;
+    origin?: AdChangeOrigin;
+    matchedExecutionId?: string | undefined;
+
+    constructor(data?: IAdChangeEventDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.platform = _data["platform"];
+            this.accountExternalId = _data["accountExternalId"];
+            this.occurredAt = _data["occurredAt"] ? new Date(_data["occurredAt"].toString()) : <any>undefined;
+            this.actor = _data["actor"];
+            this.actorKind = _data["actorKind"];
+            this.entityLevel = _data["entityLevel"];
+            this.entityExternalId = _data["entityExternalId"];
+            this.entityName = _data["entityName"];
+            this.changeType = _data["changeType"];
+            this.oldValueJson = _data["oldValueJson"];
+            this.newValueJson = _data["newValueJson"];
+            this.source = _data["source"];
+            this.origin = _data["origin"];
+            this.matchedExecutionId = _data["matchedExecutionId"];
+        }
+    }
+
+    static fromJS(data: any): AdChangeEventDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdChangeEventDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["platform"] = this.platform;
+        data["accountExternalId"] = this.accountExternalId;
+        data["occurredAt"] = this.occurredAt ? this.occurredAt.toISOString() : <any>undefined;
+        data["actor"] = this.actor;
+        data["actorKind"] = this.actorKind;
+        data["entityLevel"] = this.entityLevel;
+        data["entityExternalId"] = this.entityExternalId;
+        data["entityName"] = this.entityName;
+        data["changeType"] = this.changeType;
+        data["oldValueJson"] = this.oldValueJson;
+        data["newValueJson"] = this.newValueJson;
+        data["source"] = this.source;
+        data["origin"] = this.origin;
+        data["matchedExecutionId"] = this.matchedExecutionId;
+        return data;
+    }
+}
+
+export interface IAdChangeEventDto {
+    id?: number;
+    platform?: AdPlatform;
+    accountExternalId?: string;
+    occurredAt?: Date;
+    actor?: string | undefined;
+    actorKind?: AdChangeActorKind;
+    entityLevel?: AdEntityLevel | undefined;
+    entityExternalId?: string | undefined;
+    entityName?: string | undefined;
+    changeType?: string;
+    oldValueJson?: string | undefined;
+    newValueJson?: string | undefined;
+    source?: AdChangeSource;
+    origin?: AdChangeOrigin;
+    matchedExecutionId?: string | undefined;
+}
+
+export enum AdPlatform {
+    GoogleAds = "GoogleAds",
+    MetaAds = "MetaAds",
+    Sklik = "Sklik",
+}
+
+export enum AdChangeActorKind {
+    Unknown = "Unknown",
+    Heblo = "Heblo",
+    User = "User",
+    PlatformAutomation = "PlatformAutomation",
+}
+
+export enum AdEntityLevel {
+    Campaign = "Campaign",
+    AdGroup = "AdGroup",
+    Keyword = "Keyword",
+    NegativeKeyword = "NegativeKeyword",
+    Ad = "Ad",
+}
+
+export enum AdChangeSource {
+    PlatformChangeLog = "PlatformChangeLog",
+    SnapshotDiff = "SnapshotDiff",
+}
+
+export enum AdChangeOrigin {
+    Heblo = "Heblo",
+    OutOfBand = "OutOfBand",
+}
+
+export class ListAdProposalsResponse extends BaseResponse implements IListAdProposalsResponse {
+    items?: AdProposalSummaryDto[];
+    totalCount?: number;
+
+    constructor(data?: IListAdProposalsResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            if (Array.isArray(_data["items"])) {
+                this.items = [] as any;
+                for (let item of _data["items"])
+                    this.items!.push(AdProposalSummaryDto.fromJS(item));
+            }
+            this.totalCount = _data["totalCount"];
+        }
+    }
+
+    static override fromJS(data: any): ListAdProposalsResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new ListAdProposalsResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        if (Array.isArray(this.items)) {
+            data["items"] = [];
+            for (let item of this.items)
+                data["items"].push(item.toJSON());
+        }
+        data["totalCount"] = this.totalCount;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IListAdProposalsResponse extends IBaseResponse {
+    items?: AdProposalSummaryDto[];
+    totalCount?: number;
+}
+
+export class AdProposalSummaryDto implements IAdProposalSummaryDto {
+    id?: number;
+    currentVersion?: number;
+    status?: AdProposalStatus;
+    platform?: AdPlatform;
+    accountExternalId?: string;
+    actionType?: AdActionType;
+    actionCount?: number;
+    createdByPrincipal?: string;
+    createdByKind?: AdActorKind;
+    agentRunId?: string | undefined;
+    createdAt?: Date;
+    expiresAt?: Date;
+    updatedAt?: Date;
+    diffLines?: string[];
+
+    constructor(data?: IAdProposalSummaryDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.currentVersion = _data["currentVersion"];
+            this.status = _data["status"];
+            this.platform = _data["platform"];
+            this.accountExternalId = _data["accountExternalId"];
+            this.actionType = _data["actionType"];
+            this.actionCount = _data["actionCount"];
+            this.createdByPrincipal = _data["createdByPrincipal"];
+            this.createdByKind = _data["createdByKind"];
+            this.agentRunId = _data["agentRunId"];
+            this.createdAt = _data["createdAt"] ? new Date(_data["createdAt"].toString()) : <any>undefined;
+            this.expiresAt = _data["expiresAt"] ? new Date(_data["expiresAt"].toString()) : <any>undefined;
+            this.updatedAt = _data["updatedAt"] ? new Date(_data["updatedAt"].toString()) : <any>undefined;
+            if (Array.isArray(_data["diffLines"])) {
+                this.diffLines = [] as any;
+                for (let item of _data["diffLines"])
+                    this.diffLines!.push(item);
+            }
+        }
+    }
+
+    static fromJS(data: any): AdProposalSummaryDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdProposalSummaryDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["currentVersion"] = this.currentVersion;
+        data["status"] = this.status;
+        data["platform"] = this.platform;
+        data["accountExternalId"] = this.accountExternalId;
+        data["actionType"] = this.actionType;
+        data["actionCount"] = this.actionCount;
+        data["createdByPrincipal"] = this.createdByPrincipal;
+        data["createdByKind"] = this.createdByKind;
+        data["agentRunId"] = this.agentRunId;
+        data["createdAt"] = this.createdAt ? this.createdAt.toISOString() : <any>undefined;
+        data["expiresAt"] = this.expiresAt ? this.expiresAt.toISOString() : <any>undefined;
+        data["updatedAt"] = this.updatedAt ? this.updatedAt.toISOString() : <any>undefined;
+        if (Array.isArray(this.diffLines)) {
+            data["diffLines"] = [];
+            for (let item of this.diffLines)
+                data["diffLines"].push(item);
+        }
+        return data;
+    }
+}
+
+export interface IAdProposalSummaryDto {
+    id?: number;
+    currentVersion?: number;
+    status?: AdProposalStatus;
+    platform?: AdPlatform;
+    accountExternalId?: string;
+    actionType?: AdActionType;
+    actionCount?: number;
+    createdByPrincipal?: string;
+    createdByKind?: AdActorKind;
+    agentRunId?: string | undefined;
+    createdAt?: Date;
+    expiresAt?: Date;
+    updatedAt?: Date;
+    diffLines?: string[];
+}
+
+export enum AdProposalStatus {
+    Pending = "Pending",
+    Approved = "Approved",
+    Executing = "Executing",
+    Executed = "Executed",
+    PartiallyExecuted = "PartiallyExecuted",
+    Failed = "Failed",
+    Rejected = "Rejected",
+    Expired = "Expired",
+    Reverted = "Reverted",
+}
+
+export enum AdActionType {
+    AddNegativeKeyword = "AddNegativeKeyword",
+    PauseAd = "PauseAd",
+}
+
+export class GetAdProposalResponse extends BaseResponse implements IGetAdProposalResponse {
+    proposal?: AdProposalDetailDto;
+
+    constructor(data?: IGetAdProposalResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.proposal = _data["proposal"] ? AdProposalDetailDto.fromJS(_data["proposal"]) : <any>undefined;
+        }
+    }
+
+    static override fromJS(data: any): GetAdProposalResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetAdProposalResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["proposal"] = this.proposal ? this.proposal.toJSON() : <any>undefined;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IGetAdProposalResponse extends IBaseResponse {
+    proposal?: AdProposalDetailDto;
+}
+
+export class AdProposalDetailDto implements IAdProposalDetailDto {
+    summary?: AdProposalSummaryDto;
+    versions?: AdProposalVersionDto[];
+    approvals?: AdProposalApprovalDto[];
+    executions?: AdActionExecutionDto[];
+    currentEvaluation?: AdLimitsEvaluationDto | undefined;
+
+    constructor(data?: IAdProposalDetailDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.summary = _data["summary"] ? AdProposalSummaryDto.fromJS(_data["summary"]) : <any>undefined;
+            if (Array.isArray(_data["versions"])) {
+                this.versions = [] as any;
+                for (let item of _data["versions"])
+                    this.versions!.push(AdProposalVersionDto.fromJS(item));
+            }
+            if (Array.isArray(_data["approvals"])) {
+                this.approvals = [] as any;
+                for (let item of _data["approvals"])
+                    this.approvals!.push(AdProposalApprovalDto.fromJS(item));
+            }
+            if (Array.isArray(_data["executions"])) {
+                this.executions = [] as any;
+                for (let item of _data["executions"])
+                    this.executions!.push(AdActionExecutionDto.fromJS(item));
+            }
+            this.currentEvaluation = _data["currentEvaluation"] ? AdLimitsEvaluationDto.fromJS(_data["currentEvaluation"]) : <any>undefined;
+        }
+    }
+
+    static fromJS(data: any): AdProposalDetailDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdProposalDetailDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["summary"] = this.summary ? this.summary.toJSON() : <any>undefined;
+        if (Array.isArray(this.versions)) {
+            data["versions"] = [];
+            for (let item of this.versions)
+                data["versions"].push(item.toJSON());
+        }
+        if (Array.isArray(this.approvals)) {
+            data["approvals"] = [];
+            for (let item of this.approvals)
+                data["approvals"].push(item.toJSON());
+        }
+        if (Array.isArray(this.executions)) {
+            data["executions"] = [];
+            for (let item of this.executions)
+                data["executions"].push(item.toJSON());
+        }
+        data["currentEvaluation"] = this.currentEvaluation ? this.currentEvaluation.toJSON() : <any>undefined;
+        return data;
+    }
+}
+
+export interface IAdProposalDetailDto {
+    summary?: AdProposalSummaryDto;
+    versions?: AdProposalVersionDto[];
+    approvals?: AdProposalApprovalDto[];
+    executions?: AdActionExecutionDto[];
+    currentEvaluation?: AdLimitsEvaluationDto | undefined;
+}
+
+export class AdProposalVersionDto implements IAdProposalVersionDto {
+    version?: number;
+    actionCount?: number;
+    reasoning?: string;
+    createdBy?: string;
+    createdAt?: Date;
+    diffLines?: string[];
+
+    constructor(data?: IAdProposalVersionDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.version = _data["version"];
+            this.actionCount = _data["actionCount"];
+            this.reasoning = _data["reasoning"];
+            this.createdBy = _data["createdBy"];
+            this.createdAt = _data["createdAt"] ? new Date(_data["createdAt"].toString()) : <any>undefined;
+            if (Array.isArray(_data["diffLines"])) {
+                this.diffLines = [] as any;
+                for (let item of _data["diffLines"])
+                    this.diffLines!.push(item);
+            }
+        }
+    }
+
+    static fromJS(data: any): AdProposalVersionDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdProposalVersionDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["version"] = this.version;
+        data["actionCount"] = this.actionCount;
+        data["reasoning"] = this.reasoning;
+        data["createdBy"] = this.createdBy;
+        data["createdAt"] = this.createdAt ? this.createdAt.toISOString() : <any>undefined;
+        if (Array.isArray(this.diffLines)) {
+            data["diffLines"] = [];
+            for (let item of this.diffLines)
+                data["diffLines"].push(item);
+        }
+        return data;
+    }
+}
+
+export interface IAdProposalVersionDto {
+    version?: number;
+    actionCount?: number;
+    reasoning?: string;
+    createdBy?: string;
+    createdAt?: Date;
+    diffLines?: string[];
+}
+
+export class AdProposalApprovalDto implements IAdProposalApprovalDto {
+    version?: number;
+    principal?: string;
+    channel?: ApprovalChannel;
+    decision?: ApprovalDecision;
+    reason?: string | undefined;
+    at?: Date;
+
+    constructor(data?: IAdProposalApprovalDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.version = _data["version"];
+            this.principal = _data["principal"];
+            this.channel = _data["channel"];
+            this.decision = _data["decision"];
+            this.reason = _data["reason"];
+            this.at = _data["at"] ? new Date(_data["at"].toString()) : <any>undefined;
+        }
+    }
+
+    static fromJS(data: any): AdProposalApprovalDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdProposalApprovalDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["version"] = this.version;
+        data["principal"] = this.principal;
+        data["channel"] = this.channel;
+        data["decision"] = this.decision;
+        data["reason"] = this.reason;
+        data["at"] = this.at ? this.at.toISOString() : <any>undefined;
+        return data;
+    }
+}
+
+export interface IAdProposalApprovalDto {
+    version?: number;
+    principal?: string;
+    channel?: ApprovalChannel;
+    decision?: ApprovalDecision;
+    reason?: string | undefined;
+    at?: Date;
+}
+
+export enum ApprovalDecision {
+    Approved = "Approved",
+    Rejected = "Rejected",
+}
+
+export class AdActionExecutionDto implements IAdActionExecutionDto {
+    version?: number;
+    actionIndex?: number;
+    targetExternalId?: string;
+    state?: AdActionExecutionState;
+    beforeValue?: string | undefined;
+    afterValue?: string | undefined;
+    platformResourceId?: string | undefined;
+    error?: string | undefined;
+    validateOnly?: boolean;
+    executedAt?: Date;
+    revertState?: AdActionRevertState;
+    revertedAt?: Date | undefined;
+    revertError?: string | undefined;
+    revertValidateOnly?: boolean;
+
+    constructor(data?: IAdActionExecutionDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.version = _data["version"];
+            this.actionIndex = _data["actionIndex"];
+            this.targetExternalId = _data["targetExternalId"];
+            this.state = _data["state"];
+            this.beforeValue = _data["beforeValue"];
+            this.afterValue = _data["afterValue"];
+            this.platformResourceId = _data["platformResourceId"];
+            this.error = _data["error"];
+            this.validateOnly = _data["validateOnly"];
+            this.executedAt = _data["executedAt"] ? new Date(_data["executedAt"].toString()) : <any>undefined;
+            this.revertState = _data["revertState"];
+            this.revertedAt = _data["revertedAt"] ? new Date(_data["revertedAt"].toString()) : <any>undefined;
+            this.revertError = _data["revertError"];
+            this.revertValidateOnly = _data["revertValidateOnly"];
+        }
+    }
+
+    static fromJS(data: any): AdActionExecutionDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdActionExecutionDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["version"] = this.version;
+        data["actionIndex"] = this.actionIndex;
+        data["targetExternalId"] = this.targetExternalId;
+        data["state"] = this.state;
+        data["beforeValue"] = this.beforeValue;
+        data["afterValue"] = this.afterValue;
+        data["platformResourceId"] = this.platformResourceId;
+        data["error"] = this.error;
+        data["validateOnly"] = this.validateOnly;
+        data["executedAt"] = this.executedAt ? this.executedAt.toISOString() : <any>undefined;
+        data["revertState"] = this.revertState;
+        data["revertedAt"] = this.revertedAt ? this.revertedAt.toISOString() : <any>undefined;
+        data["revertError"] = this.revertError;
+        data["revertValidateOnly"] = this.revertValidateOnly;
+        return data;
+    }
+}
+
+export interface IAdActionExecutionDto {
+    version?: number;
+    actionIndex?: number;
+    targetExternalId?: string;
+    state?: AdActionExecutionState;
+    beforeValue?: string | undefined;
+    afterValue?: string | undefined;
+    platformResourceId?: string | undefined;
+    error?: string | undefined;
+    validateOnly?: boolean;
+    executedAt?: Date;
+    revertState?: AdActionRevertState;
+    revertedAt?: Date | undefined;
+    revertError?: string | undefined;
+    revertValidateOnly?: boolean;
+}
+
+export enum AdActionExecutionState {
+    Succeeded = "Succeeded",
+    Failed = "Failed",
+    StaleState = "StaleState",
+    Skipped = "Skipped",
+}
+
+export enum AdActionRevertState {
+    NotReverted = "NotReverted",
+    Reverted = "Reverted",
+    RevertFailed = "RevertFailed",
+}
+
+export class AdLimitsEvaluationDto implements IAdLimitsEvaluationDto {
+    decision?: AdLimitsDecision;
+    reason?: string | undefined;
+
+    constructor(data?: IAdLimitsEvaluationDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.decision = _data["decision"];
+            this.reason = _data["reason"];
+        }
+    }
+
+    static fromJS(data: any): AdLimitsEvaluationDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdLimitsEvaluationDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["decision"] = this.decision;
+        data["reason"] = this.reason;
+        return data;
+    }
+}
+
+export interface IAdLimitsEvaluationDto {
+    decision?: AdLimitsDecision;
+    reason?: string | undefined;
+}
+
+export enum AdLimitsDecision {
+    Allowed = "Allowed",
+    NeedsSecondApprover = "NeedsSecondApprover",
+    NeedsWebApproval = "NeedsWebApproval",
+    Denied = "Denied",
+}
+
+export abstract class AdProposalMutationResponse extends BaseResponse implements IAdProposalMutationResponse {
+    proposalId?: number;
+    version?: number;
+    status?: AdProposalStatus;
+    autoApproved?: boolean;
+    evaluation?: AdLimitsEvaluationDto;
+    diffLines?: string[];
+
+    constructor(data?: IAdProposalMutationResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.proposalId = _data["proposalId"];
+            this.version = _data["version"];
+            this.status = _data["status"];
+            this.autoApproved = _data["autoApproved"];
+            this.evaluation = _data["evaluation"] ? AdLimitsEvaluationDto.fromJS(_data["evaluation"]) : <any>undefined;
+            if (Array.isArray(_data["diffLines"])) {
+                this.diffLines = [] as any;
+                for (let item of _data["diffLines"])
+                    this.diffLines!.push(item);
+            }
+        }
+    }
+
+    static override fromJS(data: any): AdProposalMutationResponse {
+        data = typeof data === 'object' ? data : {};
+        throw new Error("The abstract class 'AdProposalMutationResponse' cannot be instantiated.");
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["proposalId"] = this.proposalId;
+        data["version"] = this.version;
+        data["status"] = this.status;
+        data["autoApproved"] = this.autoApproved;
+        data["evaluation"] = this.evaluation ? this.evaluation.toJSON() : <any>undefined;
+        if (Array.isArray(this.diffLines)) {
+            data["diffLines"] = [];
+            for (let item of this.diffLines)
+                data["diffLines"].push(item);
+        }
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IAdProposalMutationResponse extends IBaseResponse {
+    proposalId?: number;
+    version?: number;
+    status?: AdProposalStatus;
+    autoApproved?: boolean;
+    evaluation?: AdLimitsEvaluationDto;
+    diffLines?: string[];
+}
+
+export class SubmitAdProposalResponse extends AdProposalMutationResponse implements ISubmitAdProposalResponse {
+
+    constructor(data?: ISubmitAdProposalResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+    }
+
+    static override fromJS(data: any): SubmitAdProposalResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new SubmitAdProposalResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface ISubmitAdProposalResponse extends IAdProposalMutationResponse {
+}
+
+export class SubmitAdProposalRequest implements ISubmitAdProposalRequest {
+    platform?: AdPlatform;
+    accountExternalId?: string;
+    actionType?: AdActionType;
+    actions?: AdActionInputDto[];
+    reasoning?: string;
+    agentRunId?: string | undefined;
+
+    constructor(data?: ISubmitAdProposalRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.platform = _data["platform"];
+            this.accountExternalId = _data["accountExternalId"];
+            this.actionType = _data["actionType"];
+            if (Array.isArray(_data["actions"])) {
+                this.actions = [] as any;
+                for (let item of _data["actions"])
+                    this.actions!.push(AdActionInputDto.fromJS(item));
+            }
+            this.reasoning = _data["reasoning"];
+            this.agentRunId = _data["agentRunId"];
+        }
+    }
+
+    static fromJS(data: any): SubmitAdProposalRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new SubmitAdProposalRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["platform"] = this.platform;
+        data["accountExternalId"] = this.accountExternalId;
+        data["actionType"] = this.actionType;
+        if (Array.isArray(this.actions)) {
+            data["actions"] = [];
+            for (let item of this.actions)
+                data["actions"].push(item.toJSON());
+        }
+        data["reasoning"] = this.reasoning;
+        data["agentRunId"] = this.agentRunId;
+        return data;
+    }
+}
+
+export interface ISubmitAdProposalRequest {
+    platform?: AdPlatform;
+    accountExternalId?: string;
+    actionType?: AdActionType;
+    actions?: AdActionInputDto[];
+    reasoning?: string;
+    agentRunId?: string | undefined;
+}
+
+export class AdActionInputDto implements IAdActionInputDto {
+    targetLevel?: AdEntityLevel;
+    targetExternalId?: string;
+    keywordText?: string | undefined;
+    matchType?: KeywordMatchType | undefined;
+
+    constructor(data?: IAdActionInputDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.targetLevel = _data["targetLevel"];
+            this.targetExternalId = _data["targetExternalId"];
+            this.keywordText = _data["keywordText"];
+            this.matchType = _data["matchType"];
+        }
+    }
+
+    static fromJS(data: any): AdActionInputDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdActionInputDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["targetLevel"] = this.targetLevel;
+        data["targetExternalId"] = this.targetExternalId;
+        data["keywordText"] = this.keywordText;
+        data["matchType"] = this.matchType;
+        return data;
+    }
+}
+
+export interface IAdActionInputDto {
+    targetLevel?: AdEntityLevel;
+    targetExternalId?: string;
+    keywordText?: string | undefined;
+    matchType?: KeywordMatchType | undefined;
+}
+
+export enum KeywordMatchType {
+    Exact = "Exact",
+    Phrase = "Phrase",
+    Broad = "Broad",
+}
+
+export class ReviseAdProposalResponse extends AdProposalMutationResponse implements IReviseAdProposalResponse {
+
+    constructor(data?: IReviseAdProposalResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+    }
+
+    static override fromJS(data: any): ReviseAdProposalResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new ReviseAdProposalResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IReviseAdProposalResponse extends IAdProposalMutationResponse {
+}
+
+export class ReviseAdProposalRequest implements IReviseAdProposalRequest {
+    id?: number;
+    expectedVersion?: number;
+    actions?: AdActionInputDto[];
+    reasoning?: string;
+
+    constructor(data?: IReviseAdProposalRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.expectedVersion = _data["expectedVersion"];
+            if (Array.isArray(_data["actions"])) {
+                this.actions = [] as any;
+                for (let item of _data["actions"])
+                    this.actions!.push(AdActionInputDto.fromJS(item));
+            }
+            this.reasoning = _data["reasoning"];
+        }
+    }
+
+    static fromJS(data: any): ReviseAdProposalRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new ReviseAdProposalRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["expectedVersion"] = this.expectedVersion;
+        if (Array.isArray(this.actions)) {
+            data["actions"] = [];
+            for (let item of this.actions)
+                data["actions"].push(item.toJSON());
+        }
+        data["reasoning"] = this.reasoning;
+        return data;
+    }
+}
+
+export interface IReviseAdProposalRequest {
+    id?: number;
+    expectedVersion?: number;
+    actions?: AdActionInputDto[];
+    reasoning?: string;
+}
+
+export class ApproveAdProposalResponse extends BaseResponse implements IApproveAdProposalResponse {
+    proposalId?: number;
+    version?: number;
+    status?: AdProposalStatus;
+    awaitingSecondApprover?: boolean;
+    executionJobId?: string | undefined;
+
+    constructor(data?: IApproveAdProposalResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.proposalId = _data["proposalId"];
+            this.version = _data["version"];
+            this.status = _data["status"];
+            this.awaitingSecondApprover = _data["awaitingSecondApprover"];
+            this.executionJobId = _data["executionJobId"];
+        }
+    }
+
+    static override fromJS(data: any): ApproveAdProposalResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new ApproveAdProposalResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["proposalId"] = this.proposalId;
+        data["version"] = this.version;
+        data["status"] = this.status;
+        data["awaitingSecondApprover"] = this.awaitingSecondApprover;
+        data["executionJobId"] = this.executionJobId;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IApproveAdProposalResponse extends IBaseResponse {
+    proposalId?: number;
+    version?: number;
+    status?: AdProposalStatus;
+    awaitingSecondApprover?: boolean;
+    executionJobId?: string | undefined;
+}
+
+export class ApproveAdProposalRequest implements IApproveAdProposalRequest {
+    id?: number;
+    version?: number;
+
+    constructor(data?: IApproveAdProposalRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.version = _data["version"];
+        }
+    }
+
+    static fromJS(data: any): ApproveAdProposalRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new ApproveAdProposalRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["version"] = this.version;
+        return data;
+    }
+}
+
+export interface IApproveAdProposalRequest {
+    id?: number;
+    version?: number;
+}
+
+export class RejectAdProposalResponse extends BaseResponse implements IRejectAdProposalResponse {
+    proposalId?: number;
+    version?: number;
+    status?: AdProposalStatus;
+
+    constructor(data?: IRejectAdProposalResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.proposalId = _data["proposalId"];
+            this.version = _data["version"];
+            this.status = _data["status"];
+        }
+    }
+
+    static override fromJS(data: any): RejectAdProposalResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new RejectAdProposalResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["proposalId"] = this.proposalId;
+        data["version"] = this.version;
+        data["status"] = this.status;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IRejectAdProposalResponse extends IBaseResponse {
+    proposalId?: number;
+    version?: number;
+    status?: AdProposalStatus;
+}
+
+export class RejectAdProposalRequest implements IRejectAdProposalRequest {
+    id?: number;
+    version?: number;
+    reason?: string;
+
+    constructor(data?: IRejectAdProposalRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.version = _data["version"];
+            this.reason = _data["reason"];
+        }
+    }
+
+    static fromJS(data: any): RejectAdProposalRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new RejectAdProposalRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["version"] = this.version;
+        data["reason"] = this.reason;
+        return data;
+    }
+}
+
+export interface IRejectAdProposalRequest {
+    id?: number;
+    version?: number;
+    reason?: string;
+}
+
+export class RevertAdProposalResponse extends BaseResponse implements IRevertAdProposalResponse {
+    proposalId?: number;
+    status?: AdProposalStatus;
+    revertedActions?: number;
+    failedActions?: number;
+    validateOnlyActions?: number;
+
+    constructor(data?: IRevertAdProposalResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.proposalId = _data["proposalId"];
+            this.status = _data["status"];
+            this.revertedActions = _data["revertedActions"];
+            this.failedActions = _data["failedActions"];
+            this.validateOnlyActions = _data["validateOnlyActions"];
+        }
+    }
+
+    static override fromJS(data: any): RevertAdProposalResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new RevertAdProposalResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["proposalId"] = this.proposalId;
+        data["status"] = this.status;
+        data["revertedActions"] = this.revertedActions;
+        data["failedActions"] = this.failedActions;
+        data["validateOnlyActions"] = this.validateOnlyActions;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IRevertAdProposalResponse extends IBaseResponse {
+    proposalId?: number;
+    status?: AdProposalStatus;
+    revertedActions?: number;
+    failedActions?: number;
+    validateOnlyActions?: number;
+}
+
+export class GetAdSettingsResponse extends BaseResponse implements IGetAdSettingsResponse {
+    autonomy?: AdAutonomySettingDto[];
+    limits?: AdLimitSettingDto[];
+    killSwitches?: AdKillSwitchDto[];
+    isExecutionEnabledGlobally?: boolean;
+    approvalRates?: AdApprovalRateDto[];
+
+    constructor(data?: IGetAdSettingsResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            if (Array.isArray(_data["autonomy"])) {
+                this.autonomy = [] as any;
+                for (let item of _data["autonomy"])
+                    this.autonomy!.push(AdAutonomySettingDto.fromJS(item));
+            }
+            if (Array.isArray(_data["limits"])) {
+                this.limits = [] as any;
+                for (let item of _data["limits"])
+                    this.limits!.push(AdLimitSettingDto.fromJS(item));
+            }
+            if (Array.isArray(_data["killSwitches"])) {
+                this.killSwitches = [] as any;
+                for (let item of _data["killSwitches"])
+                    this.killSwitches!.push(AdKillSwitchDto.fromJS(item));
+            }
+            this.isExecutionEnabledGlobally = _data["isExecutionEnabledGlobally"];
+            if (Array.isArray(_data["approvalRates"])) {
+                this.approvalRates = [] as any;
+                for (let item of _data["approvalRates"])
+                    this.approvalRates!.push(AdApprovalRateDto.fromJS(item));
+            }
+        }
+    }
+
+    static override fromJS(data: any): GetAdSettingsResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetAdSettingsResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        if (Array.isArray(this.autonomy)) {
+            data["autonomy"] = [];
+            for (let item of this.autonomy)
+                data["autonomy"].push(item.toJSON());
+        }
+        if (Array.isArray(this.limits)) {
+            data["limits"] = [];
+            for (let item of this.limits)
+                data["limits"].push(item.toJSON());
+        }
+        if (Array.isArray(this.killSwitches)) {
+            data["killSwitches"] = [];
+            for (let item of this.killSwitches)
+                data["killSwitches"].push(item.toJSON());
+        }
+        data["isExecutionEnabledGlobally"] = this.isExecutionEnabledGlobally;
+        if (Array.isArray(this.approvalRates)) {
+            data["approvalRates"] = [];
+            for (let item of this.approvalRates)
+                data["approvalRates"].push(item.toJSON());
+        }
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IGetAdSettingsResponse extends IBaseResponse {
+    autonomy?: AdAutonomySettingDto[];
+    limits?: AdLimitSettingDto[];
+    killSwitches?: AdKillSwitchDto[];
+    isExecutionEnabledGlobally?: boolean;
+    approvalRates?: AdApprovalRateDto[];
+}
+
+export class AdAutonomySettingDto implements IAdAutonomySettingDto {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    mode?: AdAutonomyMode;
+    updatedAt?: Date;
+    updatedBy?: string;
+
+    constructor(data?: IAdAutonomySettingDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.platform = _data["platform"];
+            this.actionType = _data["actionType"];
+            this.mode = _data["mode"];
+            this.updatedAt = _data["updatedAt"] ? new Date(_data["updatedAt"].toString()) : <any>undefined;
+            this.updatedBy = _data["updatedBy"];
+        }
+    }
+
+    static fromJS(data: any): AdAutonomySettingDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdAutonomySettingDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["platform"] = this.platform;
+        data["actionType"] = this.actionType;
+        data["mode"] = this.mode;
+        data["updatedAt"] = this.updatedAt ? this.updatedAt.toISOString() : <any>undefined;
+        data["updatedBy"] = this.updatedBy;
+        return data;
+    }
+}
+
+export interface IAdAutonomySettingDto {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    mode?: AdAutonomyMode;
+    updatedAt?: Date;
+    updatedBy?: string;
+}
+
+export enum AdAutonomyMode {
+    ProposeOnly = "ProposeOnly",
+    AutoWithinLimits = "AutoWithinLimits",
+    Auto = "Auto",
+}
+
+export class AdLimitSettingDto implements IAdLimitSettingDto {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    key?: string;
+    value?: number;
+    updatedAt?: Date;
+    updatedBy?: string;
+
+    constructor(data?: IAdLimitSettingDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.platform = _data["platform"];
+            this.actionType = _data["actionType"];
+            this.key = _data["key"];
+            this.value = _data["value"];
+            this.updatedAt = _data["updatedAt"] ? new Date(_data["updatedAt"].toString()) : <any>undefined;
+            this.updatedBy = _data["updatedBy"];
+        }
+    }
+
+    static fromJS(data: any): AdLimitSettingDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdLimitSettingDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["platform"] = this.platform;
+        data["actionType"] = this.actionType;
+        data["key"] = this.key;
+        data["value"] = this.value;
+        data["updatedAt"] = this.updatedAt ? this.updatedAt.toISOString() : <any>undefined;
+        data["updatedBy"] = this.updatedBy;
+        return data;
+    }
+}
+
+export interface IAdLimitSettingDto {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    key?: string;
+    value?: number;
+    updatedAt?: Date;
+    updatedBy?: string;
+}
+
+export class AdKillSwitchDto implements IAdKillSwitchDto {
+    scope?: string;
+    executionEnabled?: boolean;
+    updatedAt?: Date;
+    updatedBy?: string;
+
+    constructor(data?: IAdKillSwitchDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.scope = _data["scope"];
+            this.executionEnabled = _data["executionEnabled"];
+            this.updatedAt = _data["updatedAt"] ? new Date(_data["updatedAt"].toString()) : <any>undefined;
+            this.updatedBy = _data["updatedBy"];
+        }
+    }
+
+    static fromJS(data: any): AdKillSwitchDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdKillSwitchDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["scope"] = this.scope;
+        data["executionEnabled"] = this.executionEnabled;
+        data["updatedAt"] = this.updatedAt ? this.updatedAt.toISOString() : <any>undefined;
+        data["updatedBy"] = this.updatedBy;
+        return data;
+    }
+}
+
+export interface IAdKillSwitchDto {
+    scope?: string;
+    executionEnabled?: boolean;
+    updatedAt?: Date;
+    updatedBy?: string;
+}
+
+export class AdApprovalRateDto implements IAdApprovalRateDto {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    decided?: number;
+    approvedWithoutEdit?: number;
+    rate?: number | undefined;
+
+    constructor(data?: IAdApprovalRateDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.platform = _data["platform"];
+            this.actionType = _data["actionType"];
+            this.decided = _data["decided"];
+            this.approvedWithoutEdit = _data["approvedWithoutEdit"];
+            this.rate = _data["rate"];
+        }
+    }
+
+    static fromJS(data: any): AdApprovalRateDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new AdApprovalRateDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["platform"] = this.platform;
+        data["actionType"] = this.actionType;
+        data["decided"] = this.decided;
+        data["approvedWithoutEdit"] = this.approvedWithoutEdit;
+        data["rate"] = this.rate;
+        return data;
+    }
+}
+
+export interface IAdApprovalRateDto {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    decided?: number;
+    approvedWithoutEdit?: number;
+    rate?: number | undefined;
+}
+
+export class UpdateAdAutonomySettingResponse extends BaseResponse implements IUpdateAdAutonomySettingResponse {
+
+    constructor(data?: IUpdateAdAutonomySettingResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+    }
+
+    static override fromJS(data: any): UpdateAdAutonomySettingResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new UpdateAdAutonomySettingResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IUpdateAdAutonomySettingResponse extends IBaseResponse {
+}
+
+export class UpdateAdAutonomySettingRequest implements IUpdateAdAutonomySettingRequest {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    mode?: AdAutonomyMode;
+
+    constructor(data?: IUpdateAdAutonomySettingRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.platform = _data["platform"];
+            this.actionType = _data["actionType"];
+            this.mode = _data["mode"];
+        }
+    }
+
+    static fromJS(data: any): UpdateAdAutonomySettingRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new UpdateAdAutonomySettingRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["platform"] = this.platform;
+        data["actionType"] = this.actionType;
+        data["mode"] = this.mode;
+        return data;
+    }
+}
+
+export interface IUpdateAdAutonomySettingRequest {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    mode?: AdAutonomyMode;
+}
+
+export class UpdateAdLimitSettingResponse extends BaseResponse implements IUpdateAdLimitSettingResponse {
+
+    constructor(data?: IUpdateAdLimitSettingResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+    }
+
+    static override fromJS(data: any): UpdateAdLimitSettingResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new UpdateAdLimitSettingResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IUpdateAdLimitSettingResponse extends IBaseResponse {
+}
+
+export class UpdateAdLimitSettingRequest implements IUpdateAdLimitSettingRequest {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    key?: string;
+    value?: number;
+
+    constructor(data?: IUpdateAdLimitSettingRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.platform = _data["platform"];
+            this.actionType = _data["actionType"];
+            this.key = _data["key"];
+            this.value = _data["value"];
+        }
+    }
+
+    static fromJS(data: any): UpdateAdLimitSettingRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new UpdateAdLimitSettingRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["platform"] = this.platform;
+        data["actionType"] = this.actionType;
+        data["key"] = this.key;
+        data["value"] = this.value;
+        return data;
+    }
+}
+
+export interface IUpdateAdLimitSettingRequest {
+    platform?: AdPlatform;
+    actionType?: AdActionType;
+    key?: string;
+    value?: number;
+}
+
+export class SetAdKillSwitchResponse extends BaseResponse implements ISetAdKillSwitchResponse {
+
+    constructor(data?: ISetAdKillSwitchResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+    }
+
+    static override fromJS(data: any): SetAdKillSwitchResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new SetAdKillSwitchResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface ISetAdKillSwitchResponse extends IBaseResponse {
+}
+
+export class SetAdKillSwitchRequest implements ISetAdKillSwitchRequest {
+    platform?: AdPlatform | undefined;
+    executionEnabled?: boolean;
+
+    constructor(data?: ISetAdKillSwitchRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.platform = _data["platform"];
+            this.executionEnabled = _data["executionEnabled"];
+        }
+    }
+
+    static fromJS(data: any): SetAdKillSwitchRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new SetAdKillSwitchRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["platform"] = this.platform;
+        data["executionEnabled"] = this.executionEnabled;
+        return data;
+    }
+}
+
+export interface ISetAdKillSwitchRequest {
+    platform?: AdPlatform | undefined;
+    executionEnabled?: boolean;
 }
 
 export class GetMarketingActionsResponse extends BaseResponse implements IGetMarketingActionsResponse {
@@ -33492,10 +37242,10 @@ export interface IMarketingFolderLinkRequest {
 }
 
 export enum MarketingFolderType {
-    General = "General",
-    Seasonal = "Seasonal",
-    ProductLine = "ProductLine",
-    Campaign = "Campaign",
+    Images = "Images",
+    Texts = "Texts",
+    Videos = "Videos",
+    Graphics = "Graphics",
     Other = "Other",
 }
 
@@ -34803,6 +38553,79 @@ export interface IPrintMaterialContainerLabelsRequest {
     mediaChangeConfirmed?: boolean;
 }
 
+export class ReprintMaterialContainerLabelResponse extends BaseResponse implements IReprintMaterialContainerLabelResponse {
+    container?: MaterialContainerDto | undefined;
+    requiresMediaChangeConfirmation?: boolean;
+
+    constructor(data?: IReprintMaterialContainerLabelResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.container = _data["container"] ? MaterialContainerDto.fromJS(_data["container"]) : <any>undefined;
+            this.requiresMediaChangeConfirmation = _data["requiresMediaChangeConfirmation"];
+        }
+    }
+
+    static override fromJS(data: any): ReprintMaterialContainerLabelResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new ReprintMaterialContainerLabelResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["container"] = this.container ? this.container.toJSON() : <any>undefined;
+        data["requiresMediaChangeConfirmation"] = this.requiresMediaChangeConfirmation;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IReprintMaterialContainerLabelResponse extends IBaseResponse {
+    container?: MaterialContainerDto | undefined;
+    requiresMediaChangeConfirmation?: boolean;
+}
+
+export class ReprintMaterialContainerLabelBody implements IReprintMaterialContainerLabelBody {
+    mediaChangeConfirmed?: boolean;
+
+    constructor(data?: IReprintMaterialContainerLabelBody) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.mediaChangeConfirmed = _data["mediaChangeConfirmed"];
+        }
+    }
+
+    static fromJS(data: any): ReprintMaterialContainerLabelBody {
+        data = typeof data === 'object' ? data : {};
+        let result = new ReprintMaterialContainerLabelBody();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["mediaChangeConfirmed"] = this.mediaChangeConfirmed;
+        return data;
+    }
+}
+
+export interface IReprintMaterialContainerLabelBody {
+    mediaChangeConfirmed?: boolean;
+}
+
 export class GetTranscriptListResponse extends BaseResponse implements IGetTranscriptListResponse {
     items?: MeetingTranscriptDto[];
     totalCount?: number;
@@ -34865,7 +38688,7 @@ export class MeetingTranscriptDto implements IMeetingTranscriptDto {
     plaudRecordingId?: string;
     plaudCreatedAt?: Date;
     subject?: string;
-    summary?: string;
+    summary?: string | undefined;
     rawTranscript?: string;
     status?: string;
     receivedAt?: Date;
@@ -34969,7 +38792,7 @@ export interface IMeetingTranscriptDto {
     plaudRecordingId?: string;
     plaudCreatedAt?: Date;
     subject?: string;
-    summary?: string;
+    summary?: string | undefined;
     rawTranscript?: string;
     status?: string;
     receivedAt?: Date;
@@ -37948,6 +41771,7 @@ export class GetPackingDashboardResponse extends BaseResponse implements IGetPac
     ordersBeingProcessedCount?: number | undefined;
     ordersBeingPackedCountLastSync?: Date | undefined;
     totalOrdersPackedToday?: number;
+    canViewPackerBreakdown?: boolean;
     packedByPacker?: PackerStatsDto[];
 
     constructor(data?: IGetPackingDashboardResponse) {
@@ -37961,6 +41785,7 @@ export class GetPackingDashboardResponse extends BaseResponse implements IGetPac
             this.ordersBeingProcessedCount = _data["ordersBeingProcessedCount"];
             this.ordersBeingPackedCountLastSync = _data["ordersBeingPackedCountLastSync"] ? new Date(_data["ordersBeingPackedCountLastSync"].toString()) : <any>undefined;
             this.totalOrdersPackedToday = _data["totalOrdersPackedToday"];
+            this.canViewPackerBreakdown = _data["canViewPackerBreakdown"];
             if (Array.isArray(_data["packedByPacker"])) {
                 this.packedByPacker = [] as any;
                 for (let item of _data["packedByPacker"])
@@ -37982,6 +41807,7 @@ export class GetPackingDashboardResponse extends BaseResponse implements IGetPac
         data["ordersBeingProcessedCount"] = this.ordersBeingProcessedCount;
         data["ordersBeingPackedCountLastSync"] = this.ordersBeingPackedCountLastSync ? this.ordersBeingPackedCountLastSync.toISOString() : <any>undefined;
         data["totalOrdersPackedToday"] = this.totalOrdersPackedToday;
+        data["canViewPackerBreakdown"] = this.canViewPackerBreakdown;
         if (Array.isArray(this.packedByPacker)) {
             data["packedByPacker"] = [];
             for (let item of this.packedByPacker)
@@ -37997,6 +41823,7 @@ export interface IGetPackingDashboardResponse extends IBaseResponse {
     ordersBeingProcessedCount?: number | undefined;
     ordersBeingPackedCountLastSync?: Date | undefined;
     totalOrdersPackedToday?: number;
+    canViewPackerBreakdown?: boolean;
     packedByPacker?: PackerStatsDto[];
 }
 
@@ -38048,6 +41875,7 @@ export class GetPackingStatisticsResponse extends BaseResponse implements IGetPa
     fromDate?: Date;
     toDate?: Date;
     packerAttributionSince?: Date | undefined;
+    canViewPackerBreakdown?: boolean;
     summary?: PackingStatisticsSummaryDto;
     throughputDaily?: DailyThroughputDto[];
     hourHeatmap?: HourBucketDto[];
@@ -38065,6 +41893,7 @@ export class GetPackingStatisticsResponse extends BaseResponse implements IGetPa
             this.fromDate = _data["fromDate"] ? new Date(_data["fromDate"].toString()) : <any>undefined;
             this.toDate = _data["toDate"] ? new Date(_data["toDate"].toString()) : <any>undefined;
             this.packerAttributionSince = _data["packerAttributionSince"] ? new Date(_data["packerAttributionSince"].toString()) : <any>undefined;
+            this.canViewPackerBreakdown = _data["canViewPackerBreakdown"];
             this.summary = _data["summary"] ? PackingStatisticsSummaryDto.fromJS(_data["summary"]) : <any>undefined;
             if (Array.isArray(_data["throughputDaily"])) {
                 this.throughputDaily = [] as any;
@@ -38106,6 +41935,7 @@ export class GetPackingStatisticsResponse extends BaseResponse implements IGetPa
         data["fromDate"] = this.fromDate ? this.fromDate.toISOString() : <any>undefined;
         data["toDate"] = this.toDate ? this.toDate.toISOString() : <any>undefined;
         data["packerAttributionSince"] = this.packerAttributionSince ? this.packerAttributionSince.toISOString() : <any>undefined;
+        data["canViewPackerBreakdown"] = this.canViewPackerBreakdown;
         data["summary"] = this.summary ? this.summary.toJSON() : <any>undefined;
         if (Array.isArray(this.throughputDaily)) {
             data["throughputDaily"] = [];
@@ -38141,6 +41971,7 @@ export interface IGetPackingStatisticsResponse extends IBaseResponse {
     fromDate?: Date;
     toDate?: Date;
     packerAttributionSince?: Date | undefined;
+    canViewPackerBreakdown?: boolean;
     summary?: PackingStatisticsSummaryDto;
     throughputDaily?: DailyThroughputDto[];
     hourHeatmap?: HourBucketDto[];
@@ -38434,6 +42265,7 @@ export class GetPackagesResponse extends BaseResponse implements IGetPackagesRes
     totalCount?: number;
     pageNumber?: number;
     pageSize?: number;
+    canViewPackerBreakdown?: boolean;
 
     constructor(data?: IGetPackagesResponse) {
         super(data);
@@ -38450,6 +42282,7 @@ export class GetPackagesResponse extends BaseResponse implements IGetPackagesRes
             this.totalCount = _data["totalCount"];
             this.pageNumber = _data["pageNumber"];
             this.pageSize = _data["pageSize"];
+            this.canViewPackerBreakdown = _data["canViewPackerBreakdown"];
         }
     }
 
@@ -38470,6 +42303,7 @@ export class GetPackagesResponse extends BaseResponse implements IGetPackagesRes
         data["totalCount"] = this.totalCount;
         data["pageNumber"] = this.pageNumber;
         data["pageSize"] = this.pageSize;
+        data["canViewPackerBreakdown"] = this.canViewPackerBreakdown;
         super.toJSON(data);
         return data;
     }
@@ -38480,6 +42314,7 @@ export interface IGetPackagesResponse extends IBaseResponse {
     totalCount?: number;
     pageNumber?: number;
     pageSize?: number;
+    canViewPackerBreakdown?: boolean;
 }
 
 export class PackageDto implements IPackageDto {
@@ -41923,6 +45758,7 @@ export interface IGetProductMarginsResponse extends IBaseResponse {
 export class ProductMarginDto implements IProductMarginDto {
     productCode?: string;
     productName?: string;
+    productNameSuffix?: string | undefined;
     priceWithoutVat?: number | undefined;
     purchasePrice?: number | undefined;
     manufactureDifficulty?: number;
@@ -41946,6 +45782,7 @@ export class ProductMarginDto implements IProductMarginDto {
         if (_data) {
             this.productCode = _data["productCode"];
             this.productName = _data["productName"];
+            this.productNameSuffix = _data["productNameSuffix"];
             this.priceWithoutVat = _data["priceWithoutVat"];
             this.purchasePrice = _data["purchasePrice"];
             this.manufactureDifficulty = _data["manufactureDifficulty"];
@@ -41973,6 +45810,7 @@ export class ProductMarginDto implements IProductMarginDto {
         data = typeof data === 'object' ? data : {};
         data["productCode"] = this.productCode;
         data["productName"] = this.productName;
+        data["productNameSuffix"] = this.productNameSuffix;
         data["priceWithoutVat"] = this.priceWithoutVat;
         data["purchasePrice"] = this.purchasePrice;
         data["manufactureDifficulty"] = this.manufactureDifficulty;
@@ -41993,6 +45831,7 @@ export class ProductMarginDto implements IProductMarginDto {
 export interface IProductMarginDto {
     productCode?: string;
     productName?: string;
+    productNameSuffix?: string | undefined;
     priceWithoutVat?: number | undefined;
     purchasePrice?: number | undefined;
     manufactureDifficulty?: number;
@@ -42408,6 +46247,357 @@ export interface ISetProductPriceRequest {
     priceWithVat?: number;
 }
 
+export class GetProductRecommendationsResponse extends BaseResponse implements IGetProductRecommendationsResponse {
+    productKey?: string;
+    items?: ProductRecommendationDto[];
+
+    constructor(data?: IGetProductRecommendationsResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.productKey = _data["productKey"];
+            if (Array.isArray(_data["items"])) {
+                this.items = [] as any;
+                for (let item of _data["items"])
+                    this.items!.push(ProductRecommendationDto.fromJS(item));
+            }
+        }
+    }
+
+    static override fromJS(data: any): GetProductRecommendationsResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetProductRecommendationsResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["productKey"] = this.productKey;
+        if (Array.isArray(this.items)) {
+            data["items"] = [];
+            for (let item of this.items)
+                data["items"].push(item.toJSON());
+        }
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IGetProductRecommendationsResponse extends IBaseResponse {
+    productKey?: string;
+    items?: ProductRecommendationDto[];
+}
+
+export class ProductRecommendationDto implements IProductRecommendationDto {
+    id?: number;
+    productKey?: string;
+    text?: string;
+    keywords?: string[];
+    createdAt?: Date;
+    createdByUsername?: string | undefined;
+    modifiedAt?: Date | undefined;
+    modifiedByUsername?: string | undefined;
+
+    constructor(data?: IProductRecommendationDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.productKey = _data["productKey"];
+            this.text = _data["text"];
+            if (Array.isArray(_data["keywords"])) {
+                this.keywords = [] as any;
+                for (let item of _data["keywords"])
+                    this.keywords!.push(item);
+            }
+            this.createdAt = _data["createdAt"] ? new Date(_data["createdAt"].toString()) : <any>undefined;
+            this.createdByUsername = _data["createdByUsername"];
+            this.modifiedAt = _data["modifiedAt"] ? new Date(_data["modifiedAt"].toString()) : <any>undefined;
+            this.modifiedByUsername = _data["modifiedByUsername"];
+        }
+    }
+
+    static fromJS(data: any): ProductRecommendationDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new ProductRecommendationDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["productKey"] = this.productKey;
+        data["text"] = this.text;
+        if (Array.isArray(this.keywords)) {
+            data["keywords"] = [];
+            for (let item of this.keywords)
+                data["keywords"].push(item);
+        }
+        data["createdAt"] = this.createdAt ? this.createdAt.toISOString() : <any>undefined;
+        data["createdByUsername"] = this.createdByUsername;
+        data["modifiedAt"] = this.modifiedAt ? this.modifiedAt.toISOString() : <any>undefined;
+        data["modifiedByUsername"] = this.modifiedByUsername;
+        return data;
+    }
+}
+
+export interface IProductRecommendationDto {
+    id?: number;
+    productKey?: string;
+    text?: string;
+    keywords?: string[];
+    createdAt?: Date;
+    createdByUsername?: string | undefined;
+    modifiedAt?: Date | undefined;
+    modifiedByUsername?: string | undefined;
+}
+
+export class GetRecommendationKeywordsResponse extends BaseResponse implements IGetRecommendationKeywordsResponse {
+    keywords?: string[];
+
+    constructor(data?: IGetRecommendationKeywordsResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            if (Array.isArray(_data["keywords"])) {
+                this.keywords = [] as any;
+                for (let item of _data["keywords"])
+                    this.keywords!.push(item);
+            }
+        }
+    }
+
+    static override fromJS(data: any): GetRecommendationKeywordsResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetRecommendationKeywordsResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        if (Array.isArray(this.keywords)) {
+            data["keywords"] = [];
+            for (let item of this.keywords)
+                data["keywords"].push(item);
+        }
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IGetRecommendationKeywordsResponse extends IBaseResponse {
+    keywords?: string[];
+}
+
+export class CreateProductRecommendationResponse extends BaseResponse implements ICreateProductRecommendationResponse {
+    item?: ProductRecommendationDto;
+
+    constructor(data?: ICreateProductRecommendationResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.item = _data["item"] ? ProductRecommendationDto.fromJS(_data["item"]) : <any>undefined;
+        }
+    }
+
+    static override fromJS(data: any): CreateProductRecommendationResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new CreateProductRecommendationResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["item"] = this.item ? this.item.toJSON() : <any>undefined;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface ICreateProductRecommendationResponse extends IBaseResponse {
+    item?: ProductRecommendationDto;
+}
+
+export class CreateProductRecommendationRequest implements ICreateProductRecommendationRequest {
+    productCode?: string;
+    text?: string;
+    keywords?: string[];
+
+    constructor(data?: ICreateProductRecommendationRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.productCode = _data["productCode"];
+            this.text = _data["text"];
+            if (Array.isArray(_data["keywords"])) {
+                this.keywords = [] as any;
+                for (let item of _data["keywords"])
+                    this.keywords!.push(item);
+            }
+        }
+    }
+
+    static fromJS(data: any): CreateProductRecommendationRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new CreateProductRecommendationRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["productCode"] = this.productCode;
+        data["text"] = this.text;
+        if (Array.isArray(this.keywords)) {
+            data["keywords"] = [];
+            for (let item of this.keywords)
+                data["keywords"].push(item);
+        }
+        return data;
+    }
+}
+
+export interface ICreateProductRecommendationRequest {
+    productCode?: string;
+    text?: string;
+    keywords?: string[];
+}
+
+export class UpdateProductRecommendationResponse extends BaseResponse implements IUpdateProductRecommendationResponse {
+    item?: ProductRecommendationDto;
+
+    constructor(data?: IUpdateProductRecommendationResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.item = _data["item"] ? ProductRecommendationDto.fromJS(_data["item"]) : <any>undefined;
+        }
+    }
+
+    static override fromJS(data: any): UpdateProductRecommendationResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new UpdateProductRecommendationResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["item"] = this.item ? this.item.toJSON() : <any>undefined;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IUpdateProductRecommendationResponse extends IBaseResponse {
+    item?: ProductRecommendationDto;
+}
+
+export class UpdateProductRecommendationRequest implements IUpdateProductRecommendationRequest {
+    text?: string;
+    keywords?: string[];
+
+    constructor(data?: IUpdateProductRecommendationRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.text = _data["text"];
+            if (Array.isArray(_data["keywords"])) {
+                this.keywords = [] as any;
+                for (let item of _data["keywords"])
+                    this.keywords!.push(item);
+            }
+        }
+    }
+
+    static fromJS(data: any): UpdateProductRecommendationRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new UpdateProductRecommendationRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["text"] = this.text;
+        if (Array.isArray(this.keywords)) {
+            data["keywords"] = [];
+            for (let item of this.keywords)
+                data["keywords"].push(item);
+        }
+        return data;
+    }
+}
+
+export interface IUpdateProductRecommendationRequest {
+    text?: string;
+    keywords?: string[];
+}
+
+export class DeleteProductRecommendationResponse extends BaseResponse implements IDeleteProductRecommendationResponse {
+
+    constructor(data?: IDeleteProductRecommendationResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+    }
+
+    static override fromJS(data: any): DeleteProductRecommendationResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new DeleteProductRecommendationResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IDeleteProductRecommendationResponse extends IBaseResponse {
+}
+
 export class GetPurchaseOrdersResponse extends BaseResponse implements IGetPurchaseOrdersResponse {
     orders?: PurchaseOrderSummaryDto[];
     totalCount?: number;
@@ -42793,8 +46983,8 @@ export interface IPurchaseOrderHistoryDto {
 
 export class CreatePurchaseOrderRequest implements ICreatePurchaseOrderRequest {
     supplierId!: number;
-    orderDate!: string;
-    expectedDeliveryDate?: string | undefined;
+    orderDate?: Date;
+    expectedDeliveryDate?: Date | undefined;
     contactVia?: ContactVia | undefined;
     notes?: string | undefined;
     orderNumber?: string | undefined;
@@ -42812,8 +47002,8 @@ export class CreatePurchaseOrderRequest implements ICreatePurchaseOrderRequest {
     init(_data?: any) {
         if (_data) {
             this.supplierId = _data["supplierId"];
-            this.orderDate = _data["orderDate"];
-            this.expectedDeliveryDate = _data["expectedDeliveryDate"];
+            this.orderDate = _data["orderDate"] ? new Date(_data["orderDate"].toString()) : <any>undefined;
+            this.expectedDeliveryDate = _data["expectedDeliveryDate"] ? new Date(_data["expectedDeliveryDate"].toString()) : <any>undefined;
             this.contactVia = _data["contactVia"];
             this.notes = _data["notes"];
             this.orderNumber = _data["orderNumber"];
@@ -42835,8 +47025,8 @@ export class CreatePurchaseOrderRequest implements ICreatePurchaseOrderRequest {
     toJSON(data?: any) {
         data = typeof data === 'object' ? data : {};
         data["supplierId"] = this.supplierId;
-        data["orderDate"] = this.orderDate;
-        data["expectedDeliveryDate"] = this.expectedDeliveryDate;
+        data["orderDate"] = this.orderDate ? this.orderDate.toISOString() : <any>undefined;
+        data["expectedDeliveryDate"] = this.expectedDeliveryDate ? this.expectedDeliveryDate.toISOString() : <any>undefined;
         data["contactVia"] = this.contactVia;
         data["notes"] = this.notes;
         data["orderNumber"] = this.orderNumber;
@@ -42851,8 +47041,8 @@ export class CreatePurchaseOrderRequest implements ICreatePurchaseOrderRequest {
 
 export interface ICreatePurchaseOrderRequest {
     supplierId: number;
-    orderDate: string;
-    expectedDeliveryDate?: string | undefined;
+    orderDate?: Date;
+    expectedDeliveryDate?: Date | undefined;
     contactVia?: ContactVia | undefined;
     notes?: string | undefined;
     orderNumber?: string | undefined;
@@ -43464,6 +47654,9 @@ export class RecalculatePurchasePriceResponse extends BaseResponse implements IR
     failedCount?: number;
     totalCount?: number;
     processedProducts?: ProductRecalculationResult[];
+    priceSync?: PurchasePriceSyncSummary;
+    semiProducts?: BomRecalculationSummary;
+    products?: BomRecalculationSummary;
     isSuccess?: boolean;
     message?: string;
 
@@ -43482,6 +47675,9 @@ export class RecalculatePurchasePriceResponse extends BaseResponse implements IR
                 for (let item of _data["processedProducts"])
                     this.processedProducts!.push(ProductRecalculationResult.fromJS(item));
             }
+            this.priceSync = _data["priceSync"] ? PurchasePriceSyncSummary.fromJS(_data["priceSync"]) : <any>undefined;
+            this.semiProducts = _data["semiProducts"] ? BomRecalculationSummary.fromJS(_data["semiProducts"]) : <any>undefined;
+            this.products = _data["products"] ? BomRecalculationSummary.fromJS(_data["products"]) : <any>undefined;
             this.isSuccess = _data["isSuccess"];
             this.message = _data["message"];
         }
@@ -43504,6 +47700,9 @@ export class RecalculatePurchasePriceResponse extends BaseResponse implements IR
             for (let item of this.processedProducts)
                 data["processedProducts"].push(item.toJSON());
         }
+        data["priceSync"] = this.priceSync ? this.priceSync.toJSON() : <any>undefined;
+        data["semiProducts"] = this.semiProducts ? this.semiProducts.toJSON() : <any>undefined;
+        data["products"] = this.products ? this.products.toJSON() : <any>undefined;
         data["isSuccess"] = this.isSuccess;
         data["message"] = this.message;
         super.toJSON(data);
@@ -43516,6 +47715,9 @@ export interface IRecalculatePurchasePriceResponse extends IBaseResponse {
     failedCount?: number;
     totalCount?: number;
     processedProducts?: ProductRecalculationResult[];
+    priceSync?: PurchasePriceSyncSummary;
+    semiProducts?: BomRecalculationSummary;
+    products?: BomRecalculationSummary;
     isSuccess?: boolean;
     message?: string;
 }
@@ -43551,6 +47753,98 @@ export class ProductRecalculationResult extends BaseResponse implements IProduct
 
 export interface IProductRecalculationResult extends IBaseResponse {
     productCode?: string;
+}
+
+export class PurchasePriceSyncSummary implements IPurchasePriceSyncSummary {
+    candidates?: number;
+    written?: number;
+    unchanged?: number;
+    skippedNoStockPrice?: number;
+    failed?: number;
+
+    constructor(data?: IPurchasePriceSyncSummary) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.candidates = _data["candidates"];
+            this.written = _data["written"];
+            this.unchanged = _data["unchanged"];
+            this.skippedNoStockPrice = _data["skippedNoStockPrice"];
+            this.failed = _data["failed"];
+        }
+    }
+
+    static fromJS(data: any): PurchasePriceSyncSummary {
+        data = typeof data === 'object' ? data : {};
+        let result = new PurchasePriceSyncSummary();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["candidates"] = this.candidates;
+        data["written"] = this.written;
+        data["unchanged"] = this.unchanged;
+        data["skippedNoStockPrice"] = this.skippedNoStockPrice;
+        data["failed"] = this.failed;
+        return data;
+    }
+}
+
+export interface IPurchasePriceSyncSummary {
+    candidates?: number;
+    written?: number;
+    unchanged?: number;
+    skippedNoStockPrice?: number;
+    failed?: number;
+}
+
+export class BomRecalculationSummary implements IBomRecalculationSummary {
+    succeeded?: number;
+    failed?: number;
+
+    constructor(data?: IBomRecalculationSummary) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.succeeded = _data["succeeded"];
+            this.failed = _data["failed"];
+        }
+    }
+
+    static fromJS(data: any): BomRecalculationSummary {
+        data = typeof data === 'object' ? data : {};
+        let result = new BomRecalculationSummary();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["succeeded"] = this.succeeded;
+        data["failed"] = this.failed;
+        return data;
+    }
+}
+
+export interface IBomRecalculationSummary {
+    succeeded?: number;
+    failed?: number;
 }
 
 export class RecalculatePurchasePriceRequest implements IRecalculatePurchasePriceRequest {
@@ -43658,6 +47952,7 @@ export class StockAnalysisItemDto implements IStockAnalysisItemDto {
     productCode?: string;
     productName?: string;
     productNameNormalized?: string;
+    productNameSuffix?: string | undefined;
     productType?: string;
     availableStock?: number;
     orderedStock?: number;
@@ -43689,6 +47984,7 @@ export class StockAnalysisItemDto implements IStockAnalysisItemDto {
             this.productCode = _data["productCode"];
             this.productName = _data["productName"];
             this.productNameNormalized = _data["productNameNormalized"];
+            this.productNameSuffix = _data["productNameSuffix"];
             this.productType = _data["productType"];
             this.availableStock = _data["availableStock"];
             this.orderedStock = _data["orderedStock"];
@@ -43720,6 +48016,7 @@ export class StockAnalysisItemDto implements IStockAnalysisItemDto {
         data["productCode"] = this.productCode;
         data["productName"] = this.productName;
         data["productNameNormalized"] = this.productNameNormalized;
+        data["productNameSuffix"] = this.productNameSuffix;
         data["productType"] = this.productType;
         data["availableStock"] = this.availableStock;
         data["orderedStock"] = this.orderedStock;
@@ -43744,6 +48041,7 @@ export interface IStockAnalysisItemDto {
     productCode?: string;
     productName?: string;
     productNameNormalized?: string;
+    productNameSuffix?: string | undefined;
     productType?: string;
     availableStock?: number;
     orderedStock?: number;
@@ -43960,6 +48258,7 @@ export class RecurringJobDto implements IRecurringJobDto {
     jobName?: string;
     displayName?: string;
     description?: string;
+    category?: RecurringJobCategory;
     cronExpression?: string;
     timeZoneId?: string;
     isEnabled?: boolean;
@@ -43981,6 +48280,7 @@ export class RecurringJobDto implements IRecurringJobDto {
             this.jobName = _data["jobName"];
             this.displayName = _data["displayName"];
             this.description = _data["description"];
+            this.category = _data["category"];
             this.cronExpression = _data["cronExpression"];
             this.timeZoneId = _data["timeZoneId"];
             this.isEnabled = _data["isEnabled"];
@@ -44002,6 +48302,7 @@ export class RecurringJobDto implements IRecurringJobDto {
         data["jobName"] = this.jobName;
         data["displayName"] = this.displayName;
         data["description"] = this.description;
+        data["category"] = this.category;
         data["cronExpression"] = this.cronExpression;
         data["timeZoneId"] = this.timeZoneId;
         data["isEnabled"] = this.isEnabled;
@@ -44016,12 +48317,25 @@ export interface IRecurringJobDto {
     jobName?: string;
     displayName?: string;
     description?: string;
+    category?: RecurringJobCategory;
     cronExpression?: string;
     timeZoneId?: string;
     isEnabled?: boolean;
     lastModifiedAt?: Date;
     lastModifiedBy?: string;
     nextRunAt?: Date | undefined;
+}
+
+export enum RecurringJobCategory {
+    Uncategorized = "Uncategorized",
+    Finance = "Finance",
+    Marketing = "Marketing",
+    Catalog = "Catalog",
+    Warehouse = "Warehouse",
+    DataQuality = "DataQuality",
+    Content = "Content",
+    Attendance = "Attendance",
+    Integrations = "Integrations",
 }
 
 export class GetRecurringJobResponse extends BaseResponse implements IGetRecurringJobResponse {
@@ -45181,6 +49495,7 @@ export class MessageDto implements IMessageDto {
     responseTime?: number | undefined;
     isFirstReply?: boolean;
     pageUrl?: string | undefined;
+    attachments?: MessageAttachmentDto[];
 
     constructor(data?: IMessageDto) {
         if (data) {
@@ -45205,6 +49520,11 @@ export class MessageDto implements IMessageDto {
             this.responseTime = _data["responseTime"];
             this.isFirstReply = _data["isFirstReply"];
             this.pageUrl = _data["pageUrl"];
+            if (Array.isArray(_data["attachments"])) {
+                this.attachments = [] as any;
+                for (let item of _data["attachments"])
+                    this.attachments!.push(MessageAttachmentDto.fromJS(item));
+            }
         }
     }
 
@@ -45229,6 +49549,11 @@ export class MessageDto implements IMessageDto {
         data["responseTime"] = this.responseTime;
         data["isFirstReply"] = this.isFirstReply;
         data["pageUrl"] = this.pageUrl;
+        if (Array.isArray(this.attachments)) {
+            data["attachments"] = [];
+            for (let item of this.attachments)
+                data["attachments"].push(item.toJSON());
+        }
         return data;
     }
 }
@@ -45246,6 +49571,63 @@ export interface IMessageDto {
     responseTime?: number | undefined;
     isFirstReply?: boolean;
     pageUrl?: string | undefined;
+    attachments?: MessageAttachmentDto[];
+}
+
+export class MessageAttachmentDto implements IMessageAttachmentDto {
+    type?: string;
+    fileName?: string;
+    fileType?: string | undefined;
+    url?: string;
+    size?: number | undefined;
+    thumbUrl?: string | undefined;
+
+    constructor(data?: IMessageAttachmentDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.type = _data["type"];
+            this.fileName = _data["fileName"];
+            this.fileType = _data["fileType"];
+            this.url = _data["url"];
+            this.size = _data["size"];
+            this.thumbUrl = _data["thumbUrl"];
+        }
+    }
+
+    static fromJS(data: any): MessageAttachmentDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new MessageAttachmentDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["type"] = this.type;
+        data["fileName"] = this.fileName;
+        data["fileType"] = this.fileType;
+        data["url"] = this.url;
+        data["size"] = this.size;
+        data["thumbUrl"] = this.thumbUrl;
+        return data;
+    }
+}
+
+export interface IMessageAttachmentDto {
+    type?: string;
+    fileName?: string;
+    fileType?: string | undefined;
+    url?: string;
+    size?: number | undefined;
+    thumbUrl?: string | undefined;
 }
 
 export class GenerateDraftReplyResponse extends BaseResponse implements IGenerateDraftReplyResponse {

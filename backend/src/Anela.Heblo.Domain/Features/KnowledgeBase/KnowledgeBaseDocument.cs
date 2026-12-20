@@ -23,5 +23,6 @@ public enum DocumentStatus
 {
     Processing,
     Indexed,
-    Failed
+    Failed,
+    Skipped
 }

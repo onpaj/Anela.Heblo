@@ -6,6 +6,7 @@ import {
   useSubmitFeedbackMutation,
   SourceReference,
 } from '../../api/hooks/useKnowledgeBase';
+import { UsedRecommendation } from '../../api/generated/api-client';
 import ChunkDetailModal from './ChunkDetailModal';
 import RagFeedbackForm from '../feedback/RagFeedbackForm';
 
@@ -46,6 +47,39 @@ const SourceAccordion: React.FC<SourceAccordionProps> = ({ sources, onViewSource
                 </span>
               </div>
               <p className="text-xs text-gray-500 dark:text-graphite-muted italic line-clamp-3">{src.excerpt}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface RecommendationAccordionProps {
+  recommendations: UsedRecommendation[];
+}
+
+const RecommendationAccordion: React.FC<RecommendationAccordionProps> = ({ recommendations }) => {
+  const [open, setOpen] = useState(true);
+  if (recommendations.length === 0) return null;
+
+  return (
+    <div className="border border-gray-200 dark:border-graphite-border rounded-lg overflow-hidden">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between px-4 py-2 bg-gray-50 dark:bg-graphite-surface-2 text-sm font-medium text-gray-700 dark:text-graphite-muted hover:bg-gray-100 dark:hover:bg-white/5"
+      >
+        <span>Doporučení ({recommendations.length})</span>
+        {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+      </button>
+      {open && (
+        <div className="divide-y divide-gray-100 dark:divide-graphite-border">
+          {recommendations.map((rec) => (
+            <div key={rec.id} className="px-4 py-3 space-y-1">
+              <span className="text-sm font-medium text-gray-700 dark:text-graphite-muted">
+                Řada {rec.productFamily} — shoda na {rec.matchedValue}
+              </span>
+              <p className="text-xs text-gray-500 dark:text-graphite-muted italic line-clamp-3">{rec.excerpt}</p>
             </div>
           ))}
         </div>
@@ -148,6 +182,7 @@ const KnowledgeBaseSearchAskTab: React.FC = () => {
             <ReactMarkdown>{ask.data.answer ?? ''}</ReactMarkdown>
           </div>
           <SourceAccordion sources={ask.data.sources ?? []} onViewSource={handleViewSource} />
+          <RecommendationAccordion recommendations={ask.data.recommendations ?? []} />
           {ask.data.id && <KnowledgeBaseFeedback logId={ask.data.id} />}
         </div>
       )}

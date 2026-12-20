@@ -31,24 +31,8 @@ public class ModuleBoundariesTests
     // (KnowledgeBaseSmartsuppKnowledgeSource) lives in KnowledgeBase.Infrastructure.
     private static readonly HashSet<string> SmartsuppKnowledgeBaseAllowlist = new(StringComparer.Ordinal);
 
-    // Allowlist for Logistics → Manufacture. Each entry needs a comment with the justification.
-    // Entries should be removed as the underlying violations are fixed.
-    private static readonly HashSet<string> LogisticsAllowlist = new(StringComparer.Ordinal)
-    {
-        // GiftPackageManufactureService depends on IManufactureClient for Bill of Materials (BOM)
-        // lookups (which set parts to consume/produce for a gift package). Decoupling this requires
-        // a separate consumer-owned contract (e.g., IGiftPackageBomSource) and is out of scope for
-        // the current Logistics-Manufacture inventory decoupling. Track as a follow-up.
-        "Anela.Heblo.Application.Features.Logistics.UseCases.GiftPackageManufacture.Services.GiftPackageManufactureService -> Anela.Heblo.Domain.Features.Manufacture.IManufactureClient",
-
-        // ProductPart is the return element type of IManufactureClient.GetSetPartsAsync, used
-        // inside GiftPackageManufactureService.GetGiftPackageDetailAsync. The compiler-generated
-        // async state machine (<GetGiftPackageDetailAsync>d__N) references ProductPart directly
-        // via its captured local fields. This is covered by the DeclaringType check for the
-        // IManufactureClient entry above but requires its own entry because ProductPart lives in
-        // a separate type slot. Remove when IManufactureClient is decoupled (see entry above).
-        "Anela.Heblo.Application.Features.Logistics.UseCases.GiftPackageManufacture.Services.GiftPackageManufactureService -> Anela.Heblo.Domain.Features.Manufacture.ProductPart",
-    };
+    // Allowlist for Logistics → Manufacture. Empty — no active violations.
+    private static readonly HashSet<string> LogisticsAllowlist = new(StringComparer.Ordinal);
 
     // Allowlist for Purchase → Catalog. Empty — no active violations.
     private static readonly HashSet<string> PurchaseAllowlist = new(StringComparer.Ordinal);
@@ -96,6 +80,11 @@ public class ModuleBoundariesTests
         "Anela.Heblo.Application.Features.Catalog.Infrastructure.PurchaseMaterialCatalogAdapter -> Anela.Heblo.Application.Features.Purchase.Contracts.MaterialBomReference",
         "Anela.Heblo.Application.Features.Catalog.Infrastructure.PurchaseMaterialCatalogAdapter -> Anela.Heblo.Application.Features.Purchase.Contracts.MaterialPurchaseSnapshot",
         "Anela.Heblo.Application.Features.Catalog.Infrastructure.PurchaseMaterialCatalogAdapter -> Anela.Heblo.Application.Features.Purchase.Contracts.MaterialProductType",
+
+        // CatalogPurchasePriceSyncSourceAdapter in Catalog.Infrastructure implements Purchase's
+        // IPurchasePriceSyncSource contract and returns its PurchasePriceSyncCandidate DTO.
+        // Same pattern as PurchaseMaterialCatalogAdapter above.
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogPurchasePriceSyncSourceAdapter -> Anela.Heblo.Application.Features.Purchase.Contracts.PurchasePriceSyncCandidate",
     };
 
     // Allowlist for Catalog -> Manufacture. Pre-existing handler-level IManufactureClient injections
@@ -123,6 +112,21 @@ public class ModuleBoundariesTests
         "Anela.Heblo.Application.Features.Catalog.UseCases.GetProductUsage.GetProductUsageHandler -> Anela.Heblo.Domain.Features.Manufacture.ManufactureTemplate",
         "Anela.Heblo.Application.Features.Catalog.UseCases.GetProductComposition.GetProductCompositionHandler -> Anela.Heblo.Domain.Features.Manufacture.ManufactureTemplate",
         "Anela.Heblo.Application.Features.Catalog.UseCases.GetProductComposition.GetProductCompositionHandler -> Anela.Heblo.Domain.Features.Manufacture.Ingredient",
+        // Catalog.Infrastructure adapters implement Manufacture-owned contracts
+        // (IManufactureCatalogSource / IManufactureStockSync) and map CatalogAggregate to the
+        // Manufacture-owned ProductCatalogSnapshot DTOs. This is the intended adapter direction
+        // (see the Logistics adapters above); nested compiler-generated types are covered by the
+        // declaring-type check.
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogAggregateSnapshotMapper -> Anela.Heblo.Application.Features.Manufacture.Contracts.ProductCatalogSnapshot",
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogAggregateSnapshotMapper -> Anela.Heblo.Application.Features.Manufacture.Contracts.ProductConsumptionRecordSnapshot",
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogAggregateSnapshotMapper -> Anela.Heblo.Application.Features.Manufacture.Contracts.ProductKind",
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogAggregateSnapshotMapper -> Anela.Heblo.Application.Features.Manufacture.Contracts.ProductManufactureRecordSnapshot",
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogAggregateSnapshotMapper -> Anela.Heblo.Application.Features.Manufacture.Contracts.ProductSalesRecordSnapshot",
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogAggregateSnapshotMapper -> Anela.Heblo.Application.Features.Manufacture.Contracts.ProductStockTakingSnapshot",
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogAggregateSnapshotMapper -> Anela.Heblo.Application.Features.Manufacture.Contracts.StockSourceKind",
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogAggregateSnapshotMapper -> Anela.Heblo.Application.Features.Manufacture.Contracts.StockTakingKind",
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogManufactureCatalogSourceAdapter -> Anela.Heblo.Application.Features.Manufacture.Contracts.ProductCatalogSnapshot",
+        "Anela.Heblo.Application.Features.Catalog.Infrastructure.CatalogManufactureStockSyncAdapter -> Anela.Heblo.Application.Features.Manufacture.Contracts.ProductStockTakingSnapshot",
     };
 
     // Allowlist for DataQuality -> Catalog. Empty — ProductPairingDqtComparer now consumes
@@ -138,60 +142,22 @@ public class ModuleBoundariesTests
     // Invoices domain types to the DataQuality shape via InvoiceDqtSnapshotMapper.
     private static readonly HashSet<string> DataQualityInvoicesAllowlist = new(StringComparer.Ordinal);
 
-    // Allowlist for Manufacture -> Catalog. Each group below is a deliberate pragmatic leak
-    // tracked under the same follow-up: introduce Manufacture-owned ProductCatalogSnapshot DTO
-    // and map in CatalogManufactureCatalogSourceAdapter (symmetric to the CatalogManufactureAllowlist
-    // ManufactureHistoryRecord block).
+    // Allowlist for MarketingPerformance -> Invoices. Empty — IssuedInvoiceMonthlyRevenueSource
+    // was relocated to Anela.Heblo.Persistence.Invoices (feat-4290), closing the compile-time
+    // dependency. MarketingPerformance's own Application/Domain namespaces reference only the
+    // IMonthlyRevenueSource contract, which MarketingPerformance itself owns.
+    private static readonly HashSet<string> MarketingPerformanceInvoicesAllowlist = new(StringComparer.Ordinal);
+
+    // Allowlist for Manufacture -> Catalog. Manufacture no longer references CatalogAggregate or its
+    // sales/consumption/stock-taking history records: IManufactureCatalogSource returns the
+    // Manufacture-owned ProductCatalogSnapshot, mapped in the Catalog.Infrastructure adapter.
+    // The residual entries below are deliberate, separate follow-ups:
+    //   - SubmitManufactureStockTakingHandler talks to the ERP stock-taking domain service/types.
+    //   - ManufactureStockTakingHistoryItemDto exposes the Catalog StockTakingType enum (API shape).
+    //   - CatalogManufactureRecord is still the Catalog-owned manufacture-history DTO.
     private static readonly HashSet<string> ManufactureCatalogAllowlist = new(StringComparer.Ordinal)
     {
-        // Contract surface: IManufactureCatalogSource returns CatalogAggregate by design.
-        "Anela.Heblo.Application.Features.Manufacture.Contracts.IManufactureCatalogSource -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-
-        // Consumers of CatalogAggregate reached via IManufactureCatalogSource methods.
-        // Remove these entries when ProductCatalogSnapshot DTO lands.
-        "Anela.Heblo.Application.Features.Manufacture.Services.BatchPlanningService -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.Services.BatchPlanningService+<>c__DisplayClass13_0 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.Services.BatchPlanningService+<CalculateMultiPhaseBatchPlanInternal>d__17 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.Services.BatchPlanningService+<CalculateSinglePhaseBatchPlanInternal>d__16 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.Services.IManufactureAnalysisMapper -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.Services.IManufactureSeverityCalculator -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.Services.ManufactureAnalysisMapper -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.Services.ManufactureSeverityCalculator -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.Services.ResidueDistributionCalculator+<CalculateAsync>d__3 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.CalculateBatchByIngredient.CalculateBatchByIngredientHandler+<Handle>d__3 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.CalculateBatchBySize.CalculatedBatchSizeHandler+<Handle>d__3 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.CalculateBatchPlan.CalculateBatchPlanHandler+<Handle>d__7 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.CreateManufactureOrder.CreateManufactureOrderHandler+<Handle>d__6 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetManufactureOutput.GetManufactureOutputHandler+<>c -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetManufactureOutput.GetManufactureOutputHandler+<>c__DisplayClass5_0 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetManufactureOutput.GetManufactureOutputHandler+<Handle>d__5 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetSemiproductRecipePdf.GetSemiproductRecipePdfHandler+<Handle>d__5 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetStockAnalysis.GetManufacturingStockAnalysisHandler -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetStockAnalysis.GetManufacturingStockAnalysisHandler+<>c -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetStockAnalysis.GetManufacturingStockAnalysisHandler+<>c__DisplayClass10_0 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetStockAnalysis.GetManufacturingStockAnalysisHandler+<>c__DisplayClass9_0 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetStockAnalysis.GetManufacturingStockAnalysisHandler+<Handle>d__9 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.SubmitManufactureStockTaking.SubmitManufactureStockTakingHandler -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.SubmitManufactureStockTaking.SubmitManufactureStockTakingHandler+<Handle>d__4 -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        // WriteDownInventoryAsync was extracted from UpdateManufactureOrderStatusHandler into
-        // ManufactureInventoryWriteDownService (arch-review SRP fix); the CatalogAggregate lookup
-        // now lives there. This base entry covers the compiler-generated async state machine and
-        // closure types nested under it via the declaring-type fallback check.
-        "Anela.Heblo.Application.Features.Manufacture.Services.ManufactureInventoryWriteDownService -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-
-        // Domain enums/types reached via CatalogAggregate properties.
-        // Same follow-up as above.
-        "Anela.Heblo.Application.Features.Manufacture.Services.ConsumptionRateCalculator -> Anela.Heblo.Domain.Features.Catalog.ConsumedMaterials.ConsumedMaterialRecord",
-        "Anela.Heblo.Application.Features.Manufacture.Services.ConsumptionRateCalculator -> Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord",
-        "Anela.Heblo.Application.Features.Manufacture.Services.ConsumptionRateCalculator+<>c -> Anela.Heblo.Domain.Features.Catalog.ConsumedMaterials.ConsumedMaterialRecord",
-        "Anela.Heblo.Application.Features.Manufacture.Services.ConsumptionRateCalculator+<>c -> Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord",
-        "Anela.Heblo.Application.Features.Manufacture.Services.ConsumptionRateCalculator+<>c__DisplayClass4_0 -> Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord",
-        "Anela.Heblo.Application.Features.Manufacture.Services.ConsumptionRateCalculator+<>c__DisplayClass5_0 -> Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord",
-        "Anela.Heblo.Application.Features.Manufacture.Services.ConsumptionRateCalculator+<>c__DisplayClass6_0 -> Anela.Heblo.Domain.Features.Catalog.ConsumedMaterials.ConsumedMaterialRecord",
-        "Anela.Heblo.Application.Features.Manufacture.Services.IConsumptionRateCalculator -> Anela.Heblo.Domain.Features.Catalog.ConsumedMaterials.ConsumedMaterialRecord",
-        "Anela.Heblo.Application.Features.Manufacture.Services.IConsumptionRateCalculator -> Anela.Heblo.Domain.Features.Catalog.Sales.CatalogSaleRecord",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.CalculateBatchByIngredient.CalculateBatchByIngredientHandler+<>c -> Anela.Heblo.Domain.Features.Catalog.Stock.StockTakingRecord",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.CalculateBatchBySize.CalculatedBatchSizeHandler+<>c -> Anela.Heblo.Domain.Features.Catalog.Stock.StockTakingRecord",
+        // ERP stock-taking types used by SubmitManufactureStockTakingHandler (out of scope here).
         "Anela.Heblo.Application.Features.Manufacture.UseCases.SubmitManufactureStockTaking.SubmitManufactureStockTakingHandler -> Anela.Heblo.Domain.Features.Catalog.Stock.ErpStockTakingLot",
         "Anela.Heblo.Application.Features.Manufacture.UseCases.SubmitManufactureStockTaking.SubmitManufactureStockTakingHandler -> Anela.Heblo.Domain.Features.Catalog.Stock.IErpStockDomainService",
         "Anela.Heblo.Application.Features.Manufacture.UseCases.SubmitManufactureStockTaking.SubmitManufactureStockTakingHandler+<>c -> Anela.Heblo.Domain.Features.Catalog.Stock.ErpStockTakingLot",
@@ -200,13 +166,6 @@ public class ModuleBoundariesTests
         "Anela.Heblo.Application.Features.Manufacture.UseCases.SubmitManufactureStockTaking.SubmitManufactureStockTakingHandler -> Anela.Heblo.Domain.Features.Catalog.Stock.ErpStockTakingRequest",
         "Anela.Heblo.Application.Features.Manufacture.UseCases.SubmitManufactureStockTaking.SubmitManufactureStockTakingHandler -> Anela.Heblo.Domain.Features.Catalog.Stock.StockTakingRecord",
 
-        // Follow-up (same as ProductCatalogSnapshot): GetManufactureStockTakingHistoryHandler reads
-        // CatalogAggregate via IManufactureCatalogSource and projects StockTakingRecord. The DTO
-        // declares a StockTakingType property to match the Catalog DTO byte-for-byte (FR-6).
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetManufactureStockTakingHistory.GetManufactureStockTakingHistoryHandler -> Anela.Heblo.Domain.Features.Catalog.CatalogAggregate",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetManufactureStockTakingHistory.GetManufactureStockTakingHistoryHandler -> Anela.Heblo.Domain.Features.Catalog.Stock.StockTakingRecord",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetManufactureStockTakingHistory.GetManufactureStockTakingHistoryHandler+<>c -> Anela.Heblo.Domain.Features.Catalog.Stock.StockTakingRecord",
-        "Anela.Heblo.Application.Features.Manufacture.UseCases.GetManufactureStockTakingHistory.GetManufactureStockTakingHistoryHandler+<>c -> Anela.Heblo.Domain.Features.Catalog.Stock.StockTakingType",
         "Anela.Heblo.Application.Features.Manufacture.UseCases.GetManufactureStockTakingHistory.ManufactureStockTakingHistoryItemDto -> Anela.Heblo.Domain.Features.Catalog.Stock.StockTakingType",
 
         // ManufactureCatalogSourceAdapter produces CatalogManufactureRecord (the Catalog-owned DTO)
@@ -263,6 +222,10 @@ public class ModuleBoundariesTests
             // The adapter is the mapping boundary; out of scope for this PR.
             "Anela.Heblo.Adapters.ShoptetApi.Stock.ShoptetStockClient -> Anela.Heblo.Domain.Features.Catalog.Stock.EshopStock",
             "Anela.Heblo.Adapters.ShoptetApi.Stock.ShoptetStockClient -> Anela.Heblo.Domain.Features.Catalog.Stock.EshopStockSupply",
+
+            // ShoptetProductClient implements IEshopProductClient and returns Catalog.Eshop types directly.
+            "Anela.Heblo.Adapters.ShoptetApi.Products.ShoptetProductClient -> Anela.Heblo.Domain.Features.Catalog.Eshop.EshopProduct",
+            "Anela.Heblo.Adapters.ShoptetApi.Products.ShoptetProductClient -> Anela.Heblo.Domain.Features.Catalog.Eshop.EshopProductFlag",
 
             // HeurekaProductFeedClient implements IProductEshopUrlSource and returns ProductEshopUrl.
             // The adapter is the mapping boundary; out of scope for this PR.
@@ -647,6 +610,29 @@ public class ModuleBoundariesTests
             Allowlist: DataQualityInvoicesAllowlist),
 
         new ModuleBoundaryRule(
+            Name: "MarketingPerformance (Application) -> Invoices",
+            InspectedNamespacePrefix: "Anela.Heblo.Application.Features.MarketingPerformance",
+            ForbiddenNamespacePrefixes: new[]
+            {
+                "Anela.Heblo.Domain.Features.Invoices",
+                "Anela.Heblo.Application.Features.Invoices",
+                "Anela.Heblo.Persistence.Invoices",
+            },
+            Allowlist: MarketingPerformanceInvoicesAllowlist),
+
+        new ModuleBoundaryRule(
+            Name: "MarketingPerformance (Domain) -> Invoices",
+            InspectedNamespacePrefix: "Anela.Heblo.Domain.Features.MarketingPerformance",
+            ForbiddenNamespacePrefixes: new[]
+            {
+                "Anela.Heblo.Domain.Features.Invoices",
+                "Anela.Heblo.Application.Features.Invoices",
+                "Anela.Heblo.Persistence.Invoices",
+            },
+            Allowlist: MarketingPerformanceInvoicesAllowlist,
+            InspectedAssembly: "Anela.Heblo.Domain"),
+
+        new ModuleBoundaryRule(
             Name: "Manufacture -> Catalog",
             InspectedNamespacePrefix: "Anela.Heblo.Application.Features.Manufacture",
             ForbiddenNamespacePrefixes: new[]
@@ -905,7 +891,7 @@ public class ModuleBoundariesTests
     // Microsoft.Graph.Models.ODataErrors types as part of their wrapping role or as
     // pre-existing violations out of scope for the feat-3369 decoupling.
     // All new Application types must use the wrapper types (GraphServiceAuthException /
-    // GraphServiceException) defined in UserManagement.Contracts instead.
+    // GraphServiceException) defined in UserManagement.Infrastructure.Exceptions instead.
     // Entries must have a justification comment and should be removed once the underlying
     // violation is fixed.
     private static readonly HashSet<string> SdkExceptionAllowlist = new(StringComparer.Ordinal)
@@ -974,7 +960,7 @@ public class ModuleBoundariesTests
             "Application layer must not reference Microsoft.Identity.Client or " +
             "Microsoft.Graph.Models.ODataErrors types directly in signatures. " +
             "Catch GraphServiceAuthException / GraphServiceException (defined in " +
-            "UserManagement.Contracts) instead, or add an allowlist entry with justification " +
+            "UserManagement.Infrastructure.Exceptions) instead, or add an allowlist entry with justification " +
             "if this type is a legitimate wrapping boundary. " +
             "Found:\n  " + string.Join("\n  ", violations));
     }

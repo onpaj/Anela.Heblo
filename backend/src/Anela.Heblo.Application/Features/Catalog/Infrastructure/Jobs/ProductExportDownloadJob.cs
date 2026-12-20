@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
-using Anela.Heblo.Application.Features.FileStorage.UseCases.DownloadFromUrl;
+using Anela.Heblo.Application.Features.FileStorage.Contracts;
 using Anela.Heblo.Domain.Features.BackgroundJobs;
 using Anela.Heblo.Xcc.Telemetry;
 using Hangfire;
@@ -25,6 +25,7 @@ public sealed class ProductExportDownloadJob : IRecurringJob
     public RecurringJobMetadata Metadata { get; } = new()
     {
         JobName = "product-export-download",
+        Category = RecurringJobCategory.Catalog,
         DisplayName = "Product Export Download",
         Description = "Downloads product export data from external systems",
         CronExpression = "0 2 * * *",

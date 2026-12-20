@@ -1,6 +1,5 @@
 using Anela.Heblo.Application.Features.Manufacture.Contracts;
 using Anela.Heblo.Application.Shared;
-using Anela.Heblo.Domain.Features.Catalog;
 using Anela.Heblo.Domain.Features.Manufacture;
 using MediatR;
 
@@ -68,6 +67,7 @@ public class GetSemiproductRecipePdfHandler : IRequestHandler<GetSemiproductReci
                 PrintedAt = _timeProvider.GetUtcNow().DateTime,
                 Mmq = catalog?.MinimalManufactureQuantity > 0 ? catalog.MinimalManufactureQuantity : null,
                 ExpirationMonths = catalog?.Properties?.ExpirationMonths,
+                BarcodeValue = RecipeBarcode.For(template.ProductCode),
                 Ingredients = ingredientLines,
             };
 

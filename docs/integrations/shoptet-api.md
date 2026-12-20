@@ -31,7 +31,7 @@ Shoptet is an e-commerce platform that exposes a REST API at `https://api.myshop
 | `POST` | `/api/orders` | Create an order |
 | `GET` | `/api/orders` | List orders (paginated, default 50, max 100) |
 | `GET` | `/api/orders/{code}` | Get single order (optional `include` sections) |
-| `GET` | `/api/orders/snapshot` | Async full export (jsonlines) |
+| `GET` | `/api/orders/snapshot` | Async full export (jsonlines) — **403 without a registered `job:finished` webhook, see §3.11** |
 | `PATCH` | `/api/orders/{code}/head` | Update basic info (email, addresses) |
 | `PATCH` | `/api/orders/{code}/status` | Change status / mark paid / update payment method |
 | `PATCH` | `/api/orders/{code}/notes` | Update remarks and 6 custom fields |
@@ -41,6 +41,9 @@ Shoptet is an e-commerce platform that exposes a REST API at `https://api.myshop
 | `GET` | `/api/orders/history/snapshot` | Bulk async history export for up to 50 orders (gzip jsonlines, HTTP 202 + jobId) |
 | `PATCH` | `/api/orders/status-change` | Bulk status update for multiple orders |
 | `DELETE` | `/api/orders/{code}` | Delete order |
+| `POST` | `/api/orders/{code}/item` | Add an order item — **verified, see §3.17** |
+| `PATCH` | `/api/orders/{code}/item/{id}` | Change an order item — **do not use to change `code`/`itemType`, see §3.17** |
+| `DELETE` | `/api/orders/{code}/item/{id}` | Delete an order item — **verified, see §3.17** |
 | `POST` | `/api/orders/{code}/copy` | Duplicate order |
 | `GET` | `/api/orders/{code}/pdf` | Download order as PDF |
 
@@ -78,7 +81,7 @@ Statuses are store-specific (configured in Shoptet admin). Retrievable via `GET 
 - When `shippingGuid` is provided, `items` MUST include at least one item with `"itemType": "shipping"`.
 - Product items (`"itemType": "product"`) require a real, existing variant-level `code` in the store catalog. The API validates the code against the catalog — there is no suppress flag to bypass this via REST. Use a known real variant code (e.g. `OCH001030` — "Ochráním zadečky, 30ml" in the Anela test store).
 
-**suppress* flags do NOT work via REST.** Do not include `suppressProductChecking`, `suppressEmailSending`, `suppressStockMovements`, or `suppressDocumentGeneration` — the API returns 422 for unknown fields.
+**suppress* flags do NOT work via REST.** Do not include `suppressProductChecking`, `suppressEmailSending`, `suppressStockMovements`, or `suppressDocumentGeneration` — the API returns 422 for unknown fields. (This is about the `POST /api/orders` **body**. `POST /api/orders/{code}/item` takes `suppressProductChecking` / `suppressStockMovements` as **query parameters** per the OpenAPI spec — not exercised yet, see §3.17.)
 
 **Address fields** (both `billingAddress` and `deliveryAddress`):
 `company`, `fullName`, `street`, `houseNumber`, `city`, `district`, `additional`, `zip`, `regionName`, `regionShortcut`, `companyId`, `vatId`, `taxId` — all max 255 chars.
@@ -164,6 +167,7 @@ Defined in `PrintPickingListOptions` and `ShoptetApiExpeditionListSource`:
 | 52 | Zabaleno (Packed) — order moves here after `MarkAsPacked` (single-package scan or `CompletePacking`). Confirmed live 2026-06-09. |
 | 70 | Předáno přepravci (Handed to carrier) — EXP seed state |
 | 73 | Oprava-robot — Fix source state (`FixSourceStateId`) |
+| 88 | "SadySwap": double-shot hold (production only; the test store 780175 has no such status). A third-party add-on parks new orders with a V product here; `DoubleShotOrderSwapService` swaps them and releases them to -1. Read from prod via `GET /api/orders/statuses` on 2026-10-14. Status 23, the id announced first, does not exist in production. |
 
 > **Reset a test order to packable:** `PATCH /api/orders/{code}/status` with `{"data":{"statusId":26}}` puts it back into "Balí se" so the packing flow can be re-run. Confirmed live 2026-06-09 on order 126000035.
 
@@ -172,10 +176,15 @@ Defined in `PrintPickingListOptions` and `ShoptetApiExpeditionListSource`:
 
 ### 3.5 GET /api/orders — Filtering Parameters
 
+> **Superseded by §3.8**, which lists the parameters actually accepted by the API, each verified
+> against the live store. Two entries that used to be here are wrong: there is no `transport`
+> filter (it is `shippingGuid`) and no `payment` filter (it is `paymentMethodGuid`); both return
+> 400 `Unsupported query parameters found`.
+
 - `statusId` — filter by status id; **use `statusId=` (not `status=`)** — the correct parameter name supports both positive custom IDs and negative system IDs (e.g. `?statusId=-2` for "Vyřizuje se" works correctly; `?status=-2` returns 400)
-- `transport` — filter by shipping method
-- `payment` — filter by payment method
-- Date range filters
+- `shippingGuid` — filter by shipping method GUID
+- `paymentMethodGuid` — filter by payment method GUID
+- `creationTimeFrom` / `creationTimeTo`, `changeTimeFrom` / `changeTimeTo` — ISO 8601 **with an explicit offset** (see §3.8)
 - `code` — order code
 - `page`, `itemsPerPage` — pagination; **max `itemsPerPage` is 50** (not 100; passing 100 is rejected)
 
@@ -253,11 +262,321 @@ The Heblo client (`ShoptetOrderClient.SetAdditionalFieldAsync`) accepts any 1..6
 
 Length limits: indices 1–3 are capped at 255 chars by the Shoptet API. Indices 4–6 are believed to support longer text but the exact cap has not been verified — measure before assuming.
 
+### 3.8 GET /api/orders — verified query parameters (2026-09-22, production anela.cz)
+
+Taken from the published OpenAPI spec and each one exercised against the live store. This
+supersedes the earlier list in §3.5, which named parameters the API does not have.
+
+| Parameter | Notes |
+|---|---|
+| `statusId` | Positive and negative ids both work. |
+| `shippingGuid` | **This is the shipping filter — `transport` does NOT exist** and returns 400 `Unsupported query parameters found: transport`. |
+| `shippingCompanyCode` | Carrier company code. |
+| `paymentMethodGuid` | **`payment` does not exist.** |
+| `creationTimeFrom` / `creationTimeTo` | Full ISO 8601 **with an explicit offset**. `2026-09-21` and `2026-09-21T00:00:00` both return 400. `+0200`, `+02:00` and `Z` are all accepted; URL-encode the `+` as `%2B`. Both bounds appear to be inclusive. |
+| `changeTimeFrom` / `changeTimeTo` | Same format rules. |
+| `codeFrom` / `codeTo` | Order-code range. |
+| `customerGuid`, `email`, `phone` | `email` matches exactly, case-insensitively; `phone` international format only. |
+| `productCode` | Orders containing a given product code. **Exact match on an `items[]` line code** (variant-level code, or the code of a `product-set` line); does not match set components in `completion[]` and is not a prefix match (`OCH001` finds nothing, `OCH001030` does). Verified on test store 2026-10-12. |
+| `sourceId` | See `GET /api/orders/sources`. |
+| `orderCodes` | Up to 50 comma-separated codes. **No other filter takes effect alongside it.** |
+| `page`, `itemsPerPage` | `itemsPerPage` max 50; asking for 100 silently returns 50. |
+
+**There is no `sort` parameter** (400) and **no `include` parameter on the list endpoint** (400) —
+`include` exists only on `GET /api/orders/{code}`.
+
+**The unfiltered list is not ordered by creation time.** Page 1932 of 1932 (the last page of the
+full history) returned orders created 2026-06-20, not the oldest ones. Anything that needs to walk
+the history deterministically must filter by `creationTimeFrom`/`creationTimeTo`, which is stable
+because an order's creation time never changes.
+
+**`orderCodes` does not return line items.** The response has exactly the list-endpoint shape —
+`items[]` and `completion[]` are absent — so it cannot be used to batch-fetch order detail. Line
+items require one `GET /api/orders/{code}` per order.
+
+### 3.9 GET /api/orders/{code} — full response shape (verified 2026-09-22)
+
+Top-level fields, no `include` needed:
+
+```
+code, guid, externalCode, customerGuid, birthDate, email, phone, addressesEqual,
+creationTime, changeTime, cashDeskOrder, stockId, vatPayer, paid, language, referer,
+clientIPAddress, adminUrl, billingAddress, deliveryAddress, price, source, status,
+vatMode, billingMethod, paymentMethod, onlinePaymentLink, shipping, paymentMethods,
+shippings, items, completion, salesChannelGuid
+```
+
+`items[]` entry fields:
+
+```
+productGuid, itemType, productType, name, variantName, ean, brand, remark, weight,
+additionalField, amount, amountUnit, priceRatio, code, supplierName, warrantyDescription,
+amountCompleted, itemId, itemPrice, unitPrice, displayPrices, recyclingFee, nonReturnable,
+itemPriceVatBreakdown, purchasePrice, status, consumptionTax, stockLocation
+```
+
+Things that are easy to get wrong:
+
+- **`itemPrice` is the LINE TOTAL, `unitPrice` is per unit.** Verified on a wholesale order:
+  `amount` 5, `unitPrice.withVat` 357.50, `itemPrice.withVat` 1787.50.
+- **Monetary values are JSON strings** (`"350.00"`), **quantities are JSON numbers** (`1.000`).
+  Deserialise decimals with `JsonNumberHandling.AllowReadingFromString` to cover both.
+- **`creationTime` / `changeTime` use the basic-format offset `+0200`, not `+02:00`.**
+  `System.Text.Json` rejects that; `Anela.Heblo.Adapters.ShoptetApi.Analytics.Model.ShoptetDateTimeOffsetConverter`
+  parses it. Npgsql then refuses to write a non-zero offset to a `timestamp with time zone`
+  column, so normalise with `.ToUniversalTime()` before persisting.
+- **`paid`, `vatPayer` and `cashDeskOrder` can be `null`**, not just true/false. Observed on
+  September 2026 cash-desk orders. Model them as `bool?`.
+- **A cancelled order (status `-4`, "Stornována") has `price.withVat` = `0.00` while its
+  `items[].itemPrice` values stay intact.** Header-level revenue is therefore already
+  storno-safe; anything summing item lines must exclude cancelled orders explicitly.
+- **`purchasePrice`** is present on product lines — Shoptet's own cost of goods for that item.
+- **The order header total equals** products + `shipping` + `billing` + discount lines
+  (discounts are negative). Confirmed on orders with a coupon.
+- **`exchangeRate` is quoted as order-currency-per-CZK.** A EUR order carries `0.03984064`, so
+  the CZK amount is `price / exchangeRate`. CZK orders carry `1.00000000`.
+- **`itemType` values seen in production** across the full 2018-2026 history (96,615 orders,
+  529,740 lines): `product` (299,193), `shipping` (91,822), `billing` (90,850), `gift` (9,185),
+  `product-set` (8,119), `discount-coupon` (1,917), `volume-discount` (1,227) and `service` (4) —
+  plus `product-set-item` (27,423) in `completion[]`. `gift` lines are priced `0.00`;
+  the two discount types are negative. **`service`** is undocumented and very rare (gift wrapping,
+  an insurance payout) but it is real revenue and appears in the order total.
+- **The order total reconciles to the line types** for **99.994%** of non-cancelled orders
+  (93,037 of 93,043 checked). The six exceptions are four `service` lines and **two orders where
+  Shoptet's own header total disagrees with its lines** (`2020000297` by −50, `124002928` by −39).
+  Prefer the header `price` over summing lines.
+
+### 3.10 `completion[]` — what is actually in it
+
+`completion[]` is **not** just the set components. It mirrors every `items[]` line (same `itemId`)
+and *additionally* carries the `product-set-item` component entries. A mirror that stores
+`completion[]` wholesale duplicates every ordinary product line.
+
+Component entries:
+
+- carry **no price at all** — no `itemPrice`, no `unitPrice`. Revenue for a set exists only on the
+  `product-set` line in `items[]`, so component-level revenue cannot be derived.
+- their `itemId` is the **catalogue** item id (e.g. `710`), not an order-line id, and repeats
+  across orders. It is not a usable key.
+- `parentProductSetItemId` matches the parent `product-set` line's `itemId`.
+- `amount` is already the order total (per-set quantity × set count) — see the warning in §3.3.
+
+### 3.11 GET /api/orders/snapshot — blocked without webhook infrastructure
+
+```
+GET /api/orders/snapshot
+→ 403 {"errorCode":"required-webhook-registration",
+       "message":"Webhook for job:finished is not registered."}
+```
+
+Confirmed 2026-09-22 on **both** the production (269953) and test (780175) stores, and
+`GET /api/webhooks` returns zero registered webhooks on both. The endpoint is **not** a
+202 + pollable `jobId` contract like `GET /api/orders/history/snapshot` — it refuses outright
+until a `job:finished` webhook exists, which needs a publicly reachable endpoint Shoptet can POST
+to. Same restriction as `GET /api/products/snapshot` (§4.3) and `GET /api/pricelists/{id}/snapshot`.
+
+**A full-history export therefore has to be paged**: `GET /api/orders` windowed by creation time
+to enumerate codes, then one `GET /api/orders/{code}` per order for the line items.
+
+### 3.12 GET /api/orders/changes — the edit/delete log
+
+```
+GET /api/orders/changes?from=<ISO8601 with offset>&page=1&itemsPerPage=1000
+→ { "data": { "changes": [ { "code", "changeTime", "changeType" } ], "paginator": {...} } }
+```
+
+- `from` is required (400 `missing-parameter` without it), same date-time format rules as §3.8.
+- `changeType` is `edit` or `delete`. Optional `changeType` query parameter filters to one.
+- `itemsPerPage` max is **1000** here, unlike the 50 on `/api/orders`.
+- Only an order's **last** change is listed, so a code never appears twice.
+- **Guaranteed history is 30 days**; older entries are pruned.
+- **A newly created order IS reported, with `changeType: "edit"`.** The documented values are only
+  `edit` and `delete`, which reads as though creations were excluded — they are not. Verified on
+  the production store 2026-09-22: of 26 orders whose `changeTime` still equalled their
+  `creationTime` (never touched after being placed), all 26 appeared in the log; and of 133 orders
+  created since 2026-09-21, all 133 appeared. A consumer therefore does **not** need a
+  `GET /api/orders?changeTimeFrom=` listing to catch new orders (the orders mirror still unions
+  one in, purely as a safety net against this undocumented behaviour changing).
+
+This is the only way to learn that an order was **deleted** — a deleted order simply stops
+appearing in `GET /api/orders`, so a change-time listing can never notice it.
+
+### 3.13 Sales channels and order sources — how MO / VO / prodejna are actually separated
+
+`GET /api/sales-channels` (production anela.cz, 2026-09-22):
+
+| id | guid | name | type |
+|---|---|---|---|
+| 3 | `0199be14-cf30-7071-8002-7ac7a4338548` | E-shop | `online_store` |
+| 6 | `0199c897-3102-7d13-8552-6f5470438844` | Heureka | `system` |
+| 9 | `0199c897-3102-7d13-8552-6f6125e494c6` | Aukro | `system` |
+| 12 | `0199c897-3103-7790-be2a-e22a0ff80bb2` | Admin | `system` |
+| 13 | `019eab6a-7f98-716f-889c-f99d15219194` | anela.cz | `in_store` |
+| 25 | `019eab6a-8025-72f2-bb38-900d72f97a9f` | Trhy | `in_store` |
+
+`GET /api/orders/sources` returns 45 sources; the store-specific positive ids are
+`10` (Pepi), `25` (Trhy) and `1000` (Sdilena) — the in-store cash registers.
+
+**`salesChannelGuid` does NOT separate retail from wholesale.** VO orders carry the same E-shop
+channel guid as retail ones, the top-level `company` field is `null` even on company orders, and
+`GET /api/eshop?include=salesChannels` is not a valid include. The store's
+`settings.wholesaleSplitActive` is `true`, and the split shows up as **separate shipping methods**:
+`GET /api/eshop?include=shippingMethods` returns `retail` and `wholesale` groups with different
+GUIDs for the same carrier (§7). A wholesale customer can only pick a wholesale method, so
+**the shipping GUID is the wholesale marker.**
+
+Caveat: that endpoint returns only the methods active **today** (3 wholesale, 8 retail as of
+2026-09-22). The retired VO methods still present on historical orders cannot be rediscovered from
+the API and are listed in §7 — keep that table current, it is the source of truth for the
+historical VO set.
+
+Prodejna is simpler: **`cashDeskOrder = true`**, which is also true for every order on the two
+`in_store` channels. One further channel guid appears on ~1% of cash-desk orders between 2025-03
+and 2026-05 — `019eab6a-7fed-7021-a070-45c5424398cc` — which `GET /api/sales-channels/{guid}`
+reports as `sales-channel-not-found`; a deleted register. `cashDeskOrder` covers it anyway.
+
+Order-count check against the whole history (96,584 orders, `shippingGuid` filter per method):
+2,873 use a wholesale method, ~88,573 a retail one, and ~5,138 have no shipping method at all
+(overwhelmingly cash-desk orders).
+
+### 3.14 Rate limiting
+
+Responses carry `x-ratelimit-bucket-filling: <used>/200`, which in practice stays at `1/200`
+and is not a usable signal.
+
+Measured on the live production store, 2026-09-22:
+
+| Pattern | Result |
+|---|---|
+| Sequential, ~3.9 req/s, 60 calls | 60 × 200, no 429 |
+| 4 parallel connections, ~15.7 req/s, 40 calls | mixture of 200 and **429** |
+
+A long-running reader should stay at or below ~4 req/s sequentially and back off exponentially on
+429. The token is shared with Heblo's packing and expedition flows, so a bulk read during business
+hours eats into the same budget as the people in the warehouse.
+
+### 3.15 GET /api/customers — actual response shape
+
+§4.2 described this as speculative. Verified 2026-09-22:
+
+```
+data.customer = {
+  guid, changeTime, creationTime, remark, priceRatio, birthDate, disabledOrders,
+  billingAddress { company, fullName, street, houseNumber, city, district, additional,
+                   zip, countryCode, regionName, regionShortcut, companyId, taxId, vatId,
+                   vatIdValidationStatus },
+  deliveryAddress [ { guid, company, fullName, street, ..., isDefault } ],   // an ARRAY
+  customerGroup { id, name },
+  priceList { id, name },
+  remarks [ { id, rating, remark } ],
+  accounts [ { guid, fullName, email, phone, mainAccount, authorized, emailVerified } ],
+  adminUrl
+}
+```
+
+Notes: `deliveryAddress` is an array, not an object. There is **no top-level `email`** — the
+address is on `accounts[]`. `priceList.id` 38/39 are the wholesale lists on anela.cz.
+`GET /api/customers` (list) exists — 11,209 customers — but returns only
+`guid, changeTime, billCompany, billFullName, creationTime, adminUrl`; price list and customer
+group need a per-customer detail call.
+
+### 3.16 Guest checkout dominates — what that means for customer identity
+
+Sample of 280 order details spread across the whole history (2026-09-22):
+
+- **69% have no `customerGuid`** (guest checkout).
+- **5% have no `email`** — all of them cash-desk orders.
+- 279/280 CZK, 1 EUR.
+
+Anything that needs a customer identity across orders has to key on the e-mail address, not on
+`customerGuid`.
+
+### 3.17 Order items — add / change / delete (probed 2026-10-12, test store 780175, issue #4480)
+
+The OpenAPI spec has had order-item endpoints for a long time (tag *Order items*, announced
+2021-11 as [Order items modification](https://developers.shoptet.com/order-items-modification/));
+earlier versions of this doc wrongly said there was no way to edit order items. Probed with three
+throw-away orders (`TEST-VSWAP-1..3`, codes `126000042..44`) using plain product `OCH001030`/
+`SER002030` and the product set `SA014030` (= `SER003030` + `SER004030`). Stock read before/after
+each call with `GET /api/stocks/1/supplies?code=`.
+
+**`POST /api/orders/{code}/item`** — add a line. Body `{"data":{...}}`, `additionalProperties: false`,
+only `itemType` required (`product`, `product-set`, `service`, `bazar`, `volume-discount`,
+`discount-coupon`, `gift`). Numbers are strings (`"amount":"2"`, `"unitPriceWithVat":"1770.00"`,
+`"vatRate":"21"`, `"priceRatio":"0.9000"`). Returns **201** with the full order (`data.order`).
+- Adding `{"itemType":"product-set","code":"SA014030"}` behaves exactly like a set bought on the
+  web: the set components appear in `completion[]` as `product-set-item` lines linked by
+  `parentProductSetItemId`, **component stock is deducted** (`amount` down, `claim` up by
+  amount × qty), name/guid/weight are loaded from the set, and the order total is recomputed.
+- The price sent wins over the catalogue price; `priceRatio` (line discount) is kept.
+- Query params `suppressStockMovements` / `suppressProductChecking` exist (spec) — not exercised.
+- Works in status `-1 Nová` and `-2 Vyřizuje se`, and also after an invoice was issued (below).
+
+**`DELETE /api/orders/{code}/item/{id}`** — remove a line, no body. Returns **200** with the full
+order. **Stock of the removed line is returned** (`amount` up, `claim` down). A deleted
+`product-set` line takes its `product-set-item` completion rows with it and returns the
+component stock. 409 `order-item-withdrawal-present` if a withdrawal was requested for the item.
+
+**`PATCH /api/orders/{code}/item/{id}`** — change a line. Same body shape as POST (no
+`suppressStockMovements`; has `suppressProductGuidCheck`).
+- Changing **`amount`** on the same product moves stock by the delta (verified: 1 → 2 deducted 1 more).
+- Changing **`code` and/or `itemType`** (`product` → `product-set`) returns **200 and only relabels
+  the line**: `code`/`itemType` change, but `name`, `productGuid`, `weight` stay those of the old
+  product (sending `productGuid`/`name` too changes nothing), **no `product-set-item` rows are
+  created in `completion[]`**, and **no stock moves** (old product stays deducted, set components
+  untouched). Worse, when the order is later deleted, Shoptet returns stock according to the
+  **new** code — it credited the set components (never deducted) and never returned the old
+  product. **Never use PATCH to swap one product for another**; use POST (new) + DELETE (old).
+- The spec documents 422 `invalid-order-item-type-change` for some type changes
+  (e.g. `product` → `discount-coupon`); `product` → `product-set` is *not* rejected.
+- 409 `record-already-changed` — "Order has been changed before update".
+
+**No multi-item / transactional endpoint exists**, so swapping a line is always two calls. Order
+them POST-new then DELETE-old: a failure in between leaves a detectable duplicate (old + new line)
+rather than a lost line. Item edits are **not** written to the order history
+(`GET /api/orders/{code}/history` shows only status changes) — log your own remark if you need a trail.
+
+**Invoices follow item edits.** After `POST /api/orders/{code}/invoice` (body `{"data":{}}` — an
+empty body is rejected with 422 "Missing request data"), adding and then deleting an order line
+was reflected in `GET /api/invoices/{code}` items and total each time (verified on the test store,
+order in `-2`). An order with an invoice cannot be deleted (409 `order-documents-present`), and
+invoices cannot be deleted through the API (`DELETE /api/invoices/{code}` → 400
+`unsupported-http-method`).
+
+**Used in production by `job-create-missing-invoices`** (2026-10-14): a daily job issues an invoice
+for every -3 order created since 2026-01-01 with `price.withVat > 0` and no invoice (detected by
+diffing against `GET /api/invoices` `orderCode`s, since the order API exposes no invoice link).
+The invoice is dated the day of the POST. The duplicate-POST error is still unrecorded.
+
+**An order without a billing method cannot be invoiced as-is** (production, 2026-10-14): order
+`126013625`, created in the admin (`source.id -2`) with `billingMethod: null` and
+`paymentMethods: []`, got **422 `invalid-request-data` – "Unknown billingMethodId provided."**
+The POST body accepts an optional `billingMethodId` (spec: "Defaults to order's"; code list
+*Invoice billing methods*, 1 dobírka / 2 převodem / 3 hotově / 4 kartou), so such an order could be
+invoiced by passing one. The order list does not return `billingMethod`; only `GET /api/orders/{code}` does.
+
+The line `remark` sent on POST is stored and returned as `items[].remark` — usable as a marker on
+lines a robot added.
+
+**Order codes of deleted orders are reused.** After `DELETE /api/orders/126000044` the next
+`POST /api/orders` got code `126000044` again (test store). Never treat an order code as a
+permanent identity across a delete.
+
+`completion[]` `product-set-item` rows carry an `itemId` that is **not** an order-line id (it looks
+like the set-definition row id, e.g. `1316`, `2840`, shared across orders) — never pass it to the
+item endpoints; use the parent `product-set` line's `itemId`.
+
+Order status flags from `GET /api/orders/statuses` (test store) — `changeOrderItems` is the
+"change status of items in the order" flag, not a permission to edit items.
+
+
 ---
 
 ## 4. Customers API
 
-> **TODO: Verify against live API.** Run `curl -H "Shoptet-Private-API-Token: <token>" https://api.myshoptet.com/api/customers/<guid>` with a real customer GUID and document the actual response shape here. Update `ShoptetCustomerResponse.cs` field names if they differ from the speculative model.
+> **Verified 2026-09-22 — see §3.15 for the real response shape.** The speculative fields below
+> were close but not exact: `deliveryAddress` is an array, and there is no top-level `email`
+> (it lives on `accounts[]`).
 
 ### 4.1 Endpoints
 
@@ -265,7 +584,7 @@ Length limits: indices 1–3 are capped at 255 chars by the Shoptet API. Indices
 |---|---|---|
 | `GET` | `/api/customers/{guid}` | Get customer by GUID |
 
-### 4.2 Known fields (speculative — verify before production)
+### 4.2 Known fields (speculative — superseded by §3.15)
 
 Response shape assumed to follow Shoptet conventions:
 - `data.customer.guid` — customer GUID
@@ -281,14 +600,17 @@ Response shape assumed to follow Shoptet conventions:
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/products` | List products (paginated, default 20, max 50) |
+| `GET` | `/api/products` | List products (paginated, default 20, **max `itemsPerPage` 1000** — verified 2026-11-01, see §4.1) |
 | `GET` | `/api/products/{guid}` | Get single product detail |
+| `GET` | `/api/products/code/{code}` | Get single product detail by variant code (verified 2026-11-01, see §4.2.1) |
+| `GET` | `/api/products/flags` | Flag catalogue (see §4.5) |
+| `GET` | `/api/products/snapshot` | Blocked: 403 `required-webhook-registration` (see §4.3) |
 
 **`include` sections:** Only `images` is supported on the list endpoint. **`variants` and `productVariants` are NOT valid include values and return 400.**
 
 ### 4.1 GET /api/products (list)
 
-Returns paginated product list — **does not include variants**. Max `itemsPerPage` is 50.
+Returns paginated product list — **does not include variants**. `itemsPerPage` works up to **1000** (verified live 2026-11-01 on production and the test store; an earlier note of "max 50" was wrong for products). Production anela.cz has **206 products** (136 visible, 70 hidden) and the list includes hidden ones, so a single page covers the whole catalogue; still paginate (`page`) defensively. The `flag={code}` filter is documented in §4.5.
 
 ### 4.2 GET /api/products/{guid} (detail)
 
@@ -307,15 +629,103 @@ Returns the full product including a `variants[]` array with `code` fields — *
 }
 ```
 
+### 4.2.1 Product images (`include=images`) — verified live 2026-10-29
+
+Read-only GETs against the **test store (780175)** (181 products, 444 variants, 614 images).
+
+- **List:** `GET /api/products?include=images` adds a `mainImage` object per product only (not the whole gallery).
+- **Detail:** `GET /api/products/{guid}?include=images` adds `images[]` (the full gallery). Without the include, the detail response has **no** image keys at all.
+- **Image object fields:** `name` (original file name, e.g. `66-7.jpg`), `seoName`, `cdnName` (signed CDN name incl. size query), `signedCdnNames[]` (`{type, name}`), `priority` (1 = first), `isMainImage`, `description` (alt text), `gallery` (`"shop"`), `changeTime`. `signedCdnNames` types: `big` (1024px), `detail` (423px), `detail_small`, `category`, `related`, `admin_detail`, `detail_alt_1`.
+- **Public URL:** `https://780175.myshoptet.com/user/shop/{orig|big}/{seoName}` returns 200 `image/jpeg` without auth. `cdn.myshoptet.com/usr/780175.myshoptet.com/...` answers 301 to an HTML page for the same file, so do not use it directly.
+- **Admin numeric id is not in the API.** The `id` in `/admin/produkty-detail/?id=66` appears only as the image file-name prefix (`66-7.jpg`); product responses carry `guid` only.
+- **Lookup by code: use the detail endpoint, not the list.** On the list, `code` and `query` are rejected with 400 `Unsupported query parameters found`. But `GET /api/products/code/{code}` exists (verified 2026-11-01, spec + live test store) and returns the same product detail as `/api/products/{guid}` for any of its variant codes — no N+1 matching over `variants[].code` needed.
+- **Detail fields per variant (verified 2026-11-01, test store):** `code`, `name`, `image` (the variant's own image; the CSV `image` column is the product main image, so the API is more precise), `weight` (**kg, decimal string with a dot**, e.g. `"0.035"`; `"0.000"` occurs, e.g. `OCH001001B`), `width`, `height`, `depth`, `atypicalShipping`, `ean`, `perStockAmounts[].location`.
+- **Detail `include` values:** `include=images` adds `images[]` (each with `name` + `seoName`); `include=flags` adds `flags[] {code, title, dateFrom, dateTo}`. Flags in the detail are what is *configured* (including expired validity) — see §4.5 for the "in effect now" semantics of the list filter.
+- **Production data quality (CSV, 2026-11-01):** all dimensions are `0`, `atypicalShipping` is `0` for every row, and 34 rows have no weight. Treat `0` weight as "unknown".
+- **Bulk reads must be sequential.** The full export (list + 181 detail calls) hit 429 with 6 parallel workers; one call at a time with a back-off retry on 429 completed, consistent with the guidance in §3.14.
+
+### 4.2.2 Variant unit and measure unit (spec + live reads 2026-11-05, test store)
+
+Admin *Ceník → Jednotka* maps to fields on each **variant**, written with `PATCH /api/products/code/{code}` (or `/api/products/{guid}`, or `/api/products/batch` for JSONL bulk):
+
+| Admin field | API field |
+|---|---|
+| Jednotka | `unitId` on write, `unit` (name) on read; IDs from `GET /api/products/units` |
+| Množství v balení | `measureUnit.packagingAmount` + `packagingUnitId` |
+| Měrná jednotka | `measureUnit.measureAmount` + `measureUnitId` |
+| Computed "479 CZK / 100 ml" | `measureUnit.measurePrice`, read-only |
+
+- All four writable `measureUnit` fields are required by the schema.
+- **Reads need `include=measureUnit`.** Without it the key is absent, which looks like `null` to a lenient client. Variant `name` and `parameters` likewise need `include=variantParameters`.
+- **Two ID lists that do not match.** `GET /api/products/measure-units`: `ml` -10, `l` -9, `g` -7, `kg` -3, `ks` -1. `GET /api/products/units` has no `ml` and `g` is `1`. Use `measure-units` for `measureUnit`.
+- **A variant `code` that does not exist creates a new variant.** Validate codes first, and send only `code` and `measureUnit` (`parameters`, if sent, replaces the whole list).
+- A variant's real volume is its parameter (`Obsah`, `Hmotnost`), not the digits in its code.
+- **Write verified live on the test store, 2026-11-05** (`JOL001100`, 100 ml, 440 CZK): body `{"data":{"variants":[{"code":"JOL001100","measureUnit":{"packagingAmount":"100.000","packagingUnitId":-10,"measureAmount":"100.000","measureUnitId":-10}}]}}`. A before/after diff of the product showed only `measureUnit` and `changeTime` changed, and `measurePrice` read back as `440.00`.
+- **Applied on production, 2026-11-05** (192 variants): a full catalogue diff showed no other change. `measurePrice` = `price / packagingAmount × measureAmount`, for example 30 ml at 260 CZK gives `866.67` per 100 ml. Decimal amounts work (`"4.900"`).
+- **Which token:** the app and this API use the `Shoptet__ApiToken` App Setting. `Shoptet--Token` and `ShoptetPay--ApiToken` in `kv-heblo-prod` both return 401 `invalid-token` here.
+
 ### 4.3 Getting all variant codes efficiently
 
-**Do NOT use N+1 product detail calls.** Use the stock CSV export instead — it lists all variant codes in a single request and is already parsed by `IEshopStockClient.ListAsync()`. The `EshopStock.Code` field is the variant-level SKU accepted by `POST /api/orders`.
+Two ways, depending on what is needed (revised 2026-11-01; the earlier "never use N+1, use the CSV" guidance is superseded):
 
-The snapshot endpoint (`GET /api/products/snapshot`) exists but requires a registered webhook for `job:finished` — not usable without webhook infrastructure.
+- **Codes + stock + location only:** one call to `GET /api/stocks/1/supplies?itemsPerPage=1000` (§4.6) lists every variant code.
+- **Codes + guid, images, weight, flags:** the list (`itemsPerPage=1000`, one call) plus one detail call per product (≈206 on production) run **strictly sequentially at ≤4 req/s** (§3.14). A full sweep takes ≈ 60–70 s. Parallel sweeps hit 429. The stock CSV (pattern 46, §4.4) is the legacy source and has the problems listed there.
 
-### 4.4 Stock CSV export — resilience characteristics
+The `EshopStock.Code` field is the variant-level SKU accepted by `POST /api/orders`.
 
-The stock CSV export URL is configured via `StockClient:Url` and **is not** on `api.myshoptet.com` — it is the per-store CSV export host (e.g. `https://<store>.myshoptet.com/action/...`). Two consequences:
+**Snapshot (verified 2026-11-01, test store):** `GET /api/products/snapshot` returns **403 `required-webhook-registration`** — it needs a registered `job:finished` webhook, so it is not usable without webhook infrastructure. Not used. (`GET /api/products/changes` incremental sync would be a possible later optimisation.)
+
+### 4.3a Variant EAN = QR short URL (convention, 2026-10-15)
+
+Anela does not use EAN-13. Every variant's `ean` field holds the QR short URL
+`https://qr.anela.cz/<variant code>` (e.g. `DEO001030` → `https://qr.anela.cz/DEO001030`).
+`qr.anela.cz` resolves any code dynamically (302 to the product/variant page), so no per-product
+redirect is needed — only the `ean` value. Backfilled on 2026-10-15 for all 450 variants;
+skipped: codes containing `/` (`1149/1`, `1300/*`) and the `TEST*` products. New products must get
+the same value when created.
+
+**Update call:** `PATCH /api/products/{guid}` with
+`{"data":{"variants":[{"code":"SA001","ean":"https://qr.anela.cz/SA001"}]}}`.
+Variants are matched by `code` (an unknown `code` **creates a new variant**). Sending only
+`code` + `ean` leaves every other field untouched (verified by before/after diff); do not send
+`parameters` unless sending the full set — omitted parameters are deleted. `ean` max length 255.
+Bulk alternative: `PATCH /api/products/batch` (async JSONL job).
+
+### 4.3b Product flags (štítky) — read and set (probed 2026-11-01, test store)
+
+- **Definitions:** `GET /api/products/flags` → `data.flags[]` of `{code, title, system, color, showInDetail, showInCategory}`. Flags are identified by `code` (e.g. `doporucujeme`, `bestseller`, `new`), not by the numeric id shown in the admin UI. A custom flag must be created in the Shoptet admin first.
+- **Read:** flags are absent from the default product detail; use `GET /api/products/{guid}?include=flags` → `data.flags[]` of `{code, title, dateFrom, dateTo}` (`null` when the flag is not time-limited). `productFlags` is not a valid include here.
+- **Set:** `PATCH /api/products/{guid}` with `{"data":{"flags":[{"code":"bestseller"},{"code":"doporucujeme"}]}}` → 200. Verified by before/after diff: only `flags` (and `changeTime`) changed.
+- **Always send the product's existing flag codes plus the new one.** Whether an omitted flag is removed was **not** tested; assume the array replaces the list.
+- Flags are **product-level**, not variant-level: flagging one variant code flags every size of that product.
+- Not yet probed: `dateFrom`/`dateTo` on write, and `PATCH /api/products/batch` for flags.
+
+### 4.3c Product categories — read and set (verified 2026-11-01, test store 780175)
+
+- **Read:** `GET /api/products/{guid}?include=allCategories` → `data.categories[]` of `{guid, name, parentGuid}` (no `visible`/priority). `include=categories` is invalid. The default category is the separate `data.defaultCategory` `{guid, name, visible}`. Categories are identified by GUID only; the numeric IDs in the admin/sheet are not exposed (match by name path via `GET /api/categories`, `parentGuid`).
+- **Set:** `PATCH /api/products/{guid}` with `{"data":{"categoryGuids":["<guid>",…],"defaultCategoryGuid":"<guid>"}}` → 200.
+- **`categoryGuids` REPLACES the whole list** (25 → 17 on a product: exactly the sent set, nothing merged, nothing else changed besides `changeTime`). To remove a category send the current list minus it; to add, current plus it. Always read the current list first.
+- Confirmed on the live store (269953) for 42 products; no other product field changed. **Exception:** changing `defaultCategoryGuid` regenerates `url` and every `variants[].url` (the URL path follows the default category); the old URL answers 301 to the new one (checked for one product).
+- Hidden categories are listed in `allCategories` like any other and can be kept or removed the same way. Nothing was added to a hidden category.
+- Not tested: default category absent from the list, `PATCH /api/products/batch` for categories. A concurrent update returns `423 concurrent-categories-update` (retry).
+
+### 4.3d Product filtering parameters (filtry) — read and set (verified 2026-11-01, test store 780175 then live 269953)
+
+- **Definitions:** `GET /api/products/filtering-parameters` → `data.filteringParameters[]` of `{id, code, name, displayName, priority, values[{id, valueIndex, name, priority, color, image}]}`. Parameters are identified by `code` (`typ-pleti`, `stav-pleti`, `problem`, `vekova-kategorie`, `konzistence`, `bez-eo`, `vegan`, `darek-pro-koho`). Note `problem` has displayName "Na co se hodí". Values are created/edited with `POST|PATCH /api/products/filtering-parameters/{code}[/{valueIndex}]` (not used).
+- **Read a product:** `GET /api/products/{guid}?include=filteringParameters` → `data.filteringParameters[]` of `{code, name, displayName, values[…]}` with only the values assigned to the product (the `/api/eshop` include does not support it).
+- **Set:** `PATCH /api/products/{guid}` with `{"data":{"filteringParameters":[{"code":"typ-pleti","values":["normalni","sucha"]}]}}` → 200.
+  - **Values are the value CODE (`valueIndex`)**, not the display name; a name returns `422 Unknown filtering parameter value with code "Normální"`. The spec's example looks like a name — it is not.
+  - **The whole list is REPLACED.** Sending one parameter deletes the product's other parameters. Always send every parameter of the product, read first. Omitting a parameter removes it; `values: []` is rejected (`422 minimum of 1 items`).
+  - An unknown `valueIndex` is a 422; a value must already exist in the definitions.
+- Value codes differ per store (`pro-vsechny-druhy-pokozky` vs the live code for "Všechny typy pokožky"): resolve names to codes from that store's definitions.
+- Verified on live for 55 products; nothing else on the product changed (`changeTime` aside).
+- `categoryGuids` / `defaultCategoryGuid` (§4.3c) and `filteringParameters` can be sent in the **same** `PATCH` (verified on 56 sets and gift packages; each part keeps its own replace semantics). Sets / BAL products are located by **variant code** (`data.variants[].code`), their names are not unique.
+
+### 4.4 Stock listing — resilience characteristics
+
+> **Update 2026-11-01:** the stock CSV (pattern 46, `StockClient:Url`) is retired. `ShoptetStockClient.ListAsync` now reads `GET /api/stocks/{stockId}/supplies?itemsPerPage=1000&page=N` (all pages) and maps `amount` -> stock and `location` -> location; the resilience policy below (pipeline `shoptet-stock`) is unchanged and now wraps these API calls, which the dependency tracker does record. Parity check against the test store before the switch: CSV vs supplies, 444/444 codes equal in stock and location. The text below describing the CSV host, token redaction, encoding and column layout is historical.
+
+The stock CSV export URL was configured via `StockClient:Url` and **is not** on `api.myshoptet.com` — it is the per-store CSV export host (e.g. `https://<store>.myshoptet.com/action/...`). Two consequences:
 
 - The dependency tracker (which targets `api.myshoptet.com`) does **not** record these calls. Failures must be queried by exception name (`System.Net.Http.HttpRequestException` with `outerMethod contains "ShoptetStockClient.ListAsync"`).
 - The URL contains an access token as a query parameter (e.g. `?token=...` / `?hash=...`). Logging code redacts `token`, `hash`, `key`, `apiToken`, `access_token` keys to `***`.
@@ -324,7 +734,7 @@ The stock CSV export URL is configured via `StockClient:Url` and **is not** on `
 
 **Observed transient failure rate (baseline):** ~1.1 `HttpRequestException` / day across all callers (telemetry window 2026-06-05 → 2026-06-12).
 
-**Resilience policy (HTTP layer, registered against the named HttpClient `"ShoptetStockCsv"`):**
+**Resilience policy (HTTP layer, registered on the `IEshopStockClient` HttpClient, pipeline `shoptet-stock`):**
 
 | Property | Value | Configurable via |
 |---|---|---|
@@ -337,6 +747,64 @@ The stock CSV export URL is configured via `StockClient:Url` and **is not** on `
 Worst-case wall clock with defaults: ≈ 8 + 1 + 8 + 2 + 8 + 4 + 8 ≈ 39 s — but `CatalogDataRefreshService` invocations are wrapped by `CatalogResilienceService` whose 30 s pipeline timeout will surface first. Tune `TimeoutSeconds` down if the outer pipeline still aborts retries; raise it for ad-hoc callers that do not use the outer pipeline.
 
 **Caller-side wrapping:** Both `CatalogDataRefreshService.RefreshEshopStockData` and `ProductPairingDqtComparer.CompareAsync` wrap `ListAsync` with `ICatalogResilienceService` for circuit-breaker + outer-timeout semantics. New callers must follow the same pattern.
+
+#### 4.4.1 Pattern 46 column layout and known defects (verified 2026-11-01, production + test store)
+
+The catalog e-shop data comes from CSV **pattern 46** (`StockClient:Url`), read every 5 minutes and mapped by **fixed column index** (`StockDataMap`).
+
+- **Variant parameter columns:** columns 11–24 are `variant:*` parameter columns (e.g. index 15 is `variant:Obsah` — a variant parameter, *not* a "name suffix"). `stock` is index 25 and every column after it follows.
+- **Shift risk:** adding a new variant parameter in the Shoptet admin inserts a column in that block and silently shifts `stock` and everything after it. Index-based mapping then reads the wrong fields with no error.
+- **Weight bug (decimal comma):** the CSV writes weight in kg with a **decimal comma** (`0,035`). CsvHelper 32.0.2 with `InvariantCulture` reads the comma as a thousands separator: `0,035` → `35`, `0,1` → `1`, `0,25` → `25`, `0,99` → `99`. On production **181 of 446** rows with a weight are wrong by ×10 or ×100. Consumers treat `GrossWeight` as grams (`CatalogPackingProductSourceAdapter.WeightGrams`; `GetWarehouseStatisticsHandler` divides by 1000), so the corrupted values reach packing and statistics. The API returns weight with a dot (§4.2.1), which avoids this.
+- **Stock parity with the API:** CSV `stock` equals API supplies `amount`, and CSV `stockLocation` equals API `location`, for 457/457 codes (production) and 444/444 (test store) — see §4.6.
+- **`image` column** is the product main image, not the variant's own image (§4.2.1).
+- **`pairCode`** is a CSV-only column and has no API equivalent — see §4.8.
+- **Pattern 90** (full export incl. all flag columns, `…FlagActive=1`) is downloaded nightly into blob `shoptetexport` by `ProductExportDownloadJob` (10/10 `Success` in 10 days to 2026-11-01); nothing reads the archive. See "Product Export Download" below.
+
+### 4.5 Product flags — `GET /api/products/flags` and `?flag=` (verified 2026-11-01, production + test store)
+
+- **Catalogue:** `GET /api/products/flags` returns `data.flags[] {code, title, system, color, showInDetail, showInCategory}`. Production has **12** flags (matching the 12 flag columns in the admin screen): `--darek` (+ TAJNÝ DÁREK), `action` (AKCE, `system: true`), `bestseller`, `custom1` (VÝPRODEJ), `custom3` (NOVÉ SLOŽENÍ), `darkove-baleni-zdarma`, `doprava-zdarma`, `chlazena-doprava_`, `new` (NOVINKA), `tip` (DÁREK K NÁKUPU), `v-sade-vyhodneji`, `vyhodna-cena`.
+- **Filter:** `GET /api/products?flag={code}&itemsPerPage=1000` returns the products for which the flag is **in effect now** (honours `dateFrom`/`dateTo`).
+- **Semantics differ from CSV pattern 90.** `FlagActive=1` in the CSV means the flag is *configured*, including expired ones. Example (production): for `new` the CSV lists 4 products, 3 of them expired on 2019-10-31, while the API filter returns only the 1 still valid. `bestseller` 12 = 12 and `custom1` 1 = 1 match. Use the API filter when the question is "is the product flagged right now".
+- **Level:** flags are **product-level** (the CSV repeats them on every variant row). Detail `include=flags` returns the configured flags with their validity dates (§4.2.1), i.e. the CSV-like semantics, not the "in effect now" one.
+- The filtered list items are plain product-list items (`guid`, `name`, `visibility`, `url`, …); there is one list call per flag (12 calls), sequential per §3.14.
+
+### 4.6 Bulk supplies as the stock source (verified 2026-11-01, production + test store)
+
+`GET /api/stocks/1/supplies?itemsPerPage=1000` (field semantics in §8.6) returns `code`, `productGuid`, `amount`, `claim`, `location` for **every variant in one call**. Compared with the stock CSV (pattern 46) on the same day: the code sets are identical, **CSV `stock` == API `amount` and CSV `stockLocation` == API `location` for 457/457 codes (production) and 444/444 (test store)**. So the CSV is not needed for stock or location. `location` may be `null`; `amount` is a decimal string. Paginate with `page` if a store ever exceeds 1000 variants.
+
+### 4.7 Image URL base via image cuts (verified 2026-11-01, test store)
+
+`GET /api/eshop?include=imageCuts` returns the image cut definitions; the cut `orig` carries `urlPath` = `https://<shop-host>/user/shop/orig/`. Public image URL = `urlPath` + the image `seoName` (from `include=images` on the detail, or the variant `image` name) — serves `200 image/jpeg` without auth. This confirms the pattern in §4.2.1 and removes the need to hard-code the shop host.
+
+### 4.8 `pairCode` is not in the API (verified 2026-11-01)
+
+- `pairCode` does **not exist** in the OpenAPI spec or in any live product response.
+- In production, all 335 non-empty CSV `pairCode` values are **numeric Shoptet group ids** (`8`, `21`, …; e.g. `75` for `DOP028001`), not ERP codes.
+- `ProductPairingDqtComparer` treats `PairCode` as an ERP code. Confirmed against stored results: the production `ProductPairing` DQT run on 2026-11-01 reported **388 mismatches, 335 of them `MissingInErp|PairCodeUnresolved`** — i.e. every CSV row that has a `pairCode`, because the numeric id is resolved as if it were an ERP code. The check is therefore already broken for these rows and carries no signal.
+- Decision for the CSV replacement: `PairCode` is dropped (no API source).
+
+### 4.9 Rate limiting for product sweeps
+
+Sequential ≈4 req/s is safe; parallel ≥4 connections hits 429. The token is shared with packing/expedition. A full products sweep (1 list + ~206 details, or + 12 flag calls + 1 supplies call) at ≤4 req/s takes ≈ 60–70 s. Details in §3.14.
+
+### 4.10 Recreating a deleted product from the test store (done live 2026-11-11, BAL0002M)
+
+Used to restore BAL0002M on production after an accidental delete. The test store (780175) is a **drifted** clone of production: GUIDs of categories, products and brands that existed at clone time are shared, and the related-product and category GUIDs from the test copy were valid on prod as-is. Entities created on prod after the clone do not exist on the test store, so verify each GUID with a prod GET before sending. Filter **parameter** codes match, but **value** codes can differ per store (§4.3d). Map each value by `name` to the prod `valueIndex` from prod `GET /api/products/filtering-parameters`. Some values do not exist on prod at all (`problem: na-suche-rty`). A value code that exists on both stores with a different meaning is accepted silently; only an unknown code is a 422.
+
+Order of calls:
+
+0. Confirm `GET /api/products/code/{code}` on **prod** returns 404, so you don't create a duplicate of a product that still exists or was already restored.
+1. `GET /api/products/code/{code}?include=images,allCategories,filteringParameters,flags,descriptiveParameters,surchargeParameters,relatedProducts,alternativeProducts,gifts,relatedFiles,relatedVideos,perPricelistPrices` on the test store.
+2. `POST /api/products` → `201`, response `data.product` (not `data`). Sending the old `indexName` gives back the **same URL** as the deleted product.
+   - A single-variant product **rejects `variants[].visible`** (`422 It is not possible to set "visible" for non-variant product`); use product-level `visibility`.
+   - `variants[].stocksLocations[].amount` must have **3 decimals** (`"0.000"`); `"0"` is a 422. Stock is created at that amount. Restore the real quantity afterwards through stock movements (§8.3 / §8.7) or the normal sync.
+   - `vatRate` is not in the create schema; the e-shop default (21 %) was applied. If the original rate differed, correct it with the `vatRate` item field of `PATCH /api/pricelists/{id}`.
+   - No purchase price in the create schema — set it afterwards via `PATCH /api/pricelists/1` `{"data":[{"code":"…","price":{"buyPrice":"…"}}]}` (default price list only).
+3. `PUT /api/products/{guid}/relatedProducts` `{"data":{"relatedProducts":[{"guid":…}]}}` (sync, 200; replaces the list).
+4. Images: `POST /api/products/{guid}/images/shop` with `sourceUrl = https://780175.myshoptet.com/user/shop/orig/{seoName}` (public, no auth), plus `priority` and `description` from the step-1 `images[]` so the gallery order and alt texts match. Register a placeholder `job:finished` webhook first (`POST /api/webhooks`, any URL) and delete it afterwards (`DELETE /api/webhooks/{id}`); see *Product images API*. The call returns `202 {jobId}`; poll `GET /api/system/jobs/{jobId}` (it completed in 0.2 s). Images get new names on prod. On this single-variant product the variant photo was set to the new main image automatically; for a multi-variant product re-point `variants[].image` via `PATCH /api/products/{guid}` using the new names.
+5. Compare the prod product against the step-1 copy for every other include (`allCategories`, `filteringParameters`, `flags`, `descriptiveParameters`, `surchargeParameters`, `alternativeProducts`, `gifts`, `relatedFiles`, `relatedVideos`, `perPricelistPrices`) and set what is missing. Categories, flags and filters have replace semantics (§4.3b–d). Prices on non-default price lists and any `actionPrice` go through `PATCH /api/pricelists/{id}` (amounts as strings with exactly 2 decimals).
+
+Not recoverable this way: reviews (`voteCount`), order/sales history, and the product's old GUID (a new one is issued).
 
 ---
 
@@ -376,7 +844,7 @@ Location: `backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/`
 ## 7. Test Environment Notes
 
 - **No official Shoptet sandbox.** Test env is a real Shoptet store configured with test credentials.
-- **`suppress*` flags are NOT supported by the REST API.** `suppressEmailSending`, `suppressStockMovements`, `suppressDocumentGeneration`, `suppressProductChecking` only exist in the Shoptet admin UI import flow — the REST `POST /api/orders` endpoint rejects them with 422. Do not include them in the request body.
+- **`suppress*` flags are NOT accepted in the `POST /api/orders` body.** `suppressEmailSending`, `suppressStockMovements`, `suppressDocumentGeneration`, `suppressProductChecking` in the request body are rejected with 422. (`POST /api/orders/{code}/item` does declare `suppressStockMovements` / `suppressProductChecking` as query parameters — see §3.17.)
 - `shippingGuid` and `paymentMethodGuid` values are **store-specific** — must be discovered at runtime via `GET /api/eshop?include=shippingMethods,paymentMethods` or configured per environment.
 - Orders created for testing should use a recognizable `externalCode` prefix (e.g. `TEST-`) to allow cleanup.
 
@@ -385,6 +853,7 @@ Location: `backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/`
 ### Test Environment Hydration (issue #444)
 
 - **Seeding endpoint:** `POST /api/orders` — creates orders with minimal valid payload.
+- **Silent status change:** per the OpenAPI spec (read 2026-10-13), `PATCH /api/orders/{code}/status` and `PATCH /api/orders/status-change` take query parameters `suppressEmailSending=true`, `suppressSmsSending=true` and `suppressDocumentGeneration=true`; without them, the e-mail / SMS / document set up on the target status is sent or generated. Setting the status an order already has is a no-op. Used by `UpdateStatusWithoutNotificationsAsync` (double-shot hold release: e-mail + SMS suppressed, documents not). Not exercised live yet.
 - **Status update endpoint:** `PATCH /api/orders/{code}/status` — body shape `{"data":{"statusId":<int>}}`. Note: the property is `statusId` (flat integer), NOT `{"status":{"id":x}}` — verified against Shoptet OpenAPI spec (`additionalProperties: false` schema).
 - **Internal note / history remark:** `POST /api/orders/{code}/history` — body `{"data":{"text":"...","type":"system"}}`. The `type` field is either `"comment"` (visible to customer) or `"system"` (internal). `PATCH /api/orders/{code}/notes` is for updating `customerRemark` (= `remark` in GET), `eshopRemark`, `trackingNumber`, and 6 custom fields — it is NOT for writing history entries. See section 3.6 for the full contract.
 - **Read history for one order:** `GET /api/orders/{code}/history` — returns `data.orderHistory[]`. Each entry: `id` (int), `creationTime` (datetime string), `text` (string), `system` (bool — true = Shoptet-generated), `type` ("comment"|"system"), `user` object with `id` (email or system process ID) and `name` (human-readable name). **Author is `user.name`, NOT `author`/`createdBy`/`userName`.** Timestamp is `creationTime`, NOT `createdAt`. Optional query param `system` (bool) to filter system-only or user-only entries. Max 100 history items per order (POST returns 403 if exceeded).
@@ -606,6 +1075,20 @@ The existing PATCH endpoint (section 8.3) also accepts `realStock` as an alterna
 - When `realStock` is used, Shoptet internally calculates `amount for ordering = realStock - claim`.
 - Only one of `amountChange`, `quantity`, or `realStock` should be present per item in the request.
 - Use `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]` on the unused fields in the C# DTO so they are omitted from the serialized request body.
+
+### 8.8 Product sets and double-shot variants in the stock CSV (verified 2026-10-12, production, read-only)
+
+- Product sets **are** listed in the stock CSV export, with their Shoptet-computed stock in the `stock` column
+  (e.g. `SA015030S` = 213).
+- The CSV `stock` column equals `GET /api/stocks/{id}/supplies` → `amount`: free-for-order stock, already net of
+  `claim` (compared on all 141 items with a non-zero claim). Writing `realStock` (§8.7) sets
+  `amount = realStock − claim`, so to set free stock exactly, send a relative `amountChange = target − csvStock`.
+- Double-shot convention: variant product `SA0xxNNNV` (the variants of one serum share a `pairCode`, 81–84)
+  mirrors product set `SA0xxNNNS`; the codes differ only in the trailing letter. 12 pairs exist
+  (SA014–SA017 × 005/030/100). There is **no** suffix-less `SA015030`. Rule: `DoubleShotCodeRule` (Domain).
+- Other codes ending in `V` exist (`BAL00xxV` gift packages, hand-set stock 1000) — they are **not** double-shots.
+- Prod reads the API token from App Setting `Shoptet__ApiToken`; the Key Vault secret `Shoptet--Token` is
+  rejected with `invalid-token`.
 
 ---
 
@@ -943,7 +1426,7 @@ echo | openssl s_client -servername "$EXPORT_HOST" -connect "$EXPORT_HOST:443" 2
 
 **Resilience configuration:** Per-attempt timeout 120 s, 3 Polly retries with exponential + jitter backoff (base 2 s). Hangfire auto-retry is disabled on this job (`[AutomaticRetry(Attempts = 0)]`); all retry logic lives in Polly only. See `ProductExportOptions` for tunables (`HeadTimeout`, `DownloadTimeout`, `MaxRetryAttempts`, `RetryBaseDelay`).
 
-**Related code:** `ProductExportDownloadJob`, `DownloadFromUrlHandler`, `DownloadResilienceService`, `AzureBlobStorageService.DownloadFromUrlAsync`.
+**Related code:** `ProductExportDownloadJob`, `DownloadFromUrlHandler`, `DownloadResilienceService`, `AzureBlobStorageService.UploadAsync`.
 
 ---
 
@@ -1373,6 +1856,42 @@ The price is nested, and its VAT meaning comes from sibling fields:
 - `vatRate` is a string percentage (`"21.00"`).
 - The read field names differ from the PATCH field names (below). Reading `priceWithVat`
   yields null for every item.
+- `price.commonPrice` is the struck-through "regular" comparison price the shop displays
+  (e.g. MAS2-008050: `price` 217.00, `commonPrice` 310.00). It is **not** the selling price —
+  the customer pays `price.price`.
+
+**Action price ("akční cena") — verified live 2026-10-01.** `price.actionPrice` is `null` or
+an object:
+
+```json
+"actionPrice": { "price": "490.00", "fromDate": null, "toDate": null }          // BAL0001M
+"actionPrice": { "price": "620.00", "fromDate": "2025-11-18", "toDate": "2025-12-23" } // BAL0007M
+```
+
+- `price` has the same string format and `includingVat` meaning as `price.price`.
+- `fromDate` / `toDate` are `yyyy-MM-dd` or `null`; `null` means that bound is open.
+- **Expired actions stay in the list.** ~40 BAL* sets still carry 2025-11-18..2025-12-23
+  actions; the shop ignores them. An action with both dates `null` (BAL0001M) **is** running —
+  the shop sells at 490, not 539. Checked against the live shop: every visible product shows
+  `price.price` except BAL0001M, which shows its open-ended action price.
+- Some stale actions are *above* the regular price (BAL0003M: 570 vs 619). Irrelevant while
+  they are expired; the rule below does not special-case them.
+
+**Effective selling price rule** (`ProductPriceEshop.FromPriceList`): the action price applies
+when `actionPrice.price > 0`, `fromDate` is null or ≤ today, and `toDate` is null or ≥ today;
+otherwise `price.price` applies. "Today" is the Europe/Prague date. **Both bounds are treated
+as inclusive days** — an assumption: Shoptet does not document whether the action still runs on
+`toDate`. An action whose price or dates cannot be parsed is dropped (logged as a warning) so a
+garbled window never becomes an open-ended discount.
+
+Who uses which price:
+- **Catalog** (`ShoptetEshopPriceClient` → `ProductPriceEshop.PriceWithVat/PriceWithoutVat`) uses
+  the **effective** price — margins M0–M3, analytics, picking lists and MCP tools see what the
+  customer actually pays. `RegularPriceWithVat`, `ActionPriceWithVat`, `ActionFrom`,
+  `ActionUntil`, `IsInAction` carry the rest. Evaluated when the snapshot is taken (every 30
+  min), so an action boundary at midnight is picked up within one refresh.
+- **Heblo-as-master price sync** (`GetPricesWithVatAsync`, `PriceComparisonService`) compares
+  the **regular** `price.price` only — an action is not drift against the master price.
 
 **Filtering:** `?code=MAS001180` (singular) works and returns `totalCount: 1`. `codes=` is
 rejected: `{"errorCode":"invalid-parameter","message":"Unsupported query parameters found: codes"}`.
@@ -1436,3 +1955,30 @@ failed 3 hours after creation and emits **no** `job:finished` webhook.
 **Why Heblo uses per-item PATCH, not batch:** the price sync pushes only *changed*
 prices — a handful per run — so the batch endpoint's inbound-webhook dependency buys
 nothing. Batch remains the option if a bulk repricing is ever needed.
+
+## Product images API (verified 2026-11-01 on production)
+
+Used for the 2026-11-02 label photo swap (64 products). Gallery path segment is `shop`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/api/products/{guid}?include=images` | `images[]`: `name` (e.g. `66-7.jpg`), `priority`, `description`, `seoName`, `isMainImage`; `variants[].image` = image `name` |
+| `POST` | `/api/products/{guid}/images/shop` | **Async**, body `{"data":{"images":[{"sourceUrl","priority","description"}]}}`. Upload is by **public URL** only (SAS link works); max 100 per call. Returns `202 {data:{jobId}}`; poll `GET /api/system/jobs/{jobId}` until `status` is `completed`. New images get new names (`66.jpg`, `66-1.jpg`, …) |
+| `PATCH` | `/api/products/{guid}/images/shop` | Sync. `{"data":{"images":[{"name","priority"}]}}`. The image with `priority` 1 becomes `isMainImage` |
+| `PATCH` | `/api/products/{guid}` | `{"data":{"variants":[{"code","image":"<image name>"}]}}` re-points a variant's photo; the image must already exist on the product. Send only `code` + `image` |
+| `DELETE` | `/api/products/{guid}/images/shop/{name}` | `409` if a variant still uses the image (unless `removeReference=true`, which clears the variant's photo — do not use) |
+| `PATCH` | `/api/products/{guid}/images/shop/source` | Async; replaces an image's file in place keeping its name (not used) |
+
+**Requires a registered `job:finished` webhook.** Without one, `POST …/images/shop` returns `403 required-webhook-registration` and nothing is queued (same restriction as §3.11 and the async note in the price-list section). The webhook only has to *exist*; the job result can be read by polling. For the swap a placeholder `POST /api/webhooks` registration (`event: job:finished`, any URL) was used and deleted afterwards (`DELETE /api/webhooks/{id}`).
+
+**Variant photos follow the main image.** When a product's main image changes, Shoptet itself moves variants that used the *old* main image onto the *new* main image, even if the request never touched them. If such variants must keep their old photo, PATCH them back before deleting the old image.
+
+**Original files** (for backups) are served unsigned at `https://cdn.myshoptet.com/usr/<domain>/user/shop/orig/<seoName>`; the `cdnName` values are resized (1024 px) copies.
+
+**Safe per-product order:** upload new → set priorities (new main = 1) → re-point variants → verify → delete old images. A rollback script restores `priority` and variant `image` values from a backup manifest.
+
+### Product visibility (verified 2026-11-01 on production, read; write documented before first use)
+
+- `GET /api/products` (list) and `GET /api/products/{guid}` both return `visibility`. Values seen on the live store: `visible`, `hidden`. The list response has no variant `code`; codes only come from the product detail (`variants[].code`).
+- Write: `PATCH /api/products/{guid}` with body `{"data":{"visibility":"visible"|"hidden"}}` (same endpoint the variant `image` re-point uses; send only the field you change). Re-read the product afterwards to confirm.
+- Double-shot sets are two products per size family: the **V** product (customer-facing, variants `SAxxx005V/030V/100V`) and one **S** product per size (`SAxxx005S`, `…030S`, `…100S`, composition / price and stock sync, must stay hidden).
