@@ -260,8 +260,10 @@ test.describe('Recurring Jobs Management', () => {
     // Wait for table to load
     await page.waitForSelector('[data-testid="recurring-job-row"]', { timeout: 10000 });
 
-    // Get all cron expression cells
-    const cronCells = page.locator('[data-testid="recurring-job-row"] td:nth-child(3)');
+    // Read only the cron expression span (the cell also contains sr-only description text)
+    const cronCells = page.locator(
+      '[data-testid="recurring-job-row"] [data-testid="recurring-job-cron-expression"]'
+    );
     const cronExpressions = await cronCells.allTextContents();
 
     // Verify all cron expressions are valid (match cron format pattern)
