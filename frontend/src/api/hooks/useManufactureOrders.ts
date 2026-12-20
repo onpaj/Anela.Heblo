@@ -136,7 +136,7 @@ const useUpdateManufactureOrderMutation = () => {
   });
 };
 
-const useUpdateManufactureOrderStatusMutation = () => {
+export const useUpdateManufactureOrderStatusMutation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({

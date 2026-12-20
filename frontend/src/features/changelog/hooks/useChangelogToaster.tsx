@@ -18,7 +18,7 @@ import {
 /**
  * Hook for managing changelog toaster state and behavior
  */
-function useChangelogToaster(): UseChangelogToasterReturn {
+export function useChangelogToaster(): UseChangelogToasterReturn {
   const [toaster, setToaster] = useState<ToasterState>({
     isVisible: false,
     isAutoHiding: false,
