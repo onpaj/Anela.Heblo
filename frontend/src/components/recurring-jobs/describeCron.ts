@@ -4,7 +4,7 @@ const INVALID_CRON_TEXT = 'Neplatný výraz CRON';
 // The backend parses CRON with NCrontab's default format, which accepts exactly 5 fields.
 const SUPPORTED_FIELD_COUNT = 5;
 
-export interface CronDescription {
+interface CronDescription {
   isValid: boolean;
   text: string;
 }
