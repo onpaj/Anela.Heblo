@@ -12,7 +12,7 @@ owns:
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Sales/FlexiCatalogSetPartsClient.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Sales/FlexiCatalogSalesClient.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Sales/CatalogSalesFlexiDto.cs
-verified_at: "4cf2f65a9"
+verified_at: "1c42264db"
 related: [calc-margins, feed-stock-up]
 ---
 
