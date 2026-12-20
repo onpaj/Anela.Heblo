@@ -17,6 +17,7 @@ using Anela.Heblo.Domain.Features.ProductPricing;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Anela.Heblo.Adapters.Shoptet.Tests.Unit;
@@ -197,6 +198,45 @@ public class ShoptetRateLimitingTests
 
         await act.Should().ThrowAsync<HttpRequestException>();
         calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Retry_clamps_an_excessive_Retry_After_header_to_the_maximum_backoff()
+    {
+        // Thufir question: does the retry itself cap a huge Retry-After, not only the throttle penalty?
+        var logs = new CapturingLoggerProvider();
+        var services = new ServiceCollection();
+        services.AddLogging(b => b.AddProvider(logs));
+        services.AddShoptetApiAdapter(BuildConfiguration());
+        services.AddHttpClient<IShipmentClient, ShoptetShipmentClient>()
+            .ConfigurePrimaryHttpMessageHandler(() => new StubHandler(
+                (_, _) => Task.FromResult(TooManyRequests(TimeSpan.FromHours(1)))));
+        var client = services.BuildServiceProvider().GetRequiredService<IShipmentClient>();
+
+        // Cancel as soon as the first retry is scheduled; we only need the delay it chose.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try { await client.HasDeliveredShipmentAsync("126023081", cts.Token); }
+        catch (Exception) { /* cancelled while waiting for the scheduled retry */ }
+
+        var delayMs = logs.Messages.Single(m => m.Contains("Retry 1 of")).Split("in ").Last().Split(' ')[0];
+        int.Parse(delayMs).Should().BeLessThanOrEqualTo((int)ShoptetApiThrottleHandler.MaxBackoff.TotalMilliseconds);
+    }
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        public List<string> Messages { get; } = new();
+        public ILogger CreateLogger(string categoryName) => new Capture(this, categoryName);
+        public void Dispose() { }
+
+        private sealed class Capture(CapturingLoggerProvider owner, string category) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> f)
+            {
+                if (category == "ShoptetRateLimitResilience") lock (owner.Messages) owner.Messages.Add(f(state, ex));
+            }
+        }
     }
 
     /// <summary>

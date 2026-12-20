@@ -241,7 +241,15 @@ public static class ShoptetApiAdapterServiceCollectionExtensions
                 UseJitter = true,
                 Delay = TimeSpan.FromSeconds(1),
                 MaxDelay = ShoptetApiThrottleHandler.MaxBackoff,
-                ShouldRetryAfterHeader = true,
+                // Not ShouldRetryAfterHeader: that honours an arbitrarily large Retry-After and ignores MaxDelay.
+                // Clamp it to MaxBackoff the same way the shared throttle does; no header -> exponential back-off.
+                DelayGenerator = args =>
+                {
+                    var retryAfter = args.Outcome.Result?.Headers.RetryAfter;
+                    return new ValueTask<TimeSpan?>(retryAfter is null
+                        ? null
+                        : ShoptetApiThrottleHandler.GetBackoff(retryAfter, DateTimeOffset.UtcNow));
+                },
                 ShouldHandle = args => ValueTask.FromResult(IsShoptetRateLimited(args.Outcome)),
                 OnRetry = args =>
                 {
