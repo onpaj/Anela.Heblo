@@ -1,4 +1,4 @@
-"""Tests for refresh.py. Run: python3 -m unittest tools/staging-refresh/test_refresh.py
+"""Tests for refresh.py. Run: python3 -m unittest scripts/staging-refresh/test_refresh.py
 
 Pure tests always run. DB tests run only when PG_TEST_HOST/PORT/USER/PASSWORD are set and point
 to a throw-away Postgres containing databases Heblo_V3 and Heblo_TST (never a real environment).

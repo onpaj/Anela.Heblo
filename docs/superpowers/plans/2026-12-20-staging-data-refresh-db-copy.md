@@ -3,7 +3,7 @@
 Issue: onpaj/Anela.Heblo#4738. Paperclip task ANE-378.
 
 ## Decisions (recorded where the spec left room)
-- Implementation is Python (`tools/staging-refresh/refresh.py`, psycopg 3 + PyYAML) run from GitHub Actions; Python is already used in repo tooling and COPY streaming between two servers needs no extra infra.
+- Implementation is Python (`scripts/staging-refresh/refresh.py`, psycopg 3 + PyYAML) run from GitHub Actions; Python is already used in repo tooling and COPY streaming between two servers needs no extra infra.
 - `tables.yml` lists every table explicitly (reviewable); only `OpenIddict*` is a prefix pattern (not in the EF model). Spec wildcards (`Smartsupp*`, `Overtime*`, `PackingMaterial*`, `Ad*`...) were expanded against the EF model snapshot.
 - Tables not named in the spec were classified from their columns: copy = `Lots`, `GiftSettings`, `LeafletChunks` (FK to `LeafletDocuments`); personal = `Journal*` (free text), `MindMap*` (from transcripts), `BankImportStates`, `DeletedPlaudRecordings` (e-mails), `LeafletGenerations` (user ids, feedback); ignore = `Articles*`, `ImportedMarketingTransactions`, `PricingScenario*`, `PrinterMediaStates`, `ProductRecommendations`.
 - `TRUNCATE` without `CASCADE` (a hidden FK would otherwise wipe other tables); abort instead.
