@@ -5,7 +5,7 @@ namespace Anela.Heblo.Application.Features.Catalog.Inventory.UseCases.ListLots;
 
 public class ListLotsResponse : BaseResponse
 {
-    public List<LotDto> Lots { get; set; } = new();
+    public List<InventoryLotDto> Lots { get; set; } = new();
     public int TotalCount { get; set; }
     public int PageNumber { get; set; }
     public int PageSize { get; set; }

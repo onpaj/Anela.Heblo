@@ -29718,7 +29718,7 @@ export interface IGetManufactureLogResponse extends IBaseResponse {
 }
 
 export class ListLotsResponse extends BaseResponse implements IListLotsResponse {
-    lots?: LotDto2[];
+    lots?: InventoryLotDto[];
     totalCount?: number;
     pageNumber?: number;
     pageSize?: number;
@@ -29733,7 +29733,7 @@ export class ListLotsResponse extends BaseResponse implements IListLotsResponse 
             if (Array.isArray(_data["lots"])) {
                 this.lots = [] as any;
                 for (let item of _data["lots"])
-                    this.lots!.push(LotDto2.fromJS(item));
+                    this.lots!.push(InventoryLotDto.fromJS(item));
             }
             this.totalCount = _data["totalCount"];
             this.pageNumber = _data["pageNumber"];
@@ -29764,13 +29764,13 @@ export class ListLotsResponse extends BaseResponse implements IListLotsResponse 
 }
 
 export interface IListLotsResponse extends IBaseResponse {
-    lots?: LotDto2[];
+    lots?: InventoryLotDto[];
     totalCount?: number;
     pageNumber?: number;
     pageSize?: number;
 }
 
-export class LotDto2 implements ILotDto2 {
+export class InventoryLotDto implements IInventoryLotDto {
     id?: number;
     materialCode?: string;
     lotCode?: string;
@@ -29782,7 +29782,7 @@ export class LotDto2 implements ILotDto2 {
     updatedAt?: Date | undefined;
     updatedBy?: string | undefined;
 
-    constructor(data?: ILotDto2) {
+    constructor(data?: IInventoryLotDto) {
         if (data) {
             for (var property in data) {
                 if (data.hasOwnProperty(property))
@@ -29806,9 +29806,9 @@ export class LotDto2 implements ILotDto2 {
         }
     }
 
-    static fromJS(data: any): LotDto2 {
+    static fromJS(data: any): InventoryLotDto {
         data = typeof data === 'object' ? data : {};
-        let result = new LotDto2();
+        let result = new InventoryLotDto();
         result.init(data);
         return result;
     }
@@ -29829,7 +29829,7 @@ export class LotDto2 implements ILotDto2 {
     }
 }
 
-export interface ILotDto2 {
+export interface IInventoryLotDto {
     id?: number;
     materialCode?: string;
     lotCode?: string;
@@ -29843,7 +29843,7 @@ export interface ILotDto2 {
 }
 
 export class GetLotResponse extends BaseResponse implements IGetLotResponse {
-    lot?: LotDto2;
+    lot?: InventoryLotDto;
     containers?: MaterialContainerDto[];
 
     constructor(data?: IGetLotResponse) {
@@ -29853,7 +29853,7 @@ export class GetLotResponse extends BaseResponse implements IGetLotResponse {
     override init(_data?: any) {
         super.init(_data);
         if (_data) {
-            this.lot = _data["lot"] ? LotDto2.fromJS(_data["lot"]) : <any>undefined;
+            this.lot = _data["lot"] ? InventoryLotDto.fromJS(_data["lot"]) : <any>undefined;
             if (Array.isArray(_data["containers"])) {
                 this.containers = [] as any;
                 for (let item of _data["containers"])
@@ -29883,7 +29883,7 @@ export class GetLotResponse extends BaseResponse implements IGetLotResponse {
 }
 
 export interface IGetLotResponse extends IBaseResponse {
-    lot?: LotDto2;
+    lot?: InventoryLotDto;
     containers?: MaterialContainerDto[];
 }
 
@@ -29960,7 +29960,7 @@ export interface IMaterialContainerDto {
 }
 
 export class CreateLotResponse extends BaseResponse implements ICreateLotResponse {
-    lot?: LotDto2;
+    lot?: InventoryLotDto;
 
     constructor(data?: ICreateLotResponse) {
         super(data);
@@ -29969,7 +29969,7 @@ export class CreateLotResponse extends BaseResponse implements ICreateLotRespons
     override init(_data?: any) {
         super.init(_data);
         if (_data) {
-            this.lot = _data["lot"] ? LotDto2.fromJS(_data["lot"]) : <any>undefined;
+            this.lot = _data["lot"] ? InventoryLotDto.fromJS(_data["lot"]) : <any>undefined;
         }
     }
 
@@ -29989,7 +29989,7 @@ export class CreateLotResponse extends BaseResponse implements ICreateLotRespons
 }
 
 export interface ICreateLotResponse extends IBaseResponse {
-    lot?: LotDto2;
+    lot?: InventoryLotDto;
 }
 
 export class CreateLotRequest implements ICreateLotRequest {
@@ -30045,7 +30045,7 @@ export interface ICreateLotRequest {
 }
 
 export class UpdateLotResponse extends BaseResponse implements IUpdateLotResponse {
-    lot?: LotDto2;
+    lot?: InventoryLotDto;
 
     constructor(data?: IUpdateLotResponse) {
         super(data);
@@ -30054,7 +30054,7 @@ export class UpdateLotResponse extends BaseResponse implements IUpdateLotRespons
     override init(_data?: any) {
         super.init(_data);
         if (_data) {
-            this.lot = _data["lot"] ? LotDto2.fromJS(_data["lot"]) : <any>undefined;
+            this.lot = _data["lot"] ? InventoryLotDto.fromJS(_data["lot"]) : <any>undefined;
         }
     }
 
@@ -30074,7 +30074,7 @@ export class UpdateLotResponse extends BaseResponse implements IUpdateLotRespons
 }
 
 export interface IUpdateLotResponse extends IBaseResponse {
-    lot?: LotDto2;
+    lot?: InventoryLotDto;
 }
 
 export class UpdateLotRequest implements IUpdateLotRequest {

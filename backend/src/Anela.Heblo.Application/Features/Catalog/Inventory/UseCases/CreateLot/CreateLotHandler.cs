@@ -63,7 +63,7 @@ public class CreateLotHandler : IRequestHandler<CreateLotRequest, CreateLotRespo
         return new CreateLotResponse { Lot = MapToDto(lot) };
     }
 
-    internal static LotDto MapToDto(Lot lot) => new()
+    internal static InventoryLotDto MapToDto(Lot lot) => new()
     {
         Id = lot.Id,
         MaterialCode = lot.MaterialCode,
