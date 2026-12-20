@@ -5,7 +5,7 @@ namespace Anela.Heblo.Application.Features.Catalog.Inventory.UseCases.CreateLot;
 
 public class CreateLotResponse : BaseResponse
 {
-    public LotDto Lot { get; set; } = null!;
+    public InventoryLotDto Lot { get; set; } = null!;
 
     public CreateLotResponse() : base() { }
 

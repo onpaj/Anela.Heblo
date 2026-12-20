@@ -5,7 +5,7 @@ namespace Anela.Heblo.Application.Features.Catalog.Inventory.UseCases.UpdateLot;
 
 public class UpdateLotResponse : BaseResponse
 {
-    public LotDto Lot { get; set; } = null!;
+    public InventoryLotDto Lot { get; set; } = null!;
 
     public UpdateLotResponse() : base() { }
 

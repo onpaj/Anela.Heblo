@@ -1,6 +1,6 @@
 namespace Anela.Heblo.Application.Features.Catalog.Inventory.Contracts;
 
-public class LotDto
+public class InventoryLotDto
 {
     public int Id { get; set; }
     public string MaterialCode { get; set; } = null!;
