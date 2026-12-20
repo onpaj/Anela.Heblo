@@ -11,7 +11,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/Manufacture/ManufactureOrderConditionsReading.cs
   - backend/src/Anela.Heblo.Persistence/Manufacture/ManufactureOrderConditionsReadingConfiguration.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.HomeAssistant/**
-verified_at: "d2d438ec3"
+verified_at: "91ca3507d"
 related:
   - flow-manufacture-order
   - flow-manufacture-pdfs
