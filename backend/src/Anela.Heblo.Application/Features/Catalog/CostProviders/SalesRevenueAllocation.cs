@@ -25,6 +25,10 @@ internal static class SalesRevenueAllocation
     // within the window lands on a floating-point residual instead of an exact zero. Dividing its
     // revenue by 5e-17 pieces once produced a cost of 2,1e17 Kc per piece, so anything under a
     // thousandth of a piece counts as no quantity at all.
+    //
+    // Known limit: the threshold does not catch a legitimately small net quantity (e.g. partial
+    // return netting) whose revenue does not net proportionally - such a product still gets an
+    // inflated revenue per piece. Fixing that needs a deliberate sanity cap, not a lower threshold.
     private const double MinimumAllocatablePieces = 0.001;
 
     /// <summary>
