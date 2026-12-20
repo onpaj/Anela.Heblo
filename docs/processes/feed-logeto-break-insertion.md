@@ -16,7 +16,7 @@ owns:
   - backend/src/Anela.Heblo.API/Controllers/AttendanceController.cs
   - backend/src/Anela.Heblo.Domain/Features/Attendance/*.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Logeto/**
-verified_at: "5e993f9e2"
+verified_at: "91ca3507d"
 related:
   - feed-logeto-absence-hours
   - calc-overtime

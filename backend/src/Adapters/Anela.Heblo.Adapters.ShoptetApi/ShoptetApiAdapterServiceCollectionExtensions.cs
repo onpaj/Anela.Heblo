@@ -48,24 +48,31 @@ public static class ShoptetApiAdapterServiceCollectionExtensions
         services.AddOptions<ShoptetApiSettings>()
             .Bind(configuration.GetSection(ShoptetApiSettings.ConfigurationKey));
 
+        // One pacer for the whole token (#4545): interactive packing calls and background scans
+        // must share the Shoptet rate-limit budget, and a 429 on any of them backs all of them off.
+        services.TryAddShoptetApiThrottle(configuration);
+        services.TryAddTransient<ShoptetApiThrottleHandler>();
+
         services.AddHttpClient<ShoptetOrderClient>((sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<ShoptetApiSettings>>().Value;
             client.BaseAddress = new Uri(settings.BaseUrl);
             client.DefaultRequestHeaders.Add("Shoptet-Private-API-Token", settings.ApiToken);
-        });
+        })
+        .AddShoptetRateLimiting("shoptet-orders");
         services.AddTransient<IEshopOrderClient>(sp => sp.GetRequiredService<ShoptetOrderClient>());
         services.AddTransient<IShoptetOrderTestClient>(sp => sp.GetRequiredService<ShoptetOrderClient>());
         services.AddTransient<IShoptetExpeditionOrderSource>(sp => sp.GetRequiredService<ShoptetOrderClient>());
 
-        services.AddHttpClient<IEshopStockClient, ShoptetStockClient>((sp, client) =>
+        var stockClient = services.AddHttpClient<IEshopStockClient, ShoptetStockClient>((sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<ShoptetApiSettings>>().Value;
             client.BaseAddress = new Uri(settings.BaseUrl);
             client.DefaultRequestHeaders.Add("Shoptet-Private-API-Token", settings.ApiToken);
             client.Timeout = Timeout.InfiniteTimeSpan;
-        })
-        .AddResilienceHandler("shoptet-stock", (builder, context) =>
+        });
+
+        stockClient.AddResilienceHandler("shoptet-stock", (builder, context) =>
         {
             var opts = context.ServiceProvider.GetRequiredService<IOptions<ShoptetStockClientOptions>>().Value;
             var logger = context.ServiceProvider.GetRequiredService<ILoggerFactory>()
@@ -102,14 +109,18 @@ public static class ShoptetApiAdapterServiceCollectionExtensions
                 .AddTimeout(TimeSpan.FromSeconds(opts.TimeoutSeconds));
         });
 
-        services.AddHttpClient<IEshopProductClient, ShoptetProductClient>((sp, client) =>
+        // Inner: paces every retry attempt on the shared Shoptet budget.
+        stockClient.AddHttpMessageHandler<ShoptetApiThrottleHandler>();
+
+        var productClient = services.AddHttpClient<IEshopProductClient, ShoptetProductClient>((sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<ShoptetApiSettings>>().Value;
             client.BaseAddress = new Uri(settings.BaseUrl);
             client.DefaultRequestHeaders.Add("Shoptet-Private-API-Token", settings.ApiToken);
             client.Timeout = Timeout.InfiniteTimeSpan;
-        })
-        .AddResilienceHandler("shoptet-products", (builder, context) =>
+        });
+
+        productClient.AddResilienceHandler("shoptet-products", (builder, context) =>
         {
             var opts = context.ServiceProvider.GetRequiredService<IOptions<ShoptetProductClientOptions>>().Value;
             var logger = context.ServiceProvider.GetRequiredService<ILoggerFactory>()
@@ -148,19 +159,24 @@ public static class ShoptetApiAdapterServiceCollectionExtensions
                 .AddTimeout(TimeSpan.FromSeconds(opts.TimeoutSeconds));
         });
 
+        // Inner: paces every retry attempt on the shared Shoptet budget.
+        productClient.AddHttpMessageHandler<ShoptetApiThrottleHandler>();
+
         services.AddHttpClient<IShoptetInvoiceClient, ShoptetInvoiceClient>((sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<ShoptetApiSettings>>().Value;
             client.BaseAddress = new Uri(settings.BaseUrl);
             client.DefaultRequestHeaders.Add("Shoptet-Private-API-Token", settings.ApiToken);
-        });
+        })
+        .AddShoptetRateLimiting("shoptet-invoices");
 
         services.AddHttpClient<IShipmentClient, ShoptetShipmentClient>((sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<ShoptetApiSettings>>().Value;
             client.BaseAddress = new Uri(settings.BaseUrl);
             client.DefaultRequestHeaders.Add("Shoptet-Private-API-Token", settings.ApiToken);
-        });
+        })
+        .AddShoptetRateLimiting("shoptet-shipments");
 
         // Customer-care order lookups (MCP FindCustomerOrders / GetCustomerOrder) — GET-only client.
         services.AddHttpClient<ICustomerOrderSource, ShoptetCustomerOrderSource>((sp, client) =>
@@ -175,14 +191,16 @@ public static class ShoptetApiAdapterServiceCollectionExtensions
             var settings = sp.GetRequiredService<IOptions<ShoptetApiSettings>>().Value;
             client.BaseAddress = new Uri(settings.BaseUrl);
             client.DefaultRequestHeaders.Add("Shoptet-Private-API-Token", settings.ApiToken);
-        });
+        })
+        .AddShoptetRateLimiting("shoptet-customers");
 
         services.AddHttpClient<IEshopPriceListClient, ShoptetPriceListClient>((sp, client) =>
         {
             var settings = sp.GetRequiredService<IOptions<ShoptetApiSettings>>().Value;
             client.BaseAddress = new Uri(settings.BaseUrl);
             client.DefaultRequestHeaders.Add("Shoptet-Private-API-Token", settings.ApiToken);
-        });
+        })
+        .AddShoptetRateLimiting("shoptet-pricelists");
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IProductPriceEshopClient, ShoptetEshopPriceClient>();
@@ -211,4 +229,60 @@ public static class ShoptetApiAdapterServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// Shares the process-wide <see cref="ShoptetApiThrottle"/> and retries Shoptet's
+    /// <c>429 too-many-requests</c> honouring <c>Retry-After</c> (#4545). Only 429 is retried: Shoptet
+    /// rejects a rate-limited request before processing it, so replaying a POST/PATCH is safe, while
+    /// 5xx and network failures keep surfacing as before (a write may already have landed).
+    /// </summary>
+    private static IHttpClientBuilder AddShoptetRateLimiting(this IHttpClientBuilder builder, string name)
+    {
+        // Outer: 429 retry. Inner (added after): throttle, so every attempt waits for a shared slot.
+        builder.AddResilienceHandler(name, (pipeline, context) =>
+        {
+            var logger = context.ServiceProvider.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("ShoptetRateLimitResilience");
+
+            pipeline.AddRetry(new HttpRetryStrategyOptions
+            {
+                MaxRetryAttempts = ShoptetRateLimitMaxRetryAttempts,
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = true,
+                Delay = TimeSpan.FromSeconds(1),
+                MaxDelay = ShoptetApiThrottleHandler.MaxBackoff,
+                // Not ShouldRetryAfterHeader: that honours an arbitrarily large Retry-After and ignores MaxDelay.
+                // Clamp it to MaxBackoff the same way the shared throttle does; no header -> exponential back-off.
+                DelayGenerator = args =>
+                {
+                    var retryAfter = args.Outcome.Result?.Headers.RetryAfter;
+                    return new ValueTask<TimeSpan?>(retryAfter is null
+                        ? null
+                        : ShoptetApiThrottleHandler.GetBackoff(retryAfter, DateTimeOffset.UtcNow));
+                },
+                ShouldHandle = args => ValueTask.FromResult(IsShoptetRateLimited(args.Outcome)),
+                OnRetry = args =>
+                {
+                    var request = args.Outcome.Result?.RequestMessage;
+                    logger.LogWarning(
+                        "Shoptet rate-limited {Client} {Method} {Path}. Retry {AttemptNumber} of {MaxAttempts} in {DelayMs} ms",
+                        name,
+                        request?.Method.Method,
+                        request?.RequestUri?.AbsolutePath,
+                        args.AttemptNumber + 1,
+                        ShoptetRateLimitMaxRetryAttempts,
+                        (int)args.RetryDelay.TotalMilliseconds);
+                    return ValueTask.CompletedTask;
+                },
+            });
+        });
+
+        return builder.AddHttpMessageHandler<ShoptetApiThrottleHandler>();
+    }
+
+    /// <summary>Retries after a 429 before giving up and letting the caller surface it.</summary>
+    private const int ShoptetRateLimitMaxRetryAttempts = 3;
+
+    private static bool IsShoptetRateLimited(Outcome<HttpResponseMessage> outcome) =>
+        outcome.Result?.StatusCode == System.Net.HttpStatusCode.TooManyRequests;
 }
