@@ -13,7 +13,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/Catalog/ConsumedMaterials/**
   - backend/src/Anela.Heblo.Domain/Features/Catalog/ManufactureHistory/**
   - backend/src/Anela.Heblo.Application/Common/DataSourceOptions.cs
-verified_at: "5e993f9e2"
+verified_at: "1c42264db"
 related: [calc-catalog-merge, calc-bundle-sales-expansion, calc-margins]
 ---
 
