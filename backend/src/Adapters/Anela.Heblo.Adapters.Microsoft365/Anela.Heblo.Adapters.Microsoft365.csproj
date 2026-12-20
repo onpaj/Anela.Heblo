@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Graph" Version="5.92.0" />
-    <PackageReference Include="Microsoft.Identity.Web" Version="3.14.1" />
+    <PackageReference Include="Microsoft.Identity.Web" Version="3.16.0" />
   </ItemGroup>
 
   <ItemGroup>

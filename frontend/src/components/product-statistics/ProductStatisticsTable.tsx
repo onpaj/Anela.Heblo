@@ -2,7 +2,7 @@ import React from "react";
 import { ProductStatisticsSeries } from "./ProductStatisticsChart";
 import { buildMatrix } from "./productStatisticsMatrix";
 
-export interface ProductStatisticsTableProps {
+interface ProductStatisticsTableProps {
   months: string[];
   series: ProductStatisticsSeries[];
 }
