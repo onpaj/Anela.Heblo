@@ -15,7 +15,7 @@ import { MAX_SELECTED_PRODUCTS, SelectedProduct } from "./productSelection";
 export { MAX_SELECTED_PRODUCTS };
 export type { SelectedProduct };
 
-export interface ProductStatisticsFilterProps {
+interface ProductStatisticsFilterProps {
   selectedProducts: SelectedProduct[];
   onProductsChange: (products: SelectedProduct[]) => void;
   dateFrom: string;

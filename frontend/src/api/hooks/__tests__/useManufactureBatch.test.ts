@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useManufactureBatch } from "../useManufactureBatch";
 

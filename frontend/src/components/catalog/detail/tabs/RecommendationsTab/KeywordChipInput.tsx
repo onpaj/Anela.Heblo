@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { useRecommendationKeywords } from "../../../../../api/hooks/useProductRecommendations";
 
-export const MAX_KEYWORDS = 20;
+const MAX_KEYWORDS = 20;
 const MAX_KEYWORD_LENGTH = 50;
 const SEARCH_DEBOUNCE_MS = 250;
 const INPUT_ID = "recommendation-keywords";

@@ -12,7 +12,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/Catalog/MarginLevel.cs
   - backend/src/Anela.Heblo.Application/Features/Catalog/CatalogRepository.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Accounting/Ledger/LedgerService.cs
-verified_at: "e605593b0"
+verified_at: "c379d269c"
 related: [calc-bundle-sales-expansion]
 ---
 
@@ -114,7 +114,7 @@ Cost-bearing = `ProductType.Product` or `ProductType.Set` only. SemiProduct, Goo
 get M1 = 0. A product with no receipt in the window gets M1 = 0. The value is flat across months.
 If Σ points = 0 every product gets 0 and a warning is logged.
 
-**M2 and M3 — revenue allocation** (`SalesRevenueAllocation`, shared by both):
+**M2 and M3 — revenue allocation** (`SalesRevenueAllocation.Allocate`, the single entry point shared by both):
 ```
 rate         = pool / Σ allocatable revenue of all products in window
 M2|M3 piece  = rate × (product revenue in window / product pieces in window)

@@ -1,4 +1,4 @@
-export type TransportBoxEditableField = "items" | "notes" | "boxNumber";
+type TransportBoxEditableField = "items" | "notes" | "boxNumber";
 
 // Check if form fields should be editable for the given box state
 export const isFormEditable = (

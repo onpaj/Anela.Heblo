@@ -2,13 +2,13 @@
  * Product family = the first 6 characters of the product code. Mirrors
  * `CatalogAggregate.ProductFamily` in the backend; keep both in sync.
  */
-export const PRODUCT_FAMILY_CODE_LENGTH = 6;
+const PRODUCT_FAMILY_CODE_LENGTH = 6;
 
 export function getProductFamily(productCode: string): string {
   return productCode.slice(0, PRODUCT_FAMILY_CODE_LENGTH);
 }
 
-export interface ProductFamilyGroup<T extends { productCode: string }> {
+interface ProductFamilyGroup<T extends { productCode: string }> {
   family: string;
   items: T[];
 }
