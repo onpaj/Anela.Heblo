@@ -164,7 +164,7 @@ runtime in the admin UI (table `FeatureFlagOverrides`).
 - With the flag on, each picking-list print runs a sweep first (extra Shoptet calls: one stock-supplies
   download, one list call per V code, one detail call per eligible candidate order), capped at
   60 s. A print that hits the cap can still show V lines that the sweep did not reach.
-- A listing call that fails (429/5xx; the order client has no retry) hides that V code's orders
+- A listing call that still fails after the order client's retries (a 429 is retried up to the configured attempts, each attempt paced on the shared Shoptet throttle; 5xx is not retried) hides that V code's orders
   for the run; the summary's failed-listings count and Warning level surface it.
 - A missing S set surfaces as a logged 422 and the V line stays; nothing is written for it.
 - The suppress query parameters come from the Shoptet OpenAPI spec and were not exercised on a

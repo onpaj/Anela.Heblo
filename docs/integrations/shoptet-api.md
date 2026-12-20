@@ -455,6 +455,18 @@ A long-running reader should stay at or below ~4 req/s sequentially and back off
 429. The token is shared with Heblo's packing and expedition flows, so a bulk read during business
 hours eats into the same budget as the people in the warehouse.
 
+**How Heblo handles it (#4545).** Every Shoptet REST adapter client (orders, shipments, stock,
+products, invoices, customers, price lists) and the `shoptet_raw` sync queue on one process-wide
+`ShoptetApiThrottle` (`ShoptetOrdersSync:RequestsPerSecond`, default 3). A 429 pushes that shared
+throttle out, so every caller backs off together. The clients without their own resilience handler
+retry **429 only**, up to 3 times. Shoptet rejects a rate-limited request without processing it, so
+re-sending a POST or PATCH is safe there. A `Retry-After` header is honoured (capped at 30 s) when
+present. Whether Shoptet actually sends `Retry-After` on 429 has **not been observed yet**; without
+it the retry uses exponential back-off from 1 s, and the throttle backs off 2 s. Observed
+2026-10-21 08:19–08:35 UTC: 15 × 429 from a burst that included a per-product
+`GET /api/orders?productCode=…&creationTimeFrom=…` scan. Before this change those 429s failed 7
+packing requests with 500/503.
+
 ### 3.15 GET /api/customers — actual response shape
 
 §4.2 described this as speculative. Verified 2026-09-22:
