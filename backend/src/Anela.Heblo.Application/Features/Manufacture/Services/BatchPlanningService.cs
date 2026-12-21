@@ -321,7 +321,8 @@ public class BatchPlanningService : IBatchPlanningService
         var product = await _catalogSource.GetByIdAsync(request.ProductCode, cancellationToken);
         if (product == null)
         {
-            throw new ArgumentException($"Product with code '{request.ProductCode}' not found.");
+            return new CalculateBatchPlanResponse(ErrorCodes.ProductNotFound,
+                new Dictionary<string, string> { { "ProductCode", request.ProductCode } });
         }
 
         // Create batch plan item using common helper
@@ -368,7 +369,8 @@ public class BatchPlanningService : IBatchPlanningService
         var semiproduct = await _catalogSource.GetByIdAsync(request.ProductCode, cancellationToken);
         if (semiproduct == null)
         {
-            throw new ArgumentException($"Semiproduct with code '{request.ProductCode}' not found.");
+            return new CalculateBatchPlanResponse(ErrorCodes.SemiproductNotFound,
+                new Dictionary<string, string> { { "ProductCode", request.ProductCode } });
         }
 
         var totalAvailableVolume = request.TotalWeightToUse ?? (request.MmqMultiplier ?? 1.0) * semiproduct.MinimalManufactureQuantity;
@@ -381,7 +383,8 @@ public class BatchPlanningService : IBatchPlanningService
         var productTemplates = await _manufactureClient.FindByIngredientAsync(request.ProductCode, cancellationToken);
         if (productTemplates.Count == 0)
         {
-            throw new ArgumentException($"No products found that use semiproduct '{request.ProductCode}'.");
+            return new CalculateBatchPlanResponse(ErrorCodes.NoProductsForSemiproduct,
+                new Dictionary<string, string> { { "ProductCode", request.ProductCode } });
         }
 
         // 3. For each product, get catalog data and create batch plan items

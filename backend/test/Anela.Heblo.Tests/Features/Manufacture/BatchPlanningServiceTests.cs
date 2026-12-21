@@ -41,7 +41,7 @@ public class BatchPlanningServiceTests
     }
 
     [Fact]
-    public async Task CalculateBatchPlan_SemiproductNotFound_ThrowsArgumentException()
+    public async Task CalculateBatchPlan_SemiproductNotFound_ReturnsErrorResponse()
     {
         // Arrange
         var request = new CalculateBatchPlanRequest
@@ -54,14 +54,17 @@ public class BatchPlanningServiceTests
         _catalogRepositoryMock.Setup(x => x.GetByIdAsync("NONEXISTENT", It.IsAny<CancellationToken>()))
             .ReturnsAsync((ProductCatalogSnapshot)null);
 
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
-            _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None));
-        Assert.Contains("not found", exception.Message);
+        // Act
+        var response = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        Assert.False(response.Success);
+        Assert.Equal(ErrorCodes.SemiproductNotFound, response.ErrorCode);
+        Assert.Equal("NONEXISTENT", response.Params!["ProductCode"]);
     }
 
     [Fact]
-    public async Task CalculateBatchPlan_NoProductsUsingIngredientsFound_ThrowsArgumentException()
+    public async Task CalculateBatchPlan_NoProductsUsingIngredientsFound_ReturnsErrorResponse()
     {
         // Arrange
         var request = new CalculateBatchPlanRequest
@@ -79,10 +82,34 @@ public class BatchPlanningServiceTests
         _manufactureClientMock.Setup(x => x.FindByIngredientAsync("SEMI001", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<ManufactureTemplate>());
 
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
-            _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None));
-        Assert.Contains("No products found", exception.Message);
+        // Act
+        var response = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        // Assert
+        Assert.False(response.Success);
+        Assert.Equal(ErrorCodes.NoProductsForSemiproduct, response.ErrorCode);
+        Assert.Equal("SEMI001", response.Params!["ProductCode"]);
+    }
+
+    [Fact]
+    public async Task CalculateBatchPlan_SinglePhaseProductNotFound_ReturnsProductNotFound()
+    {
+        var request = new CalculateBatchPlanRequest
+        {
+            ProductCode = "NONEXISTENT",
+            ManufactureType = ManufactureType.SinglePhase,
+            ControlMode = BatchPlanControlMode.MmqMultiplier,
+            MmqMultiplier = 1.0
+        };
+
+        _catalogRepositoryMock.Setup(x => x.GetByIdAsync("NONEXISTENT", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ProductCatalogSnapshot)null);
+
+        var response = await _service.CalculateBatchPlan(request, DefaultRanges, CancellationToken.None);
+
+        Assert.False(response.Success);
+        Assert.Equal(ErrorCodes.ProductNotFound, response.ErrorCode);
+        Assert.Equal("NONEXISTENT", response.Params!["ProductCode"]);
     }
 
     [Fact]
