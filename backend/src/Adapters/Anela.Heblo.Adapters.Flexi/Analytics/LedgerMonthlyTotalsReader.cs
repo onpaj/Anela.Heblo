@@ -1,0 +1,44 @@
+using Anela.Heblo.Domain.Accounting.Ledger;
+using Anela.Heblo.Persistence.Analytics;
+using Microsoft.EntityFrameworkCore;
+
+namespace Anela.Heblo.Adapters.Flexi.Analytics;
+
+/// <summary>
+/// Aggregates <c>flexi_raw.ledger_entry</c> per entry date and cost centre in SQL. Class 5 = expenses,
+/// class 6 = income (Czech chart of accounts); the prefix test mirrors the live FinancialOverview formulas.
+/// </summary>
+public sealed class LedgerMonthlyTotalsReader : ILedgerMonthlyTotalsReader
+{
+    private const string ExpensePrefix = "5";
+    private const string IncomePrefix = "6";
+
+    private readonly AnalyticsDbContext _dbContext;
+
+    public LedgerMonthlyTotalsReader(AnalyticsDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public async Task<IReadOnlyList<LedgerDailyTotals>> GetDailyTotalsAsync(
+        DateOnly from,
+        DateOnly to,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.LedgerEntries
+            .AsNoTracking()
+            .Where(e => e.EntryDate >= from && e.EntryDate <= to)
+            .GroupBy(e => new { e.EntryDate, e.CostCenter })
+            .Select(g => new LedgerDailyTotals
+            {
+                Date = g.Key.EntryDate,
+                CostCenter = g.Key.CostCenter,
+                DebitClass5 = g.Sum(e => e.AccountDebit != null && e.AccountDebit.StartsWith(ExpensePrefix) ? e.Amount : 0m),
+                CreditClass5 = g.Sum(e => e.AccountCredit != null && e.AccountCredit.StartsWith(ExpensePrefix) ? e.Amount : 0m),
+                DebitClass6 = g.Sum(e => e.AccountDebit != null && e.AccountDebit.StartsWith(IncomePrefix) ? e.Amount : 0m),
+                CreditClass6 = g.Sum(e => e.AccountCredit != null && e.AccountCredit.StartsWith(IncomePrefix) ? e.Amount : 0m),
+                RowCount = g.Count(),
+            })
+            .ToListAsync(cancellationToken);
+    }
+}

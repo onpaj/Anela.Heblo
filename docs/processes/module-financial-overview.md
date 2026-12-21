@@ -4,7 +4,7 @@ kind: module
 module: financial-overview
 summary: Company-level monthly income, expenses and stock value change from the Flexi ledger, with a year-over-year comparison (Finanční přehled).
 owns: []
-verified_at: "5e993f9e2"
+verified_at: "d5389d9d3"
 related: [calc-financial-overview, calc-margins, sync-flexi-analytics]
 ---
 
@@ -35,7 +35,8 @@ It is a read-only view over Flexi accounting. It owns no data and writes nothing
 - `calc-financial-overview` — monthly income/expenses from the Flexi ledger plus stock value
   change from Flexi stock-to-date; BackgroundRefresh task
   `IFinancialAnalysisService.RefreshFinancialDataAsync` (every 4 h) warms an in-memory cache of
-  completed months, requests compute the rest live.
+  completed months. Completed months are computed from the synced ledger table `flexi_raw.ledger_entry`
+  (up to one night behind Flexi); the current month and months missing from the sync are read live.
 
 No plain CRUD actions — the module has no editable data.
 
@@ -46,9 +47,10 @@ No tables. In-process `IMemoryCache` only (24 h expiry, lost on restart):
 - `financial_last_refresh` — time of the last successful warm-up.
 
 ## External systems
+- **Synced ledger** (`flexi_raw.ledger_entry`, `sync-flexi-analytics`), read only: source of completed months.
 - **Flexi (ABRA FlexiBee)**, read only:
   - `ucetni-denik` (general ledger) via `ILedgerService` — rows with debit or credit account
-    starting `5` or `6`.
+    starting `5` or `6`; only for the current month and sync gaps.
   - `stav-skladu-k-datu` (stock to date) via `IErpStockClient` — warehouses 5 MATERIAL,
     20 POLOTOVARY, 4 ZBOZI.
   - `stredisko` (cost centres) via `IDepartmentClient` — for the filter list (UserManagement).

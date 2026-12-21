@@ -2,13 +2,15 @@
 process: calc-financial-overview
 kind: calculation
 module: financial-overview
-summary: Monthly company income, expenses and stock value change (a P&L-style view) computed live from the Flexi general ledger and stock-to-date warehouse values, with a year-over-year comparison, shown on Finanční přehled.
+summary: Monthly company income, expenses and stock value change (a P&L-style view) computed from the synced Flexi general ledger (completed months; current month live) and live stock-to-date warehouse values, with a year-over-year comparison, shown on Finanční přehled.
 owns:
   - backend/src/Anela.Heblo.Application/Features/FinancialOverview/**
   - backend/src/Anela.Heblo.Domain/Features/FinancialOverview/**
   - backend/src/Anela.Heblo.Application/Features/Catalog/Infrastructure/FinancialOverviewStockValueAdapter.cs
   - backend/src/Anela.Heblo.API/Controllers/FinancialOverviewController.cs
-verified_at: "08f8ed886"
+  - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/LedgerMonthlyTotalsReader.cs
+  - backend/src/Anela.Heblo.Domain/Accounting/Ledger/ILedgerMonthlyTotalsReader.cs
+verified_at: "d5389d9d3"
 related: [calc-margins, sync-flexi-analytics]
 ---
 
@@ -47,8 +49,16 @@ No Hangfire job. Two paths:
    where it can, otherwise queries Flexi live (rules below).
 
 ## Data flow
-Sources (both FlexiBee REST, read-only):
-- **Ledger** — `ILedgerService.GetLedgerItems` (`LedgerService`, FlexiBee `ucetni-denik` query),
+Sources:
+- **Synced ledger (completed months, #4768)** — `ILedgerMonthlyTotalsReader` (`LedgerMonthlyTotalsReader`) aggregates
+  `flexi_raw.ledger_entry` (see `sync-flexi-analytics`) in SQL per entry date and cost centre: Σ amount where debit account
+  starts `5`, credit `5`, debit `6`, credit `6`, plus a row count. Every **completed** month (before the current UTC month)
+  is computed from it, in the overview request, the comparison and the cache warm-up, with **no FlexiBee call**.
+  **Decision: completed months may lag FlexiBee by up to one night** (the sync runs 03:00 Europe/Prague; bookings made
+  or changed after that appear the next night). It exists only when `AnalyticsDatabase:ConnectionString` is configured;
+  otherwise every month is read live as before.
+- **Ledger, live (FlexiBee REST, read-only)** — used for the **current / partial month** and as the **sync-gap
+  fallback** (below). `ILedgerService.GetLedgerItems` (`LedgerService`, FlexiBee `ucetni-denik` query),
   called twice per period: once filtered on debit account prefixes `5`,`6` and once on credit
   account prefixes `5`,`6`. Each result is single-flighted and cached in `LedgerService` (6 h when the range ends before the current month, else 15 min; `FlexiLedger` config) under
   `ledger_{from}_{to}_{debit}_{credit}_{department}`.
@@ -59,8 +69,8 @@ Sources (both FlexiBee REST, read-only):
 Cache warm-up (`RefreshFinancialDataAsync`):
 1. Window = the last `MonthsToCache` **completed** months, ending on the last day of the previous
    month (UTC).
-2. Month by month, newest first, sequentially: ledger debit + credit query and stock change for
-   that month, in parallel.
+2. Month by month, newest first, sequentially: completed-month income/expenses from the synced ledger
+   (live only on a sync gap) and the live stock change for that month, in parallel.
 3. Writes `IMemoryCache` entries, 24 h expiry:
    `financial_monthly_data_{year}_{month}` (`MonthlyFinancialData`: income, expenses),
    `financial_stock_data_{year}_{month}` (`MonthlyStockChange`), and `financial_last_refresh`.
@@ -69,7 +79,7 @@ Overview request (`GET /api/FinancialOverview?months&includeStockData&excludedDe
 
 | Request | Path |
 |---|---|
-| `excludedDepartments` non-empty | **Real-time**: one ledger query pair over the whole range, filtered in memory by department, split by month; stock change month by month live |
+| `excludedDepartments` non-empty | **Real-time**: completed months from the synced ledger (department filter applied to the cost-centre groups), current month (if requested) and gap months live; stock change month by month live |
 | `includeCurrentMonth=true`, no department filter | **Hybrid**: current month (1st → today) live + `months − 1` completed months from cache; full real-time if the cache is empty or the hybrid fails |
 | neither | **Cached**: the last `months` completed months from cache; full real-time if no month is cached or reading fails |
 
@@ -78,8 +88,8 @@ Comparison request (`GET /api/FinancialOverview/comparison?years&includeStockDat
    anchor year, its month the partial month, its day the cut day.
 2. For each year (anchor, anchor−1, anchor−2), months 1..12; anchor-year months after the partial
    month are skipped; the partial month is skipped when `includePartialMonth=false`.
-3. A full month without department filter is taken from the cache when present; anything else
-   (partial month, department filter, cache miss) is computed live for that single month.
+3. A full month without department filter is taken from the cache when present; otherwise it is computed
+   from the synced ledger (live only on a sync gap). The partial month is always computed live.
 4. The partial month is cut at the same day in every year (`min(cutDay, daysInMonth)`), so
    e.g. 1.–27. September 2026 is compared with 1.–27. September 2025 and 2024. Its stock change is
    value(cut day) − value(1st).
@@ -106,7 +116,13 @@ TotalBalance       = FinancialBalance + StockChange       (stock change 0 when u
 
 **Department filter** (`excludedDepartments`, Flexi cost-centre codes, e.g. `BUVOL`): ledger rows
 whose cost centre code is in the list are dropped (case-insensitive). Rows without a cost centre
-are always kept. The stock change is never filtered by department.
+are always kept. On the synced path this is done on the per-cost-centre SQL groups, which gives the same
+numbers as the live path (covered by the reconciliation tests).
+
+**Sync gap fallback**: a completed month with **no** row at all in `ledger_entry` (any account) counts as not
+synced (sync not run yet, history before `InitialBackfillFrom`, failed sync). It is read live from FlexiBee and a
+warning `Synced ledger has no rows for N completed month(s) (…)` is logged. If reading `ledger_entry` throws, all
+completed months fall back to live with a warning. A month that has rows but is only partly synced is **not** detected. The stock change is never filtered by department.
 
 **Summary** (timeline view): totals and plain arithmetic monthly averages of income, expenses,
 balance, stock change and total balance over the returned months.
@@ -138,10 +154,13 @@ years. The **Buvol** cost centre is excluded by default once the department list
   MD 501 / D 112 — agent memory investigation — 2026-10-02.
 
 ## Known quirks
-- **The default page view never uses the cache.** The page excludes the Buvol cost centre by
-  default, and any department filter forces the real-time path. The warm-up therefore only helps
-  when a user clears the department filter. A default comparison view is fully live too: up to
-  3 years × 12 months × (2 ledger + 6 stock-to-date calls) against Flexi per load.
+- **The default page view never uses the cache**, but since #4768 it no longer queries the ledger in FlexiBee for
+  completed months either: the Buvol exclusion forces the real-time path, which reads `ledger_entry`. Remaining
+  live calls per load: the current month's ledger pair (when requested) and the stock-to-date calls (comparison:
+  up to 3 years × 12 months × 6).
+- **Staleness (#4768).** Completed months come from the nightly sync, so they can be up to one night behind
+  FlexiBee. Rows deleted in Flexi are never removed from `ledger_entry` (the sync only upserts), so a deleted
+  booking keeps counting until it is cleaned up in the table.
 - **Class 5 is not all operating cost** (agent memory, 2026-09): the expense figure takes every
   `5…` account, so it includes group **58x** (změna stavu zásob vlastní činnosti / aktivace, a
   contra-cost, on 2020–2026 about −3.33 M Kč net) and **59x** (income tax, about +1.85 M Kč).
@@ -177,8 +196,10 @@ years. The **Buvol** cost centre is excluded by default once the department list
 - `backend/src/Anela.Heblo.Application/Features/FinancialOverview/FinancialOverviewModule.cs` — DI + BackgroundRefresh registration
 - `backend/src/Anela.Heblo.Application/Features/FinancialOverview/FinancialAnalysisOptions.cs` — options
 - `backend/src/Anela.Heblo.Application/Features/Catalog/Infrastructure/FinancialOverviewStockValueAdapter.cs` — stock value per warehouse/date
+- `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/LedgerMonthlyTotalsReader.cs`, `backend/src/Anela.Heblo.Domain/Accounting/Ledger/ILedgerMonthlyTotalsReader.cs` — SQL aggregation of `flexi_raw.ledger_entry` for completed months
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Accounting/Ledger/LedgerService.cs` — ledger query + single-flight cache, 6 h closed / 15 min open (owned by `calc-margins`)
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Stock/FlexiStockClient.cs`, `FlexiStockMappingProfile.cs` — stock-to-date call and price mapping
 - `backend/src/Anela.Heblo.API/Controllers/FinancialOverviewController.cs` — endpoints and defaults
 - `frontend/src/components/pages/FinancialOverview.tsx` — page defaults (Buvol exclusion, period → months)
 - `backend/test/Anela.Heblo.Tests/Application/FinancialOverview/` — service, handler and stock adapter tests
+- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/FinancialOverview/FinancialOverviewLedgerEntryTests.cs` — reconciliation of `ledger_entry` vs live formulas, gap fallback
