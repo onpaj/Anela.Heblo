@@ -8,7 +8,7 @@ owns:
   - backend/src/Anela.Heblo.Persistence.Analytics/**
   - backend/tools/Anela.Heblo.FlexiAnalyticsBackfill/**
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/FlexiAdapterServiceCollectionExtensions.cs
-verified_at: "3513e7829"
+verified_at: "08f8ed886"
 related: []
 ---
 
@@ -107,6 +107,7 @@ as a failed query, not an empty period.
 | `FlexiAnalyticsSync:BackfillThrottleMilliseconds` | 250 (class default) | Pause between backfill pages |
 
 ## Runtime facts
+- **Attributing slow `ucetni-denik` calls (#4725).** Each page `LedgerSyncService` fetches is logged as `FlexiLedger.SyncQueryCompleted mode=incremental|backfill` with `limit`, `skip`, `rows` and `elapsedMs`; Heblo's own live ledger reads (FinancialOverview, margins) log `FlexiLedger.QueryCompleted` / `QueryFailed` instead (see calc-financial-overview).
 - Live in production since 2026-09-24: `sync_state` shows all four entities OK; first nightly
   delta was 1 637 ledger rows — agent memory `project_flexi_raw_reporting_schema` — 2026-09-24.
 - `flexi_raw.ledger_entry` held 673 898 rows, 2020-01-01..2026-09-30, 1 146 MB (mostly

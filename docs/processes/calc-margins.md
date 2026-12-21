@@ -12,7 +12,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/Catalog/MarginLevel.cs
   - backend/src/Anela.Heblo.Application/Features/Catalog/CatalogRepository.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Accounting/Ledger/LedgerService.cs
-verified_at: "c379d269c"
+verified_at: "08f8ed886"
 related: [calc-bundle-sales-expansion]
 ---
 

@@ -96,7 +96,7 @@ public class LedgerService : ILedgerService
             _cache.Set(cacheKey, result, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = ttl });
 
             _logger.LogInformation(
-                "FlexiLedger.QueryCompleted from={From} to={To} spanDays={SpanDays} debit={Debit} credit={Credit} dept={Dept} rows={Rows} elapsedMs={ElapsedMs}",
+                "FlexiLedger.QueryCompleted outcome=ok from={From} to={To} spanDays={SpanDays} debit={Debit} credit={Credit} dept={Dept} rows={Rows} elapsedMs={ElapsedMs}",
                 dateFrom, dateTo, (dateTo.Date - dateFrom.Date).TotalDays,
                 string.Join(",", debitPrefixes), string.Join(",", creditPrefixes), department,
                 result.Count, stopwatch.ElapsedMilliseconds);
@@ -107,8 +107,20 @@ public class LedgerService : ILedgerService
         {
             _logger.LogWarning(ex,
                 "FlexiBee ucetni-denik/query request timed out (internal HttpClient timeout). " +
-                "DateFrom: {DateFrom}, DateTo: {DateTo}, ElapsedMs: {ElapsedMs}",
-                dateFrom, dateTo, stopwatch.ElapsedMilliseconds);
+                "FlexiLedger.QueryFailed outcome=timeout from={From} to={To} spanDays={SpanDays} debit={Debit} credit={Credit} dept={Dept} elapsedMs={ElapsedMs}",
+                dateFrom, dateTo, (dateTo.Date - dateFrom.Date).TotalDays,
+                string.Join(",", debitPrefixes), string.Join(",", creditPrefixes), department,
+                stopwatch.ElapsedMilliseconds);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Failed slow calls must be attributable too, not only the successful ones.
+            _logger.LogWarning(ex,
+                "FlexiLedger.QueryFailed outcome=error from={From} to={To} spanDays={SpanDays} debit={Debit} credit={Credit} dept={Dept} elapsedMs={ElapsedMs}",
+                dateFrom, dateTo, (dateTo.Date - dateFrom.Date).TotalDays,
+                string.Join(",", debitPrefixes), string.Join(",", creditPrefixes), department,
+                stopwatch.ElapsedMilliseconds);
             throw;
         }
         finally
