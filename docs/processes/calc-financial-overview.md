@@ -117,7 +117,7 @@ TotalBalance       = FinancialBalance + StockChange       (stock change 0 when u
 **Department filter** (`excludedDepartments`, Flexi cost-centre codes, e.g. `BUVOL`): ledger rows
 whose cost centre code is in the list are dropped (case-insensitive). Rows without a cost centre
 are always kept. On the synced path this is done on the per-cost-centre SQL groups, which gives the same
-numbers as the live path (covered by the reconciliation tests).
+numbers as the live path (covered by the reconciliation tests against a simulated ERP, and the SQL itself by a PostgreSQL integration test).
 
 **Sync gap fallback**: a completed month with **no** row at all in `ledger_entry` (any account) counts as not
 synced (sync not run yet, history before `InitialBackfillFrom`, failed sync). It is read live from FlexiBee and a
@@ -202,4 +202,5 @@ years. The **Buvol** cost centre is excluded by default once the department list
 - `backend/src/Anela.Heblo.API/Controllers/FinancialOverviewController.cs` — endpoints and defaults
 - `frontend/src/components/pages/FinancialOverview.tsx` — page defaults (Buvol exclusion, period → months)
 - `backend/test/Anela.Heblo.Tests/Application/FinancialOverview/` — service, handler and stock adapter tests
-- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/FinancialOverview/FinancialOverviewLedgerEntryTests.cs` — reconciliation of `ledger_entry` vs live formulas, gap fallback
+- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/FinancialOverview/FinancialOverviewLedgerEntryTests.cs` — service arithmetic, department exclusion and gap fallback for `ledger_entry` vs a simulated live ERP (in-memory provider)
+- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/FinancialOverview/LedgerMonthlyTotalsReaderIntegrationTests.cs` — the SQL aggregation on a real PostgreSQL (Testcontainers)

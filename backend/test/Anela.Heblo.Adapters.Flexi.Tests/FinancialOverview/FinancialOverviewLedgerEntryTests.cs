@@ -17,8 +17,9 @@ namespace Anela.Heblo.Adapters.Flexi.Tests.FinancialOverview;
 
 /// <summary>
 /// FinancialOverview reads completed months from the synced ledger (flexi_raw.ledger_entry) and only the
-/// current month / sync gaps live. The same fixture rows feed both the synced table and a simulated live
-/// ERP, so the reconciliation tests prove both paths produce identical figures.
+/// current month / sync gaps live. The same fixture rows feed an EF in-memory <c>ledger_entry</c> and a simulated
+/// (Moq) live ERP, so these tests check the service arithmetic, department exclusion and fallback logic of both paths.
+/// They do not prove the Npgsql SQL translation: <see cref="LedgerMonthlyTotalsReaderIntegrationTests"/> covers that on PostgreSQL.
 /// </summary>
 public class FinancialOverviewLedgerEntryTests
 {
