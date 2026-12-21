@@ -6,9 +6,9 @@ using Xunit;
 
 namespace Anela.Heblo.Tests.Features.InvoiceClassification.Rules;
 
-public class VatClassificationRuleTests
+public class IcoClassificationRuleTests
 {
-    private readonly VatClassificationRule _sut = new();
+    private readonly IcoClassificationRule _sut = new();
 
     [Theory]
     // exact match
@@ -27,10 +27,10 @@ public class VatClassificationRuleTests
     [InlineData("", "", true)]
     [InlineData("   ", "", true)]
     [InlineData("12345678", "", false)]
-    public void Evaluate_MatchScenarios_ReturnsExpected(string companyVat, string pattern, bool expected)
+    public void Evaluate_MatchScenarios_ReturnsExpected(string companyIco, string pattern, bool expected)
     {
         // Arrange
-        var invoice = InvoiceClassificationFixtures.CreateInvoice(companyVat: companyVat);
+        var invoice = InvoiceClassificationFixtures.CreateInvoice(companyIco: companyIco);
 
         // Act
         var result = _sut.Evaluate(invoice, pattern);
@@ -43,7 +43,7 @@ public class VatClassificationRuleTests
     public void Evaluate_NullPattern_ReturnsFalse()
     {
         // Arrange
-        var invoice = InvoiceClassificationFixtures.CreateInvoice(companyVat: "12345678");
+        var invoice = InvoiceClassificationFixtures.CreateInvoice(companyIco: "12345678");
 
         // Act
         var result = _sut.Evaluate(invoice, null!);
@@ -53,10 +53,10 @@ public class VatClassificationRuleTests
     }
 
     [Fact]
-    public void Evaluate_NullCompanyVat_ReturnsFalse()
+    public void Evaluate_NullCompanyIco_ReturnsFalse()
     {
         // Arrange
-        var invoice = new ReceivedInvoice { CompanyVat = null! };
+        var invoice = new ReceivedInvoice { CompanyIco = null! };
 
         // Act
         var result = _sut.Evaluate(invoice, "12345678");
@@ -66,10 +66,10 @@ public class VatClassificationRuleTests
     }
 
     [Fact]
-    public void Evaluate_NullCompanyVatAndNullPattern_ReturnsTrue()
+    public void Evaluate_NullCompanyIcoAndNullPattern_ReturnsTrue()
     {
         // Arrange
-        var invoice = new ReceivedInvoice { CompanyVat = null! };
+        var invoice = new ReceivedInvoice { CompanyIco = null! };
 
         // Act
         var result = _sut.Evaluate(invoice, null!);
