@@ -1,0 +1,191 @@
+# Classification of EVERY table in schema `public` for the staging data refresh
+# (workflow .github/workflows/staging-data-refresh.yml, issue #4738).
+#
+# Copy entries are either a plain table name or a mapping:
+#   - table: Name
+#     mask: [Col, ...]      person / free-text columns that are NEVER read from production;
+#                           staging gets NULL (nullable column) or '' (NOT NULL text column)
+#     reviewed: [Col, ...]  columns whose name looks personal / free-text but were checked and
+#                           hold no personal data (company or product data)
+# Every column of a copy table whose name looks personal or free-text (by, user, person, email,
+# note, text, description, comment, error, remark, content, summary, subject, title, name,
+# creator, modifier, owner, author, assignee, employee, worker, operator,
+# OldValue/NewValue, pattern, ExtraProperties) MUST be in mask or reviewed: a unit test checks
+# the EF model, and refresh.py checks both databases at run time (table fails otherwise).
+#
+# Each table is in exactly one group:
+#   copy          operational data without personal data; replaced in Heblo_TST from production.
+#   personal      contains (or may contain) personal data; NEVER copied from production.
+#   staging_owned staging's own data (users, permissions, config); NEVER overwritten.
+#   ignore        left as is in staging (not copied, not touched).
+#
+# A table that is not listed in this file -> the run fails before any write (forces a decision for
+# every new table). Entries ending in `*` are prefix patterns (use sparingly, for tables that
+# are not in the EF model, e.g. OpenIddict). All other names are checked against the EF model
+# snapshot by test_refresh.py. REVIEWERS: check the `copy` group for personal data first.
+# Rule used: columns with names, emails, addresses, phones, bank data, payroll or free text
+# about people => personal.
+version: 1
+
+copy:
+  # Manufacturing
+  - table: ManufactureOrders
+    mask: [CreatedByUser, ResponsiblePerson, StateChangedByUser]
+  - table: ManufactureOrderProducts
+    reviewed: [ProductName]
+  - table: ManufactureOrderSemiProducts
+    reviewed: [ProductName]
+  - table: ManufactureOrderNotes   # notes text and author are masked
+    mask: [CreatedByUser, Text]
+  - ManufactureOrderConditionsReadings
+  - table: ManufactureDifficultySettings
+    mask: [CreatedBy]
+  - table: MaterialContainers
+    mask: [CreatedBy, UpdatedBy]
+  - table: Lots   # notes and staff names are masked
+    mask: [CreatedBy, Notes, UpdatedBy]
+  - table: LotLabelCalibrations
+    mask: [ModifiedBy]
+  - GiftPackageManufactureItems
+  - table: GiftPackageManufactureLogs
+    mask: [CreatedBy]
+  - table: GiftSettings
+    mask: [ModifiedBy]
+    reviewed: [Text]
+  - table: ManufacturedProductInventoryItems
+    mask: [CreatedBy, LastModifiedBy]
+    reviewed: [ProductName]
+  - table: ManufacturedProductInventoryLogs
+    mask: [Note, User]
+  # Logistics
+  - table: TransportBoxes
+    mask: [CreatorId, Description, LastModifierId]
+    reviewed: [ExtraProperties]
+  - table: TransportBoxItems
+    mask: [UserAdded]
+    reviewed: [ProductName]
+  - table: TransportBoxStateLogs
+    mask: [Description, User]
+  - table: CarrierCoolingSettings
+    mask: [ModifiedBy]
+    reviewed: [CoolingText]
+  - table: StockTakingRecords
+    mask: [Error, User]
+  - table: StockUpOperations
+    mask: [ErrorMessage]
+  - table: PackingMaterials
+    reviewed: [Name]
+  - PackingMaterialAllocations
+  - PackingMaterialConsumptions
+  - PackingMaterialDailyRuns
+  - table: PackingMaterialLogs
+    mask: [UserId]
+  # Purchasing
+  - table: PurchaseOrders   # supplier (company) names kept; notes and staff names masked
+    mask: [CreatedBy, Notes, UpdatedBy]
+    reviewed: [SupplierName]
+  - table: PurchaseOrderLines
+    mask: [Notes]
+    reviewed: [MaterialName]
+  - table: PurchaseOrderHistory
+    mask: [ChangedBy, NewValue, OldValue]
+  # Pricing / classification rules
+  - table: ClassificationRules
+    mask: [CreatedBy, UpdatedBy]
+    reviewed: [Name, Pattern]
+  - table: ProductPriceChangeLogs
+    mask: [ChangedBy, ErrorMessage]
+  # Marketing (aggregates, no recipients)
+  - table: MarketingActions
+    mask: [CreatedByUserId, CreatedByUsername, DeletedByUserId, DeletedByUsername, Description, ModifiedByUserId, ModifiedByUsername, OutlookSyncError]
+    reviewed: [Title]
+  - MarketingActionFolderLinks
+  - MarketingActionProducts
+  - MarketingPerformanceChannelCosts
+  - table: MarketingPerformanceMonths
+    mask: [LastError]
+  - table: EcomailAutomationMonths
+    mask: [LastError]
+  - EcomailAutomationSnapshots
+  - table: EcomailCampaigns   # campaign aggregates; no recipient addresses
+    mask: [FromEmail]
+    reviewed: [Subject, Title]
+  - table: EcomailPipelines
+    reviewed: [Name]
+  # Leaflets (product documents; chunks reference documents by FK, so they travel together)
+  - table: LeafletDocuments
+    reviewed: [ContentHash, ContentType, Filename]
+  - table: LeafletChunks
+    reviewed: [Content, Summary]
+
+personal:
+  - MeetingTranscripts
+  - MeetingAccessGrants
+  - ProposedTasks
+  - SmartsuppContacts
+  - SmartsuppConversationPresences
+  - SmartsuppConversations
+  - SmartsuppMessages
+  - SmartsuppWebhookAuditEntries
+  - IssuedInvoices
+  - IssuedInvoiceSyncData
+  - ClassificationHistory
+  - BankStatements
+  - BankImportStates                 # bank account identifiers
+  - Packages                         # recipients / delivery addresses
+  - RagInteractionLogs
+  - AgentRuns
+  - OvertimeAdjustments              # payroll - never
+  - OvertimeEmployees
+  - OvertimeMonthlyStatements
+  - JournalEntries                   # free text by staff, may mention people
+  - JournalEntryProducts
+  - JournalEntryTagAssignments
+  - JournalEntryTags
+  - MindMaps                         # derived from meeting transcripts
+  - MindMapMeetings
+  - MindMapVersions
+  - DeletedPlaudRecordings           # user e-mail addresses
+  - LeafletGenerations               # user ids + free-text feedback
+
+staging_owned:
+  - AppUsers
+  - UserGroups
+  - GroupPermissions
+  - PermissionGroups
+  - GroupParents
+  - RecurringJobConfigurations
+  - FeatureFlagOverrides
+  - UserDashboardSettings
+  - UserDashboardTiles
+  - GridLayouts
+  - __EFMigrationsHistory
+  - OpenIddict*
+
+ignore:
+  - AdAuditEvents
+  - AdAutonomySettings
+  - AdKillSwitches
+  - AdLimitSettings
+  - AdProposalActionExecutions
+  - AdProposalApprovals
+  - AdProposals
+  - AdProposalVersions
+  - Photos
+  - PhotoTags
+  - PhotobankIndexRoots
+  - PhotobankTagRules
+  - PhotobankTags
+  - KnowledgeBaseChunks
+  - KnowledgeBaseDocuments
+  - DqtDriftResults
+  - DqtRuns
+  - InvoiceDqtResults
+  - Articles
+  - ArticleGenerationSteps
+  - ArticleSources
+  - ImportedMarketingTransactions    # ad-platform transaction dumps (raw payloads)
+  - PricingScenarios
+  - PricingScenarioItems
+  - PrinterMediaStates
+  - ProductRecommendations           # free text by users
