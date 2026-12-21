@@ -4,8 +4,8 @@ Workflow `.github/workflows/staging-data-refresh.yml` (`workflow_dispatch` runs 
 
 ## What it does
 Copies the `copy` tables of `scripts/staging-refresh/tables.yml` from production (`Heblo_V3`, read-only role) to staging (`Heblo_TST`) with `refresh.py`:
-1. Lists tables of schema `public` in both databases (from `pg_class`, so the read-only production role sees all tables even without SELECT on them); **any table missing from `tables.yml` fails the run before any write**.
-2. Asserts target database is `Heblo_TST`, source is `Heblo_V3` and the source session is read-only (`default_transaction_read_only=on`). Dry run also opens the target read-only.
+1. Asserts target database is `Heblo_TST`, source is `Heblo_V3` and the source session is read-only (`default_transaction_read_only=on`). Dry run also opens the target read-only.
+2. Lists tables of schema `public` in both databases (from `pg_class`, so the read-only production role sees all tables even without SELECT on them); **any table missing from `tables.yml` fails the run before any write**.
 3. Plan per table: columns present in both databases are copied (staging may be a migration ahead). **Person / free-text columns** (usernames, notes, e-mails...) listed under `mask` in `tables.yml` are never read from production: staging gets NULL, or an empty string for NOT NULL text columns. A column type mismatch, a missing table, an unreviewed personal-looking column, or a staging-only NOT NULL column without default is a plan problem. **All-or-nothing: a real run with any plan problem fails before the first write** (a dry run lists the problems and exits non-zero).
 4. One staging transaction (any error rolls everything back, including a failed verification, which is done before the commit): `TRUNCATE` all copy tables (no `CASCADE`, so a foreign key from an uncopied table into a copy table aborts instead of wiping data), binary `COPY` in FK order from a REPEATABLE READ source snapshot, sequences reset. Any error rolls everything back.
 5. Verifies, before the commit, row counts per copy table and that `staging_owned` (count + hash) and `personal` (count) tables are unchanged.
