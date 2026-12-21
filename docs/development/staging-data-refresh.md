@@ -41,5 +41,16 @@ python3 scripts/staging-refresh/run-local.py --steps db --key-vault <vault-name>
 
 Safety guards (before any write, in `refresh.py`): `SELECT current_database()` on the target must be exactly `Heblo_TST`; the source must be a different database (`Heblo_V3`); the source session must be read-only; the dry run opens the target read-only; any table missing from `tables.yml` aborts. The target is never production. The guards are covered by `test_launcher.py` (no database needed) and the DB tests in `test_refresh.py`.
 
+## TLS root CA
+Both servers are verified with `sslmode=verify-full`; this is never relaxed (no fallback to `require`/`prefer`/`disable`). By default the CA is taken from the OS trust store (`sslrootcert=system`). If the machine's store lacks the Azure Database for PostgreSQL root CAs, the connection fails verification and you must provide them:
+1. Download the root CAs from the Microsoft documentation "Azure Database for PostgreSQL - Flexible Server: Networking with SSL/TLS" (https://learn.microsoft.com/azure/postgresql/flexible-server/concepts-networking-ssl-tls): **DigiCert Global Root G2** and **Microsoft RSA Root CA 2017**.
+2. Concatenate them into one PEM bundle file (for example `~/certs/azure-pg-ca.pem`; convert `.crt` DER files to PEM first if needed).
+3. Point the script at the file, either way:
+   - environment variable: `export PGSSLROOTCERT=~/certs/azure-pg-ca.pem`
+   - option: `python3 scripts/staging-refresh/run-local.py --steps db --sslrootcert ~/certs/azure-pg-ca.pem ...` (also accepted by `refresh.py`).
+   The option wins over the variable. Without either, `system` is used.
+
+A configured file that does not exist stops the run with a clear error before any connection is opened. The path is not a secret; connection strings still never go on the command line.
+
 ## Local test
 `python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py` (needs `psycopg[binary]`, `pyyaml`). DB tests run when `PG_TEST_HOST/PORT/USER/PASSWORD` point to a throw-away Postgres with databases `Heblo_V3` and `Heblo_TST`.

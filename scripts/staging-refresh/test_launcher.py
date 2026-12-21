@@ -77,6 +77,10 @@ class LauncherTests(unittest.TestCase):
         rc, calls, _ = self.launch([])
         self.assertEqual((rc, calls), (0, [["--dry-run"]]))
 
+    def test_sslrootcert_option_is_passed_on(self):
+        self.assertEqual(self.launch(["--sslrootcert", "/ca/bundle.pem"])[1],
+                         [["--dry-run", "--sslrootcert", "/ca/bundle.pem"]])
+
     def test_explicit_dry_run(self):
         self.assertEqual(self.launch(["--dry-run", "--steps", "db"])[1], [["--dry-run"]])
 

@@ -6,6 +6,7 @@ to a throw-away Postgres containing databases Heblo_V3 and Heblo_TST (never a re
 import os
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -88,6 +89,17 @@ class HelperTests(unittest.TestCase):
         for bad in ("Disable", "Prefer", "Allow"):
             with self.assertRaises(refresh.RefreshError):
                 refresh.parse_connection_string(base + ";SSL Mode=" + bad)
+
+    def test_sslrootcert_override_and_missing_file(self):
+        base = "Host=h;Database=d;Username=u;Password=p"
+        with tempfile.NamedTemporaryFile("w", suffix=".pem") as f:
+            kw = refresh.parse_connection_string(base, f.name)
+            self.assertEqual(kw["sslrootcert"], f.name)
+            self.assertEqual(kw["sslmode"], "verify-full")
+        self.assertEqual(refresh.parse_connection_string(base, "system")["sslrootcert"], "system")
+        self.assertEqual(refresh.parse_connection_string(base, "")["sslrootcert"], "system")
+        with self.assertRaises(refresh.RefreshError):
+            refresh.parse_connection_string(base, "/nonexistent/ca.pem")
 
     def test_unreviewed_person_like_column_is_a_plan_problem(self):
         src = {"id": ("int4",), "CreatedBy": ("text",)}
