@@ -12,7 +12,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/DataQuality/PriceComparisonMismatch.cs
   - backend/src/Anela.Heblo.Application/Features/DataQuality/Services/DriftDqtJobRunner.cs
   - backend/src/Anela.Heblo.Application/Features/DataQuality/Services/DriftComparisonResult.cs
-verified_at: "5e993f9e2"
+verified_at: "d5389d9d3"
 related: []
 ---
 

@@ -20,7 +20,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/DataQuality/InvoiceDqtResult.cs
   - backend/src/Anela.Heblo.Domain/Features/DataQuality/InvoiceMismatchType.cs
   - backend/src/Anela.Heblo.Persistence/DataQuality/InvoiceDqtResultConfiguration.cs
-verified_at: "909a84d9d"
+verified_at: "d5389d9d3"
 related: []
 ---
 
