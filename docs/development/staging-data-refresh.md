@@ -26,5 +26,25 @@ The `db-copy` job runs in the GitHub environment **`staging-data-refresh`** (req
 - `STAGING_DB_CONNECTION_STRING`: staging `Heblo_TST` (write).
 Npgsql-style strings (`Host=...;Port=...;Database=...;Username=...;Password=...`). TLS is mandatory and verified: `SSL Mode` defaults to `verify-full` (certificates checked against the system trust store), `VerifyCA`/`VerifyFull` pass through, `Require` is upgraded to `verify-full`, `Disable`/`Allow`/`Prefer` are rejected. The runner must be able to reach both servers.
 
+## Local run
+The refresh can run on a company machine instead of the GitHub-hosted runner. The runner's IPs are not allowed in the production PostgreSQL firewall, while the company machine's egress IP is (no firewall change is wanted). `refresh.py` reads the same environment variables as the workflow, so nothing differs between the two ways of running it.
+
+Requirements: `python3` (3.10+) and `pip install "psycopg[binary]==3.2.*" "pyyaml==6.*"`. The `psql` client is **not** needed by the script (it uses `psycopg`); it is only handy for checking connectivity by hand. Network access to both PostgreSQL servers on TCP 5432.
+
+Environment variables (Npgsql-style values, same format as the secrets above; set them in the shell or a secret manager, never commit them or put them on the command line):
+- `PROD_DB_READONLY_CONNECTION_STRING`: production, read-only role.
+- `STAGING_DB_CONNECTION_STRING`: staging `Heblo_TST`.
+
+```bash
+# values come from the secret store; do not echo them
+export PROD_DB_READONLY_CONNECTION_STRING=...   # read without echo, e.g. read -rs
+export STAGING_DB_CONNECTION_STRING=...
+python3 scripts/staging-refresh/refresh.py --dry-run   # plan only, writes nothing
+python3 scripts/staging-refresh/refresh.py             # real run, only after a clean dry run
+```
+A missing or empty variable fails with its name (never its value). Output contains only table names, counts and column names. The safety checks (target must be `Heblo_TST`, source read-only, classification complete) apply identically. Do the dry run first; a real run writes to staging only.
+
+**GitHub workflow status:** `staging-data-refresh.yml` is unchanged and still works for the `checks` job on pull requests. Its `db-copy` job (workflow_dispatch) fails on a GitHub-hosted runner at the production connection until the runner can reach production; use the local run for the actual refresh.
+
 ## Local test
 `python -m unittest scripts/staging-refresh/test_refresh.py` (needs `psycopg[binary]`, `pyyaml`). DB tests run when `PG_TEST_HOST/PORT/USER/PASSWORD` point to a throw-away Postgres with databases `Heblo_V3` and `Heblo_TST`.

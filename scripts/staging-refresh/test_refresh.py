@@ -97,6 +97,17 @@ class HelperTests(unittest.TestCase):
         _, problems, _, _ = refresh.plan_table("t", src, dst, {"mask": {"CreatedBy"}, "reviewed": set()})
         self.assertEqual(problems, [])
 
+    def test_env_missing_names_variables_only(self):
+        with self.assertRaises(refresh.RefreshError) as cm:
+            refresh.read_connection_strings({"PROD_DB_READONLY_CONNECTION_STRING": "Host=secret-host"})
+        msg = str(cm.exception)
+        self.assertIn("STAGING_DB_CONNECTION_STRING", msg)
+        self.assertNotIn("secret-host", msg)
+
+    def test_env_present(self):
+        env = {"PROD_DB_READONLY_CONNECTION_STRING": "a", "STAGING_DB_CONNECTION_STRING": "b"}
+        self.assertEqual(refresh.read_connection_strings(env), ("a", "b"))
+
     def test_parse_missing(self):
         with self.assertRaises(refresh.RefreshError):
             refresh.parse_connection_string("Host=h")
