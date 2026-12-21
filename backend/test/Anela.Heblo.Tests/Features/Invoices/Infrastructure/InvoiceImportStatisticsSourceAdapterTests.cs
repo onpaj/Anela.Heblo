@@ -23,8 +23,8 @@ public sealed class InvoiceImportStatisticsSourceAdapterTests
         var ct = cts.Token;
 
         _repository
-            .Setup(r => r.GetDailyCountsAsync(startDate, endDate, ImportDateType.InvoiceDate, ct))
-            .ReturnsAsync(new List<DailyInvoiceCount>());
+            .Setup(r => r.GetDailyCountsAsync(startDate, endDate, InvoiceCountDateType.InvoiceDate, ct))
+            .ReturnsAsync(new List<InvoiceDailyCount>());
 
         var adapter = CreateAdapter();
 
@@ -33,15 +33,15 @@ public sealed class InvoiceImportStatisticsSourceAdapterTests
 
         // Assert
         _repository.Verify(
-            r => r.GetDailyCountsAsync(startDate, endDate, ImportDateType.InvoiceDate, ct),
+            r => r.GetDailyCountsAsync(startDate, endDate, InvoiceCountDateType.InvoiceDate, ct),
             Times.Once);
     }
 
     [Fact]
-    public async Task GetDailyCountsAsync_ReturnsRepositoryResultUnchanged()
+    public async Task GetDailyCountsAsync_MapsRepositoryResultToAnalyticsType()
     {
         // Arrange
-        var expected = new List<DailyInvoiceCount>
+        var expected = new List<InvoiceDailyCount>
         {
             new() { Date = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), Count = 2 },
             new() { Date = new DateTime(2026, 6, 2, 0, 0, 0, DateTimeKind.Utc), Count = 0 },
@@ -49,7 +49,7 @@ public sealed class InvoiceImportStatisticsSourceAdapterTests
 
         _repository
             .Setup(r => r.GetDailyCountsAsync(
-                It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<ImportDateType>(), It.IsAny<CancellationToken>()))
+                It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<InvoiceCountDateType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(expected);
 
         var adapter = CreateAdapter();
@@ -59,6 +59,7 @@ public sealed class InvoiceImportStatisticsSourceAdapterTests
             DateTime.UtcNow, DateTime.UtcNow, ImportDateType.LastSyncTime, CancellationToken.None);
 
         // Assert
+        result.Should().BeOfType<List<DailyInvoiceCount>>();
         result.Should().BeEquivalentTo(expected, options => options.WithStrictOrdering());
     }
 
@@ -70,8 +71,8 @@ public sealed class InvoiceImportStatisticsSourceAdapterTests
         var endDate = new DateTime(2026, 1, 31, 0, 0, 0, DateTimeKind.Utc);
 
         _repository
-            .Setup(r => r.GetDailyCountsAsync(startDate, endDate, ImportDateType.LastSyncTime, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<DailyInvoiceCount>())
+            .Setup(r => r.GetDailyCountsAsync(startDate, endDate, InvoiceCountDateType.LastSyncTime, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<InvoiceDailyCount>())
             .Verifiable();
 
         var adapter = CreateAdapter();
