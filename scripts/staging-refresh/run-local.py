@@ -48,6 +48,8 @@ def build_parser():
                     help="Key Vault secret name for the production read-only connection string")
     ap.add_argument("--staging-secret-name", default=KEY_VAULT_SECRETS[refresh.ENV_TARGET], metavar="NAME",
                     help="Key Vault secret name for the staging connection string")
+    ap.add_argument("--sslrootcert", metavar="PATH", default=os.environ.get(refresh.ENV_SSLROOTCERT),
+                    help="CA bundle (PEM) to verify the servers; default: PGSSLROOTCERT or the OS trust store")
     return ap
 
 
@@ -80,6 +82,8 @@ def resolve_environment(env, args, reader=read_key_vault_secret):
 
 def refresh_argv(args):
     argv = [] if args.write else ["--dry-run"]
+    if args.sslrootcert:
+        argv += ["--sslrootcert", args.sslrootcert]
     return argv
 
 

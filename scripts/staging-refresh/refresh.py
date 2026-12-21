@@ -31,7 +31,19 @@ class RefreshError(Exception):
 
 
 # ---------------------------------------------------------------- pure helpers
-def parse_connection_string(cs):
+def resolve_sslrootcert(value=None):
+    """CA bundle for server verification: 'system' (OS trust store, default) or the path of an
+    existing PEM file (PGSSLROOTCERT / --sslrootcert). Verification is never skipped."""
+    value = (value or "").strip()
+    if not value or value == "system":
+        return "system"
+    if not os.path.isfile(value):
+        raise RefreshError("sslrootcert file not found (check PGSSLROOTCERT / --sslrootcert; "
+                           "see docs/development/staging-data-refresh.md, section TLS root CA)")
+    return value
+
+
+def parse_connection_string(cs, sslrootcert=None):
     """Npgsql-style 'Host=..;Port=..;Database=..;Username=..;Password=..' -> psycopg kwargs."""
     aliases = {
         "host": "host", "server": "host", "port": "port",
@@ -49,7 +61,7 @@ def parse_connection_string(cs):
         if key in aliases:
             out[aliases[key]] = value.strip()
     out["sslmode"] = resolve_sslmode(out.get("sslmode"))
-    out["sslrootcert"] = "system"  # verify against the OS trust store, never skip verification
+    out["sslrootcert"] = resolve_sslrootcert(sslrootcert)  # never skips verification
     missing = [k for k in ("host", "dbname", "user") if k not in out]
     if missing:
         raise RefreshError("connection string is missing: " + ", ".join(missing))
@@ -395,6 +407,7 @@ def run(classification, src, dst, dry_run, log=print):
 
 ENV_SOURCE = "PROD_DB_READONLY_CONNECTION_STRING"
 ENV_TARGET = "STAGING_DB_CONNECTION_STRING"
+ENV_SSLROOTCERT = "PGSSLROOTCERT"  # optional path to a CA bundle (not a secret)
 
 
 def read_connection_strings(env):
@@ -411,12 +424,16 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--tables", default=str(Path(__file__).with_name("tables.yml")))
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--sslrootcert", metavar="PATH",
+                    default=os.environ.get(ENV_SSLROOTCERT),
+                    help=f"CA bundle (PEM) used to verify the servers; default: {ENV_SSLROOTCERT} or 'system'")
     args = ap.parse_args(argv)
     try:
         classification = load_classification(args.tables)
         src_cs, dst_cs = read_connection_strings(os.environ)
-        src = connect(parse_connection_string(src_cs), True, "heblo-staging-refresh-src", "production")
-        dst = connect(parse_connection_string(dst_cs), args.dry_run, "heblo-staging-refresh-dst", "staging")
+        resolve_sslrootcert(args.sslrootcert)  # fail early, before any connection
+        src = connect(parse_connection_string(src_cs, args.sslrootcert), True, "heblo-staging-refresh-src", "production")
+        dst = connect(parse_connection_string(dst_cs, args.sslrootcert), args.dry_run, "heblo-staging-refresh-dst", "staging")
         failures = run(classification, src, dst, args.dry_run)
     except RefreshError as e:
         print(f"ERROR: {e}")
