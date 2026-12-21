@@ -7,6 +7,7 @@ import io
 import os
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -59,6 +60,11 @@ class GuardTests(unittest.TestCase):
 
 
 class LauncherTests(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.dict(os.environ)  # launcher writes the two variables into os.environ
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def launch(self, argv, env=ENV, reader=None):
         calls = []
         out = io.StringIO()
@@ -97,12 +103,8 @@ class LauncherTests(unittest.TestCase):
     def test_help_prints_no_values(self):
         out = io.StringIO()
         os.environ.update(ENV)
-        try:
-            with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
-                run_local.main(["--help"])
-        finally:
-            for k in ENV:
-                os.environ.pop(k, None)
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            run_local.main(["--help"])
         for leak in LEAKS:
             self.assertNotIn(leak, out.getvalue())
         self.assertIn(refresh.ENV_SOURCE, out.getvalue())
@@ -119,7 +121,6 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(seen, [("kv-x", "STAGING-DB-CONNECTION-STRING")])
         for leak in LEAKS:
             self.assertNotIn(leak, out)
-        os.environ.pop(refresh.ENV_SOURCE, None); os.environ.pop(refresh.ENV_TARGET, None)
 
     def test_key_vault_failure_withholds_details(self):
         class R:
