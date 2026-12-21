@@ -9,12 +9,13 @@ namespace Anela.Heblo.Tests.Features.DataQuality;
 
 public class InvoiceDqtResultShaperTests
 {
+    private readonly Mock<IDqtRunRepository> _repositoryMock = new();
     private readonly Mock<IMapper> _mapperMock = new();
     private readonly InvoiceDqtResultShaper _sut;
 
     public InvoiceDqtResultShaperTests()
     {
-        _sut = new InvoiceDqtResultShaper(_mapperMock.Object);
+        _sut = new InvoiceDqtResultShaper(_repositoryMock.Object, _mapperMock.Object);
     }
 
     private static DqtRun CreateRun(DqtTestType testType)
@@ -39,8 +40,15 @@ public class InvoiceDqtResultShaperTests
         var response = new GetDqtRunDetailResponse { Success = true };
         var mapped = new List<InvoiceDqtResultDto> { new() { Id = Guid.NewGuid(), InvoiceCode = "INV-001" } };
 
+        var results = new List<InvoiceDqtResult>
+        {
+            InvoiceDqtResult.Create(run.Id, "INV-001", InvoiceMismatchType.TotalWithVatDiffers, "100", "101", null)
+        };
+        _repositoryMock
+            .Setup(r => r.GetInvoiceResultsAsync(run.Id, 1, 50, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(results);
         _mapperMock
-            .Setup(m => m.Map<List<InvoiceDqtResultDto>>(run.Results))
+            .Setup(m => m.Map<List<InvoiceDqtResultDto>>(results))
             .Returns(mapped);
 
         // Act

@@ -48,7 +48,8 @@ public class DqtRunConfiguration : IEntityTypeConfiguration<DqtRun>
 
         builder.Property(e => e.ErrorMessage);
 
-        builder.HasMany(e => e.Results)
+        // FK InvoiceDqtResults.DqtRunId -> DqtRuns.Id (cascade). Kept as a navigation-less relationship.
+        builder.HasMany<InvoiceDqtResult>()
             .WithOne()
             .HasForeignKey(e => e.DqtRunId)
             .OnDelete(DeleteBehavior.Cascade);

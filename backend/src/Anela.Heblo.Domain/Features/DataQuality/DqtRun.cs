@@ -15,8 +15,6 @@ public class DqtRun : Entity<Guid>
     public int TotalMismatches { get; private set; }
     public string? ErrorMessage { get; private set; }
 
-    public List<InvoiceDqtResult> Results { get; private set; } = new();
-
     private DqtRun() { } // EF Core
 
     public static DqtRun Start(DqtTestType testType, DateOnly dateFrom, DateOnly dateTo, DqtTriggerType triggerType, DateTime startedAt)
