@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Testcontainers.PostgreSql;
 using Xunit;
 
-namespace Anela.Heblo.Adapters.Flexi.Tests.FinancialOverview;
+namespace Anela.Heblo.Adapters.Flexi.Tests.Analytics;
 
 /// <summary>
 /// Runs the SQL aggregation of <see cref="LedgerMonthlyTotalsReader"/> on a real PostgreSQL (Npgsql translation of
@@ -87,5 +87,19 @@ public class LedgerMonthlyTotalsReaderIntegrationTests : IAsyncLifetime
         noCenter.RowCount.Should().Be(1);
 
         rows.Single(r => r.Date == d.AddDays(1)).DebitClass5.Should().Be(7m);
+    }
+
+    [Fact]
+    public async Task GetSyncedUpToAsync_ReturnsLedgerEntryWatermark_OrNull()
+    {
+        var reader = new LedgerMonthlyTotalsReader(_dbContext);
+        (await reader.GetSyncedUpToAsync()).Should().BeNull();
+
+        var watermark = new DateTimeOffset(2026, 3, 31, 1, 0, 0, TimeSpan.Zero);
+        _dbContext.SyncStates.Add(new SyncState { EntityName = "ledger_entry", Watermark = watermark });
+        _dbContext.SyncStates.Add(new SyncState { EntityName = "contact", Watermark = watermark.AddYears(-1) });
+        await _dbContext.SaveChangesAsync();
+
+        (await reader.GetSyncedUpToAsync()).Should().Be(watermark);
     }
 }

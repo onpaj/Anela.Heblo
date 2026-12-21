@@ -119,10 +119,14 @@ whose cost centre code is in the list are dropped (case-insensitive). Rows witho
 are always kept. On the synced path this is done on the per-cost-centre SQL groups, which gives the same
 numbers as the live path (covered by the reconciliation tests against a simulated ERP, and the SQL itself by a PostgreSQL integration test).
 
-**Sync gap fallback**: a completed month with **no** row at all in `ledger_entry` (any account) counts as not
-synced (sync not run yet, history before `InitialBackfillFrom`, failed sync). It is read live from FlexiBee and a
-warning `Synced ledger has no rows for N completed month(s) (…)` is logged. If reading `ledger_entry` throws, all
-completed months fall back to live with a warning. A month that has rows but is only partly synced is **not** detected. The stock change is never filtered by department.
+The stock change is never filtered by department.
+
+**Sync gap fallback**: a completed month counts as synced only if `ledger_entry` has at least one row for it (any
+account) **and** the ledger sync watermark (`flexi_raw.sync_state`, entity `ledger_entry`, the time up to which the last
+run ingested changes) is at or after the start of the next month. Otherwise (history before `InitialBackfillFrom`,
+sync never succeeded, failed or cancelled run that left the watermark behind, the night sync not yet run after month
+end) the month is read live from FlexiBee and a warning `Synced ledger is missing or not fully synced for N completed
+month(s) (…)` is logged. If reading `ledger_entry` throws, all completed months fall back to live with a warning.
 
 **Summary** (timeline view): totals and plain arithmetic monthly averages of income, expenses,
 balance, stock change and total balance over the returned months.
@@ -160,7 +164,8 @@ years. The **Buvol** cost centre is excluded by default once the department list
   up to 3 years × 12 months × 6).
 - **Staleness (#4768).** Completed months come from the nightly sync, so they can be up to one night behind
   FlexiBee. Rows deleted in Flexi are never removed from `ledger_entry` (the sync only upserts), so a deleted
-  booking keeps counting until it is cleaned up in the table.
+  booking keeps counting until it is cleaned up in the table (follow-up filed). A month cut short by a
+  watermark that is ahead of the data (rows not ingested although the watermark passed the month) is not detectable.
 - **Class 5 is not all operating cost** (agent memory, 2026-09): the expense figure takes every
   `5…` account, so it includes group **58x** (změna stavu zásob vlastní činnosti / aktivace, a
   contra-cost, on 2020–2026 about −3.33 M Kč net) and **59x** (income tax, about +1.85 M Kč).
@@ -202,5 +207,5 @@ years. The **Buvol** cost centre is excluded by default once the department list
 - `backend/src/Anela.Heblo.API/Controllers/FinancialOverviewController.cs` — endpoints and defaults
 - `frontend/src/components/pages/FinancialOverview.tsx` — page defaults (Buvol exclusion, period → months)
 - `backend/test/Anela.Heblo.Tests/Application/FinancialOverview/` — service, handler and stock adapter tests
-- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/FinancialOverview/FinancialOverviewLedgerEntryTests.cs` — service arithmetic, department exclusion and gap fallback for `ledger_entry` vs a simulated live ERP (in-memory provider)
-- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/FinancialOverview/LedgerMonthlyTotalsReaderIntegrationTests.cs` — the SQL aggregation on a real PostgreSQL (Testcontainers)
+- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/Analytics/FinancialOverviewLedgerEntryTests.cs` — service arithmetic, department exclusion and gap fallback for `ledger_entry` vs a simulated live ERP (in-memory provider)
+- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/Analytics/LedgerMonthlyTotalsReaderIntegrationTests.cs` — the SQL aggregation on a real PostgreSQL (Testcontainers)

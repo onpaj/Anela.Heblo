@@ -12,12 +12,24 @@ public sealed class LedgerMonthlyTotalsReader : ILedgerMonthlyTotalsReader
 {
     private const string ExpensePrefix = "5";
     private const string IncomePrefix = "6";
+    // Same name LedgerSyncService records its watermark under in flexi_raw.sync_state.
+    private const string LedgerEntityName = "ledger_entry";
 
     private readonly AnalyticsDbContext _dbContext;
 
     public LedgerMonthlyTotalsReader(AnalyticsDbContext dbContext)
     {
         _dbContext = dbContext;
+    }
+
+    public async Task<DateTimeOffset?> GetSyncedUpToAsync(CancellationToken cancellationToken = default)
+    {
+        var state = await _dbContext.SyncStates
+            .AsNoTracking()
+            .Where(s => s.EntityName == LedgerEntityName)
+            .Select(s => new { s.Watermark })
+            .SingleOrDefaultAsync(cancellationToken);
+        return state?.Watermark;
     }
 
     public async Task<IReadOnlyList<LedgerDailyTotals>> GetDailyTotalsAsync(

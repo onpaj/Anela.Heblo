@@ -658,9 +658,15 @@ public class FinancialAnalysisService : IFinancialAnalysisService
                 var last = new DateOnly(lastKey.Year, lastKey.Month, DateTime.DaysInMonth(lastKey.Year, lastKey.Month));
 
                 var rows = await _ledgerTotalsReader.GetDailyTotalsAsync(first, last, cancellationToken);
+                var syncedUpTo = await _ledgerTotalsReader.GetSyncedUpToAsync(cancellationToken);
                 foreach (var byMonth in rows.GroupBy(r => new MonthYearKey(r.Date.Year, r.Date.Month)))
                 {
                     if (!completed.Contains(byMonth.Key) || byMonth.Sum(r => r.RowCount) == 0)
+                        continue;
+
+                    // The month counts as synced only once a successful sync has run past its end.
+                    var nextMonthStart = new DateTimeOffset(new DateTime(byMonth.Key.Year, byMonth.Key.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1));
+                    if (syncedUpTo == null || syncedUpTo.Value < nextMonthStart)
                         continue;
 
                     var kept = excludedSet == null
@@ -684,7 +690,7 @@ public class FinancialAnalysisService : IFinancialAnalysisService
             if (gaps.Count > 0)
             {
                 _logger.LogWarning(
-                    "Synced ledger has no rows for {GapCount} completed month(s) ({Gaps}); reading them live from the ERP",
+                    "Synced ledger is missing or not fully synced for {GapCount} completed month(s) ({Gaps}); reading them live from the ERP",
                     gaps.Count, string.Join(", ", gaps.Select(g => $"{g.Year}-{g.Month:D2}")));
             }
         }

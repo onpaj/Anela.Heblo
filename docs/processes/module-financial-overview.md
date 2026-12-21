@@ -61,16 +61,19 @@ No tables. In-process `IMemoryCache` only (24 h expiry, lost on restart):
 - **Shared Flexi ledger adapter** — `LedgerService`, also used by product margins (`calc-margins`)
   and cost pools; its 15-minute query cache is shared.
 - **UserManagement** — department list for the filter.
-- Nothing in Heblo reads from this module. The same ledger is copied separately into
-  `flexi_raw` for Metabase (`sync-flexi-analytics`); the two are independent and may differ by
-  sync timing.
+- **Analytics database** (`AnalyticsDatabase:ConnectionString`, `sync-flexi-analytics`) — completed months are read
+  from `flexi_raw.ledger_entry` via `ILedgerMonthlyTotalsReader` (read-only queries, up to one night of lag behind
+  Flexi). Without this connection string every month is read live from Flexi.
+- Nothing in Heblo reads from this module. Metabase reads the same synced ledger through its views
+  (`sync-flexi-analytics`).
 
 ## Known quirks
 - Expenses include every class-5 account, including 58x (contra-cost) and 59x (income tax), so
   they do not match the accountant's operating costs; "Celková bilance" double-counts stock
   movement that Flexi already books to 501/58x (e.g. the August 2026 label stocktake). Details in `calc-financial-overview`.
-- With the default Buvol exclusion every page load goes live to Flexi; the BackgroundRefresh
-  cache is used only without a cost-centre filter.
+- The default Buvol exclusion forces the real-time path (the BackgroundRefresh cache is used only without a
+  cost-centre filter), but only the current month, sync-gap months and the stock-to-date calls go live to Flexi;
+  completed months come from `flexi_raw.ledger_entry`.
 - Flexi stock-to-date failures are read as value 0, producing fake swings in the stock change.
 - Month boundaries use UTC, not Prague time.
 

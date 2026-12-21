@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 
-namespace Anela.Heblo.Adapters.Flexi.Tests.FinancialOverview;
+namespace Anela.Heblo.Adapters.Flexi.Tests.Analytics;
 
 /// <summary>
 /// FinancialOverview reads completed months from the synced ledger (flexi_raw.ledger_entry) and only the
@@ -49,7 +49,7 @@ public class FinancialOverviewLedgerEntryTests
     private static List<Row> AllRows(params DateTime[] months) =>
         months.SelectMany((m, i) => FixtureFor(m, (i + 1) * 100)).ToList();
 
-    private static AnalyticsDbContext CreateContext(IEnumerable<Row> rows)
+    private static AnalyticsDbContext CreateContext(IEnumerable<Row> rows, DateTimeOffset? syncedUpTo = null)
     {
         var ctx = new AnalyticsDbContext(new DbContextOptionsBuilder<AnalyticsDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -62,6 +62,7 @@ public class FinancialOverviewLedgerEntryTests
             Amount = r.Amount,
             CostCenter = r.CostCenter,
         }));
+        ctx.SyncStates.Add(new SyncState { EntityName = "ledger_entry", Watermark = syncedUpTo ?? DateTimeOffset.UtcNow, LastRunStatus = "OK" });
         ctx.SaveChanges();
         return ctx;
     }
@@ -211,6 +212,27 @@ public class FinancialOverviewLedgerEntryTests
             It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         ledger.Invocations.Count.Should().Be(2);
         logger.Warnings.Should().ContainSingle(w => w.Contains(Prev2.ToString("yyyy-MM")));
+    }
+
+    [Fact]
+    public async Task Overview_MonthPartlySynced_WatermarkBeforeMonthEnd_FallsBackLiveAndLogsWarning()
+    {
+        var rows = AllRows(Prev2, Prev1);
+        // The last successful sync ran in the middle of Prev1: its rows exist but the month is incomplete.
+        await using var ctx = CreateContext(rows, new DateTimeOffset(Prev1.AddDays(15), TimeSpan.Zero));
+        var ledger = LiveLedger(rows);
+        var logger = new CapturingLogger();
+
+        var result = await CreateService(ledger.Object, new LedgerMonthlyTotalsReader(ctx), logger)
+            .GetFinancialOverviewAsync(2, false);
+
+        result.Data.Should().HaveCount(2);
+        // Prev2 is complete in the watermark's eyes (served from the table); Prev1 is read live.
+        var prev1End = Prev1.AddMonths(1).AddDays(-1);
+        ledger.Verify(x => x.GetLedgerItems(Prev1, prev1End, It.IsAny<IEnumerable<string>?>(), It.IsAny<IEnumerable<string>?>(),
+            It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        ledger.Invocations.Count.Should().Be(2);
+        logger.Warnings.Should().ContainSingle(w => w.Contains(Prev1.ToString("yyyy-MM")));
     }
 
     [Fact]

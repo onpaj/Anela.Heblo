@@ -17,6 +17,13 @@ public interface ILedgerMonthlyTotalsReader
         DateOnly from,
         DateOnly to,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Watermark of the last successful ledger sync (everything changed in FlexiBee before this moment has been
+    /// ingested), or null when no successful run is recorded. A completed month is only complete in the synced copy
+    /// once this is at or after the start of the next month.
+    /// </summary>
+    Task<DateTimeOffset?> GetSyncedUpToAsync(CancellationToken cancellationToken = default);
 }
 
 public class LedgerDailyTotals
