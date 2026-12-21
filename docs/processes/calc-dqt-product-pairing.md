@@ -18,7 +18,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/DataQuality/Services/DriftDqtJobRunner.cs
   - backend/src/Anela.Heblo.Application/Features/DataQuality/Services/DriftComparisonResult.cs
   - backend/src/Anela.Heblo.Domain/Features/DataQuality/DqtDriftResult.cs
-verified_at: "0b7b902c9"
+verified_at: "d5389d9d3"
 related: []
 ---
 
