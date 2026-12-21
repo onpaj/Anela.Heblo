@@ -17,6 +17,8 @@ Logs contain only table names, row counts, column names and constraint names, ne
 
 **Config-like copy tables are intentional.** `ManufactureDifficultySettings`, `GiftSettings` and `CarrierCoolingSettings` are business rules, not environment settings (no endpoints, keys or hosts), so a real run deliberately replaces them with production values to keep staging realistic. `LotLabelCalibrations` is a single global row (label pitch and drift of the lot-label media, tuned once by an administrator for all sessions, not per device), so staging takes the production calibration too. Environment-specific configuration (`RecurringJobConfigurations`, `UserDashboardSettings`, users, permissions) is in `staging_owned` and is never overwritten.
 
+**Outlook calendar sync.** `MarketingActions` keeps `OutlookEventId` (not masked). The base config has `MarketingCalendar:PushEnabled=false` and an empty `GroupId`, and the Outlook adapter is the real one only where Microsoft 365 is configured. Before the first real run, confirm that the staging app settings do **not** set `MarketingCalendar:GroupId` / `PushEnabled` to the production calendar; otherwise a staging sync job could update or delete production events through the copied ids.
+
 ## Protected environment and secrets (names only)
 The `db-copy` job runs in the GitHub environment **`staging-data-refresh`** (required reviewers, deployment branches limited to `main`). Both secrets below are stored in that environment, not as repository secrets, so a dispatched feature branch cannot read them.
 
