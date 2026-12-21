@@ -1,6 +1,7 @@
 using System.Globalization;
 using Anela.Heblo.Adapters.Flexi.Analytics;
 using Anela.Heblo.Persistence.Analytics;
+using Anela.Heblo.Persistence.Analytics.Entities;
 using Anela.Heblo.Persistence.Infrastructure.Resilience;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,19 +20,25 @@ using Rem.FlexiBeeSDK.Client.DI;
 //   dotnet run --project backend/tools/Anela.Heblo.FlexiAnalyticsBackfill -- 2020-01-01 2026-09-30
 //
 // Pass --incremental instead of a date range to run the nightly job's work by hand.
+// Pass --reconcile <from> <to> to repair drift of ledger_entry from FlexiBee for every month the range
+// touches (deletes rows FlexiBee no longer has, inserts rows it has and we lack; same logic as the
+// flexi-ledger-reconcile job, results recorded in flexi_raw.ledger_month_check).
 
 // --incremental runs exactly what the nightly Hangfire job runs, by hand. It is how you verify the
 // job end to end (or catch up after an outage) without waiting for 03:00 or redeploying.
 var incremental = args is ["--incremental"];
+var reconcile = args is ["--reconcile", _, _];
 DateOnly from = default, to = default;
 
+var rangeArgs = reconcile ? args[1..] : args;
 if (!incremental
-    && (args.Length != 2
-        || !DateOnly.TryParseExact(args[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out from)
-        || !DateOnly.TryParseExact(args[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out to)))
+    && (rangeArgs.Length != 2
+        || !DateOnly.TryParseExact(rangeArgs[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out from)
+        || !DateOnly.TryParseExact(rangeArgs[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out to)))
 {
     Console.Error.WriteLine("usage: FlexiAnalyticsBackfill <from yyyy-MM-dd> <to yyyy-MM-dd>");
     Console.Error.WriteLine("       FlexiAnalyticsBackfill --incremental");
+    Console.Error.WriteLine("       FlexiAnalyticsBackfill --reconcile <from yyyy-MM-dd> <to yyyy-MM-dd>");
     return 2;
 }
 
@@ -71,6 +78,10 @@ services.Configure<FlexiAnalyticsSyncOptions>(
     configuration.GetSection(FlexiAnalyticsSyncOptions.ConfigurationKey));
 services.AddScoped<ISyncWatermarkRepository, SyncWatermarkRepository>();
 services.AddScoped<LedgerSyncService>();
+services.Configure<FlexiLedgerReconcileOptions>(
+    configuration.GetSection(FlexiLedgerReconcileOptions.ConfigurationKey));
+services.AddScoped<ILedgerFlexiIdReader, LedgerFlexiIdReader>();
+services.AddScoped<ILedgerReconciliationService, LedgerReconciliationService>();
 services.AddScoped<ILedgerBackfillService>(sp => sp.GetRequiredService<LedgerSyncService>());
 // The three dimension tables are full-refresh and small, and are loaded here so a backfilled
 // database is complete rather than waiting for the first nightly run. Note the read views do NOT
@@ -99,6 +110,54 @@ Console.CancelKeyPress += (_, e) =>
 };
 
 var startedAt = DateTimeOffset.UtcNow;
+
+if (reconcile)
+{
+    logger.LogInformation("Reconciling flexi_raw.ledger_entry with FlexiBee for months {From:yyyy-MM}..{To:yyyy-MM}.", from, to);
+
+    IReadOnlyList<LedgerMonthCheck>? checks;
+    try
+    {
+        checks = await scope.ServiceProvider
+            .GetRequiredService<ILedgerReconciliationService>()
+            .ReconcileRangeAsync(from, to, cts.Token);
+    }
+    catch (OperationCanceledException) when (cts.IsCancellationRequested)
+    {
+        // Months finished so far are already recorded in ledger_month_check; re-running resumes the check.
+        logger.LogWarning("Reconcile stopped on request after {Elapsed}. Re-run the same range to check the rest.",
+            DateTimeOffset.UtcNow - startedAt);
+        return 130;
+    }
+
+    if (checks is null)
+    {
+        logger.LogError("Another writer of ledger_entry (nightly sync, backfill or reconcile) is running; nothing was done.");
+        return 1;
+    }
+
+    foreach (var check in checks)
+    {
+        logger.LogInformation(
+            "{Month:yyyy-MM}: {Status} flexiRows={FlexiRows} localBefore={Before} localAfter={After} deleted={Deleted} inserted={Inserted}{Error}",
+            check.Month, check.Status, check.FlexiRows, check.LocalRowsBefore, check.LocalRowsAfter,
+            check.RowsDeleted, check.RowsInserted, check.ErrorMessage is null ? "" : $" error={check.ErrorMessage}");
+    }
+
+    // Same as the job: the Metabase views follow the repaired rows.
+    if (checks.Any(c => c.Status == LedgerMonthCheck.StatusRepaired))
+    {
+        await scope.ServiceProvider.GetRequiredService<IFlexiAnalyticsSyncService>().RefreshReadModelsAsync(CancellationToken.None);
+    }
+
+    var failed = checks.Count(c => c.Status is LedgerMonthCheck.StatusFailed or LedgerMonthCheck.StatusFailedGuard);
+    logger.LogInformation(
+        "Reconcile {Outcome}: months={Months} repaired={Repaired} failed={Failed} elapsed={Elapsed}",
+        failed == 0 ? "completed" : "FINISHED WITH FAILURES",
+        checks.Count, checks.Count(c => c.Status == LedgerMonthCheck.StatusRepaired), failed,
+        DateTimeOffset.UtcNow - startedAt);
+    return failed == 0 ? 0 : 1;
+}
 
 if (incremental)
 {

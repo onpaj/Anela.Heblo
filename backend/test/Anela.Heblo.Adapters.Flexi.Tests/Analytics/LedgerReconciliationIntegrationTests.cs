@@ -75,7 +75,12 @@ public class LedgerReconciliationIntegrationTests : IAsyncLifetime
         {
             _db.LedgerEntries.Add(new LedgerEntry
             {
-                FlexiId = id, Code = $"C{id}", EntryDate = date, Amount = 10m, RawPayload = "{}", SyncedAt = DateTimeOffset.UtcNow,
+                FlexiId = id,
+                Code = $"C{id}",
+                EntryDate = date,
+                Amount = 10m,
+                RawPayload = "{}",
+                SyncedAt = DateTimeOffset.UtcNow,
             });
         }
 

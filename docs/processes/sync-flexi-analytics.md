@@ -2,13 +2,13 @@
 process: sync-flexi-analytics
 kind: sync
 module: analytics
-summary: Nightly copy of the Flexi (ABRA FlexiBee) general ledger, cost centres, accounting templates and contacts into Heblo_V3.flexi_raw, refreshing the month-grain views Metabase reports read.
+summary: Nightly copy of the Flexi (ABRA FlexiBee) general ledger, cost centres, accounting templates and contacts into Heblo_V3.flexi_raw, refreshing the month-grain views Metabase reports read; a second nightly job reconciles ledger months against FlexiBee (deletes and never-stamped rows).
 owns:
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/**
   - backend/src/Anela.Heblo.Persistence.Analytics/**
   - backend/tools/Anela.Heblo.FlexiAnalyticsBackfill/**
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/FlexiAdapterServiceCollectionExtensions.cs
-verified_at: "08f8ed886"
+verified_at: "d0612c12a"
 related: []
 ---
 
@@ -27,10 +27,17 @@ FlexiBee live (see `calc-margins`).
 - Hangfire recurring job `flexi-analytics-sync` (category Integrations), cron `0 3 * * *`,
   time zone Europe/Prague, `[AutomaticRetry(Attempts = 0)]` — a failed run is not retried; the
   next night resumes from the watermark. Can be triggered from the Recurring Jobs admin page.
+- Hangfire recurring job `flexi-ledger-reconcile` (category Integrations), cron `30 3 * * *`
+  Europe/Prague, `[AutomaticRetry(Attempts = 0)]`, own `FlexiLedgerReconcile:RequestTimeoutSeconds`
+  budget (3600 s), triggerable from the Recurring Jobs page. Nightly it reconciles the current month
+  plus `MonthsBack` (3) previous months; on `FullPassDay` (Sunday, Prague time) every month from
+  `InitialBackfillFrom` to today. See "Month reconciliation".
 - Registered only when `AnalyticsDatabase:ConnectionString` is non-empty; otherwise the whole
   stack (job, services, `AnalyticsDbContext`) is absent.
 - By hand: `dotnet run --project backend/tools/Anela.Heblo.FlexiAnalyticsBackfill -- --incremental`
-  runs exactly the nightly work; `-- <from> <to>` (yyyy-MM-dd) runs the historical ledger backfill.
+  runs exactly the nightly work; `-- <from> <to>` (yyyy-MM-dd) runs the historical ledger backfill;
+  `-- --reconcile <from> <to>` reconciles every month the range touches (e.g. `--reconcile 2026-08-01 2026-12-31`
+  to repair Aug–Dec 2026 after deploy), prints one line per month and refreshes the views if anything changed.
 
 ## Data flow
 Source: FlexiBee REST via Rem.FlexiBeeSDK. Target: schema `flexi_raw` in `Heblo_V3`
@@ -82,6 +89,40 @@ months, pausing `BackfillThrottleMilliseconds` between pages. Stamps the waterma
 backfill **start** time) only if the range reaches today; 0 rows over the whole range is treated
 as a failed query, not an empty period.
 
+**Month reconciliation** (`LedgerReconciliationService`, issue #4770). The incremental sync only
+upserts rows whose `lastUpdate` moved, so two things drift: (1) when an accountant edits a posted
+document FlexiBee **re-posts** it — the old journal lines are deleted and new ones get **new
+`idUcetniDenik`** — and the old rows stay in `ledger_entry` (counted twice; fully deleted documents
+stay too); (2) lines with an **empty `lastUpdate`** (asset depreciation, `idDokl@evidencePath = majetek`,
+account 551) never match `lastUpdate gte …`, so they are never synced after the initial backfill.
+Per month (`datUcto` within the month), `ReconcileMonthAsync`:
+1. `LedgerFlexiIdReader` lists FlexiBee's `idUcetniDenik` values (raw HTTP:
+   `ucetni-denik.json?filter=(datUcto between …)&detail=custom:idUcetniDenik&add-row-count=true&limit=5000&start=…`,
+   3–6 calls/month) and `@rowCount`. It throws on any HTTP/parse failure — the SDK would return an
+   empty list instead. Filtering by an `idUcetniDenik` value does not work (IDs exceed int32).
+2. Loads the local `flexi_id` set for `entry_date` in the month and diffs the sets (`LedgerMonthDiff`).
+3. Equal → `OK`. Otherwise re-reads the month through `ILedgerClient.GetAsync` (as `BackfillAsync` does
+   for one window; only rows FlexiBee listed are kept), then in **one transaction** upserts them, deletes
+   the local rows FlexiBee lacks and checks the month's local ID set now equals FlexiBee's (else rollback,
+   `FAILED`) → `REPAIRED`.
+4. Writes one row to `flexi_raw.ledger_month_check` (`month` PK = first day, `checked_at`, `status`
+   `OK|REPAIRED|FAILED|FAILED_GUARD`, `flexi_rows`, `local_rows_before/after`, `rows_deleted`,
+   `rows_inserted`, `error_message` ≤ 2000 chars). FinancialOverview may later use it to tell good months
+   from suspect ones. `sync_state.watermark` is not touched.
+
+Guards — nothing is deleted or changed and the status is recorded when: the ID read fails, the ID list is
+empty/shorter/longer than `@rowCount` or has duplicates (`FAILED`); FlexiBee reports 0 rows but local has
+rows, or the rows to delete exceed `MaxDeleteShare` (10 %) of the month's local rows (`FAILED_GUARD`, needs
+a human); the re-read does not return every missing row (`FAILED`). A row whose accounting date moved to
+another month is deleted/updated when the old/new month is reconciled; both are inside the weekly full pass.
+After any `REPAIRED` month the four materialized views are refreshed (once per run). The job throws if any
+month ended `FAILED*` or its budget expired, so Hangfire shows it Failed; another writer holding the lock is
+only a warning (the next run retries).
+
+**Concurrency**: every writer of `ledger_entry` (`SyncAsync`, `BackfillAsync`, the reconcile) takes the same
+PostgreSQL session advisory lock on the analytics connection. The sync/backfill wait for it (cancellable);
+the reconcile does not wait: it skips with a `FlexiLedger.ReconcileSkipped` warning and returns `null`.
+
 **Read views** (`Sql/flexi_raw_read_views.sql`, applied by hand):
 - `v_posting` (not granted) splits each row into an MD side (+amount) and a DAL side (−amount)
   and flags `is_payroll`: accounts 52x, 331, 333, 335, 336, 342 and `548003`.
@@ -105,8 +146,24 @@ as a failed query, not an empty period.
 | `FlexiAnalyticsSync:InitialBackfillFrom` | 2020-01-01 | Ledger start when no watermark exists |
 | `FlexiAnalyticsSync:RequestTimeoutSeconds` | 120 | Timeout for the entire nightly run |
 | `FlexiAnalyticsSync:BackfillThrottleMilliseconds` | 250 (class default) | Pause between backfill pages |
+| `FlexiLedgerReconcile:Enabled` | true | Reconcile job skips itself when false; also its default enabled flag |
+| `FlexiLedgerReconcile:CronExpression` | `30 3 * * *` | Seed cron, after the nightly sync (admin value wins after first seed) |
+| `FlexiLedgerReconcile:TimeZone` | Europe/Prague | Cron time zone, also decides the "Sunday" of the full pass |
+| `FlexiLedgerReconcile:MonthsBack` | 3 | Nightly run: current month + this many previous months |
+| `FlexiLedgerReconcile:FullPassDay` | Sunday | Weekday on which every month from `FlexiAnalyticsSync:InitialBackfillFrom` is reconciled |
+| `FlexiLedgerReconcile:MaxDeleteShare` | 0.10 | Largest share of a month's local rows one run may delete; above it `FAILED_GUARD` |
+| `FlexiLedgerReconcile:IdPageSize` | 5000 | Rows per `idUcetniDenik` listing page |
+| `FlexiLedgerReconcile:RequestTimeoutSeconds` | 3600 | Budget of the whole reconcile run (own, not the sync's 120 s) |
+| `FlexiLedgerReconcile:ThrottleMilliseconds` | 250 | Pause between FlexiBee page calls |
 
 ## Runtime facts
+- **Reconcile logging (#4770).** One line per month: `FlexiLedger.ReconcileMonth month=… status=… flexiRows=… deleted=… inserted=… elapsedMs=…`
+  — Information for `OK`, Warning for `REPAIRED`, Error for `FAILED` / `FAILED_GUARD` (with `reason=`).
+  `FlexiLedger.ReconcileSkipped` (warning) means the lock was busy.
+- **Drift found 2026-12-21 (production, read-only, #4770):** Sep–Nov 2026 held 141 / 351 / 279 rows FlexiBee no longer
+  has (issued invoices 556, stock movements 105, received invoices 76, bank 28, internal 6 over the three months),
+  and Oct/Nov missed 4 / 9 FlexiBee rows (depreciation, 5 stock movements). Months before the first live run
+  (2026-09-24) matched exactly. Effect: revenue +1–2 %, costs up to +2.5 % per month.
 - **Attributing slow `ucetni-denik` calls (#4725).** Each page `LedgerSyncService` fetches is logged as `FlexiLedger.SyncQueryCompleted mode=incremental|backfill` with `limit`, `skip`, `rows` and `elapsedMs`; Heblo's own live ledger reads (FinancialOverview, margins) log `FlexiLedger.QueryCompleted` / `QueryFailed` instead (see calc-financial-overview).
 - Live in production since 2026-09-24: `sync_state` shows all four entities OK; first nightly
   delta was 1 637 ledger rows — agent memory `project_flexi_raw_reporting_schema` — 2026-09-24.
@@ -122,6 +179,13 @@ as a failed query, not an empty period.
   `docs/architecture/metabase.md` — 2026-09-22.
 
 ## Known quirks
+- **Before #4770 the table drifted from FlexiBee** (see Month reconciliation): deleted/re-posted lines were never removed and
+  `lastUpdate`-less lines (depreciation) never arrived. Production months Aug–Nov 2026 are repaired by the first weekly
+  full pass, or on demand by `--reconcile 2026-08-01 <today>`. The cause of 5 `skladovy-pohyb` lines missed by the
+  incremental run is not proven (suspected `skip` paging over a changing result set); the reconcile repairs it either way.
+- **`ledger_month_check` and the migration are manual** like every analytics migration
+  (`dotnet ef database update --context AnalyticsDbContext`, migration `AddLedgerMonthCheck`) — apply it **before**
+  the deployed job's first run, otherwise every month fails on the missing table. `metabase_ro` has no grant on it.
 - **Hangfire status used to lie.** Entity failures are counted, not thrown, so until #4301 a
   run with 4 failed entities showed Succeeded. The job now throws when `FailedServices > 0`.
   `sync_state` remains the per-entity source of truth.
@@ -170,6 +234,12 @@ as a failed query, not an empty period.
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/FlexiAnalyticsSyncJob.cs` — job metadata, timeout, failure → Hangfire
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/FlexiAnalyticsSyncService.cs` — entity loop, tracker clearing, matview refresh
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/LedgerSyncService.cs` — incremental + backfill, watermark rules, row mapping
+- `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/FlexiLedgerReconcileJob.cs` — reconcile job, month selection, view refresh, failure → Hangfire
+- `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/LedgerReconciliationService.cs` — per-month repair, transaction, status row
+- `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/LedgerMonthDiff.cs` — set diff and every guard (pure)
+- `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/LedgerFlexiIdReader.cs` — raw `idUcetniDenik` + `@rowCount` listing
+- `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/LedgerAdvisoryLock.cs` — mutual exclusion of ledger writers
+- `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/FlexiLedgerReconcileOptions.cs` — reconcile config defaults
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/ContactSyncService.cs` — contact full refresh, empty-result guard
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/DepartmentSyncService.cs` — cost centres
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/AccountingTemplateSyncService.cs` — předkontace
@@ -178,5 +248,5 @@ as a failed query, not an empty period.
 - `backend/src/Anela.Heblo.Persistence.Analytics/AnalyticsDbContext.cs` — tables, columns, schema pin
 - `backend/src/Anela.Heblo.Persistence.Analytics/AnalyticsPersistenceModule.cs` — own data source and resilience pipeline
 - `backend/src/Anela.Heblo.Persistence.Analytics/Sql/flexi_raw_read_views.sql` — views, payroll predicate, grants
-- `backend/tools/Anela.Heblo.FlexiAnalyticsBackfill/Program.cs` — backfill / `--incremental` runner
+- `backend/tools/Anela.Heblo.FlexiAnalyticsBackfill/Program.cs` — backfill / `--incremental` / `--reconcile` runner
 - `docs/architecture/metabase.md` — operations, grant model, cut-over notes
