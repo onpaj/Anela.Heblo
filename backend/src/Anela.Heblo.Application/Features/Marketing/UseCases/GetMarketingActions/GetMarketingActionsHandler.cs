@@ -21,21 +21,18 @@ namespace Anela.Heblo.Application.Features.Marketing.UseCases.GetMarketingAction
             GetMarketingActionsRequest request,
             CancellationToken cancellationToken)
         {
-            var criteria = new MarketingActionQueryCriteria
-            {
-                PageNumber = request.PageNumber,
-                PageSize = request.PageSize,
-                SearchTerm = request.SearchTerm,
-                ActionType = request.ActionType,
-                ProductCodePrefix = request.ProductCodePrefix,
-                StartDateFrom = request.StartDateFrom,
-                StartDateTo = request.StartDateTo,
-                EndDateFrom = request.EndDateFrom,
-                EndDateTo = request.EndDateTo,
-                IncludeDeleted = request.IncludeDeleted,
-            };
-
-            var result = await _repository.GetPagedAsync(criteria, cancellationToken);
+            var result = await _repository.GetPagedAsync(
+                request.PageNumber,
+                request.PageSize,
+                request.SearchTerm,
+                request.ActionType,
+                request.StartDateFrom,
+                request.StartDateTo,
+                request.EndDateFrom,
+                request.EndDateTo,
+                request.ProductCodePrefix,
+                request.IncludeDeleted,
+                cancellationToken);
 
             return new GetMarketingActionsResponse
             {

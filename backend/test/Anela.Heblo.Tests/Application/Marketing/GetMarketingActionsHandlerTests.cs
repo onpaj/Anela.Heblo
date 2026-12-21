@@ -19,7 +19,7 @@ public class GetMarketingActionsHandlerTests
     public GetMarketingActionsHandlerTests()
     {
         _repository
-            .Setup(x => x.GetPagedAsync(It.IsAny<MarketingActionQueryCriteria>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetPagedAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<MarketingActionType?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PagedResult<MarketingAction>
             {
                 Items = new List<MarketingAction>(),
@@ -32,7 +32,7 @@ public class GetMarketingActionsHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenActionTypeProvided_PropagatesItToCriteria()
+    public async Task Handle_WhenActionTypeProvided_PropagatesItToRepository()
     {
         // Arrange
         var request = new GetMarketingActionsRequest { ActionType = MarketingActionType.Blog };
@@ -43,13 +43,12 @@ public class GetMarketingActionsHandlerTests
         // Assert
         _repository.Verify(
             r => r.GetPagedAsync(
-                It.Is<MarketingActionQueryCriteria>(c => c.ActionType == MarketingActionType.Blog),
-                It.IsAny<CancellationToken>()),
+                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), MarketingActionType.Blog, It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
     [Fact]
-    public async Task Handle_WhenActionTypeOmitted_PassesNullActionTypeOnCriteria()
+    public async Task Handle_WhenActionTypeOmitted_PassesNullActionTypeToRepository()
     {
         // Arrange
         var request = new GetMarketingActionsRequest();
@@ -60,8 +59,7 @@ public class GetMarketingActionsHandlerTests
         // Assert
         _repository.Verify(
             r => r.GetPagedAsync(
-                It.Is<MarketingActionQueryCriteria>(c => c.ActionType == null),
-                It.IsAny<CancellationToken>()),
+                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), null, It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 }
