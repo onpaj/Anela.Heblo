@@ -39,11 +39,12 @@ const Dashboard: React.FC = () => {
       return acc;
     }, {} as Record<string, any>);
 
+    // The server (GetTileDataHandler) already returns only visible tiles. This client filter is a
+    // transitional override: after a settings save both queries are invalidated, and until
+    // useTileData refetches it hides a just-toggled tile.
     return tileData
-      .filter(tile => {
-        const userSetting = userTileSettings[tile.tileId];
-        return userSetting?.isVisible || (tile.autoShow && userSetting?.isVisible !== false);
-      })
+      .filter(tile => userTileSettings[tile.tileId]?.isVisible === true)
+      // Sort by the user's configured displayOrder (tile data order is not guaranteed to match it).
       .sort((a, b) => {
         const aOrder = userTileSettings[a.tileId]?.displayOrder ?? 999;
         const bOrder = userTileSettings[b.tileId]?.displayOrder ?? 999;
