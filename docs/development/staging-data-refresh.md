@@ -1,6 +1,9 @@
 # Staging data refresh (DB copy)
 
-Workflow `.github/workflows/staging-data-refresh.yml` (`workflow_dispatch` runs the copy, inputs `steps` = all | db (fixtures, shoptet and verify are added by their own issues), `dry_run`, default `true`; pull requests touching the tool or the EF snapshot run only the `checks` job). This page covers the **db** step (issue #4738); fixtures, Shoptet mock orders and the verification runbook are separate issues (#4739, #4740, #4741).
+The refresh runs **only as a local script** (`scripts/staging-refresh/run-local.py`) on a company host whose public IP is allowed in the production PostgreSQL firewall. It is **not** a GitHub Action: GitHub-hosted runners cannot reach production. The workflow `.github/workflows/staging-data-refresh.yml` has only the `checks` job (pull requests touching the tool or the EF snapshot; classification and copy tests against a throw-away Postgres) and holds no secrets. This page covers the **db** step (issue #4738, local run #4756); fixtures, Shoptet mock orders and the verification runbook are separate issues (#4739, #4740, #4741).
+
+## Execution gate (mandatory)
+A real or dry run touches production (read) and staging (write). **IT-InfraAdmin runs the script only after Ondra's explicit approval for that run, which states the environment** (production source, staging `Heblo_TST` target). One approval covers one run; ask again for the next. Nobody automates around this gate (no cron, no routine, no CI trigger).
 
 ## What it does
 Copies the `copy` tables of `scripts/staging-refresh/tables.yml` from production (`Heblo_V3`, read-only role) to staging (`Heblo_TST`) with `refresh.py`:
@@ -19,32 +22,24 @@ Logs contain only table names, row counts, column names and constraint names, ne
 
 **Outlook calendar sync.** `MarketingActions` keeps `OutlookEventId` (not masked). The base config has `MarketingCalendar:PushEnabled=false` and an empty `GroupId`, and the Outlook adapter is the real one only where Microsoft 365 is configured. Before the first real run, confirm that the staging app settings do **not** set `MarketingCalendar:GroupId` / `PushEnabled` to the production calendar; otherwise a staging sync job could update or delete production events through the copied ids.
 
-## Protected environment and secrets (names only)
-The `db-copy` job runs in the GitHub environment **`staging-data-refresh`** (required reviewers, deployment branches limited to `main`). Both secrets below are stored in that environment, not as repository secrets, so a dispatched feature branch cannot read them.
-
-- `PROD_DB_READONLY_CONNECTION_STRING`: dedicated production role, SELECT on the `copy` tables only (table names are read from `pg_catalog`, which needs no grant). Created by a human / IT-InfraAdmin.
-- `STAGING_DB_CONNECTION_STRING`: staging `Heblo_TST` (write).
-Npgsql-style strings (`Host=...;Port=...;Database=...;Username=...;Password=...`). TLS is mandatory and verified: `SSL Mode` defaults to `verify-full` (certificates checked against the system trust store), `VerifyCA`/`VerifyFull` pass through, `Require` is upgraded to `verify-full`, `Disable`/`Allow`/`Prefer` are rejected. The runner must be able to reach both servers.
-
 ## Local run
-The refresh can run on a company machine instead of the GitHub-hosted runner. The runner's IPs are not allowed in the production PostgreSQL firewall, while the company machine's egress IP is (no firewall change is wanted). `refresh.py` reads the same environment variables as the workflow, so nothing differs between the two ways of running it.
+Requirements: `python3` (3.10+), `pip install "psycopg[binary]==3.2.*" "pyyaml==6.*"`, network access to both PostgreSQL servers on TCP 5432 from an allowed IP. `psql` is not needed by the script. For Key Vault lookups: Azure CLI (`az login`, read access to the secrets).
 
-Requirements: `python3` (3.10+) and `pip install "psycopg[binary]==3.2.*" "pyyaml==6.*"`. The `psql` client is **not** needed by the script (it uses `psycopg`); it is only handy for checking connectivity by hand. Network access to both PostgreSQL servers on TCP 5432.
+Connection strings (Npgsql style `Host=...;Port=...;Database=...;Username=...;Password=...`), by name only:
+- `PROD_DB_READONLY_CONNECTION_STRING`: dedicated production role, SELECT on the `copy` tables only (table names are read from `pg_catalog`, which needs no grant). Key Vault secret name (default): `PROD-DB-READONLY-CONNECTION-STRING`.
+- `STAGING_DB_CONNECTION_STRING`: staging `Heblo_TST` (write). Key Vault secret name (default): `STAGING-DB-CONNECTION-STRING`.
 
-Environment variables (Npgsql-style values, same format as the secrets above; set them in the shell or a secret manager, never commit them or put them on the command line):
-- `PROD_DB_READONLY_CONNECTION_STRING`: production, read-only role.
-- `STAGING_DB_CONNECTION_STRING`: staging `Heblo_TST`.
+They are read from the environment; a variable that is not set is resolved from Azure Key Vault by secret name when `--key-vault <vault>` is given (override names with `--prod-secret-name`, `--staging-secret-name`). Values are never printed, logged, written to disk or passed as arguments: the launcher hands them to `refresh.py` only through the process environment; a failing `az` call reports the secret name only. TLS is mandatory and verified: `SSL Mode` defaults to `verify-full`, `VerifyCA`/`VerifyFull` pass through, `Require` is upgraded to `verify-full`, `Disable`/`Allow`/`Prefer` are rejected.
 
 ```bash
-# values come from the secret store; do not echo them
-export PROD_DB_READONLY_CONNECTION_STRING=...   # read without echo, e.g. read -rs
-export STAGING_DB_CONNECTION_STRING=...
-python3 scripts/staging-refresh/refresh.py --dry-run   # plan only, writes nothing
-python3 scripts/staging-refresh/refresh.py             # real run, only after a clean dry run
+# 1. dry run first (the default): prints the plan, writes nothing
+python3 scripts/staging-refresh/run-local.py --steps db --key-vault <vault-name>
+# 2. real run, only after a clean dry run AND Ondra's approval for this run (see Execution gate)
+python3 scripts/staging-refresh/run-local.py --steps db --key-vault <vault-name> --write
 ```
-A missing or empty variable fails with its name (never its value). Output contains only table names, counts and column names. The safety checks (target must be `Heblo_TST`, source read-only, classification complete) apply identically. Do the dry run first; a real run writes to staging only.
+`--steps` is `all` (default) or `db`; both run the DB copy until fixtures/Shoptet/verify exist. `--dry-run` is accepted for clarity and cannot be combined with `--write`. Running `refresh.py` directly works too (`--dry-run` for the plan), with the same environment variables.
 
-**GitHub workflow status:** `staging-data-refresh.yml` is unchanged and still works for the `checks` job on pull requests. Its `db-copy` job (workflow_dispatch) fails on a GitHub-hosted runner at the production connection until the runner can reach production; use the local run for the actual refresh.
+Safety guards (before any write, in `refresh.py`): `SELECT current_database()` on the target must be exactly `Heblo_TST`; the source must be a different database (`Heblo_V3`); the source session must be read-only; the dry run opens the target read-only; any table missing from `tables.yml` aborts. The target is never production. The guards are covered by `test_launcher.py` (no database needed) and the DB tests in `test_refresh.py`.
 
 ## Local test
-`python -m unittest scripts/staging-refresh/test_refresh.py` (needs `psycopg[binary]`, `pyyaml`). DB tests run when `PG_TEST_HOST/PORT/USER/PASSWORD` point to a throw-away Postgres with databases `Heblo_V3` and `Heblo_TST`.
+`python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py` (needs `psycopg[binary]`, `pyyaml`). DB tests run when `PG_TEST_HOST/PORT/USER/PASSWORD` point to a throw-away Postgres with databases `Heblo_V3` and `Heblo_TST`.

@@ -398,7 +398,7 @@ ENV_TARGET = "STAGING_DB_CONNECTION_STRING"
 
 
 def read_connection_strings(env):
-    """(source, target) connection strings from the environment (same names locally and in CI).
+    """(source, target) connection strings from the environment (set by the shell or by run-local.py).
     Names the missing variables, never prints values."""
     missing = [n for n in (ENV_SOURCE, ENV_TARGET) if not (env.get(n) or "").strip()]
     if missing:

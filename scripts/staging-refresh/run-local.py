@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Local launcher for the staging data refresh (issue #4756).
+
+Runs refresh.py on a host whose public IP is allowed in the production database firewall.
+Dry run is the default; a real write needs the explicit --write flag.
+
+Connection strings (Npgsql style) come from the environment, by name:
+  PROD_DB_READONLY_CONNECTION_STRING   production, read-only role
+  STAGING_DB_CONNECTION_STRING         staging, must be database Heblo_TST
+or, when a variable is not set and --key-vault is given, from Azure Key Vault by secret name
+(az keyvault secret show). Values are never printed, logged or passed as process arguments.
+
+Execution gate: run it only after Ondra's explicit per-run approval that states the environment.
+See docs/development/staging-data-refresh.md.
+"""
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import refresh  # noqa: E402
+
+# Environment variable -> default Key Vault secret name (names only).
+KEY_VAULT_SECRETS = {
+    refresh.ENV_SOURCE: "PROD-DB-READONLY-CONNECTION-STRING",
+    refresh.ENV_TARGET: "STAGING-DB-CONNECTION-STRING",
+}
+STEPS = ("all", "db")
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(
+        description="Run the staging data refresh locally. Dry run unless --write is given.",
+        epilog="Connection strings are read from the environment variables "
+               f"{refresh.ENV_SOURCE} and {refresh.ENV_TARGET} (never from arguments).")
+    ap.add_argument("--steps", choices=STEPS, default="all",
+                    help="which step to run (fixtures/shoptet/verify are separate issues; all == db for now)")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="plan only, write nothing (default)")
+    mode.add_argument("--write", action="store_true",
+                      help="real run: truncate and copy into Heblo_TST (only after a clean dry run and approval)")
+    ap.add_argument("--key-vault", metavar="VAULT_NAME",
+                    help="resolve variables that are not set from this Azure Key Vault (needs `az login`)")
+    ap.add_argument("--prod-secret-name", default=KEY_VAULT_SECRETS[refresh.ENV_SOURCE], metavar="NAME",
+                    help="Key Vault secret name for the production read-only connection string")
+    ap.add_argument("--staging-secret-name", default=KEY_VAULT_SECRETS[refresh.ENV_TARGET], metavar="NAME",
+                    help="Key Vault secret name for the staging connection string")
+    return ap
+
+
+def read_key_vault_secret(vault, secret_name, runner=subprocess.run):
+    """Value of a Key Vault secret via az. Value only in the return value; az stderr is never shown."""
+    try:
+        result = runner(["az", "keyvault", "secret", "show", "--vault-name", vault, "--name", secret_name,
+                         "--query", "value", "--output", "tsv"],
+                        capture_output=True, text=True, check=False)
+    except OSError:
+        raise refresh.RefreshError("Azure CLI (az) not found") from None
+    value = (result.stdout or "").strip()
+    if result.returncode != 0 or not value:
+        raise refresh.RefreshError(f"cannot read Key Vault secret {secret_name} (details withheld)")
+    return value
+
+
+def resolve_environment(env, args, reader=read_key_vault_secret):
+    """Environment with both connection strings set: existing variables win, the rest comes from
+    Key Vault when --key-vault is given. Returns a new dict."""
+    out = dict(env)
+    names = {refresh.ENV_SOURCE: args.prod_secret_name, refresh.ENV_TARGET: args.staging_secret_name}
+    for var, secret_name in names.items():
+        if (out.get(var) or "").strip():
+            continue
+        if args.key_vault:
+            out[var] = reader(args.key_vault, secret_name)
+    return out
+
+
+def refresh_argv(args):
+    argv = [] if args.write else ["--dry-run"]
+    return argv
+
+
+def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_secret):
+    args = build_parser().parse_args(argv)
+    env = os.environ if env is None else env
+    try:
+        resolved = resolve_environment(env, args, reader)
+        refresh.read_connection_strings(resolved)  # names the missing variables, never values
+    except refresh.RefreshError as e:
+        print(f"ERROR: {e}")
+        return 1
+    mode = "WRITE" if args.write else "dry run"
+    print(f"Staging refresh: steps={args.steps}, mode={mode}")
+    # refresh.main reads os.environ; set only these two names, in this process only.
+    for var in (refresh.ENV_SOURCE, refresh.ENV_TARGET):
+        os.environ[var] = resolved[var]
+    return refresh_main(refresh_argv(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
