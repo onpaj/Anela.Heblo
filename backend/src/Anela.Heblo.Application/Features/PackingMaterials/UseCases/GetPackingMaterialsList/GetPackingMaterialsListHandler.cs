@@ -43,9 +43,9 @@ public class GetPackingMaterialsListHandler : IRequestHandler<GetPackingMaterial
             totalLogs += recentLogs.Count;
 
             var forecastedDays = material.CalculateForecastedDays(recentLogs);
-            var displayForecast = forecastedDays == decimal.MaxValue
-                ? null
-                : (decimal?)Math.Round(forecastedDays, 1);
+            var displayForecast = forecastedDays.HasValue
+                ? Math.Round(forecastedDays.Value, 1)
+                : (decimal?)null;
 
             if (displayForecast.HasValue) withForecast++;
             else withoutForecast++;

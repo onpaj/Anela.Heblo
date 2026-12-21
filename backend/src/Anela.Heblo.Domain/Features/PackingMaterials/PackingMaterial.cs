@@ -54,7 +54,8 @@ public class PackingMaterial : IEntity<int>
         _logs.Add(log);
     }
 
-    public decimal CalculateForecastedDays(List<PackingMaterialLog> recentLogs)
+    /// <summary>Returns forecasted days of stock, or null when there is no consumption history.</summary>
+    public decimal? CalculateForecastedDays(List<PackingMaterialLog> recentLogs)
     {
         if (CurrentQuantity <= 0)
             return 0;
@@ -66,7 +67,7 @@ public class PackingMaterial : IEntity<int>
             .ToList();
 
         if (!nonZeroConsumptions.Any())
-            return decimal.MaxValue; // No consumption history
+            return null; // No consumption history
 
         var averageDailyConsumption = nonZeroConsumptions.Average();
         return CurrentQuantity / averageDailyConsumption;

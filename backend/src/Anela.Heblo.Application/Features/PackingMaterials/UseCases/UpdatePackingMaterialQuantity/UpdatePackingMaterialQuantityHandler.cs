@@ -44,7 +44,7 @@ public class UpdatePackingMaterialQuantityHandler : IRequestHandler<UpdatePackin
         var oneMonthAgo = DateTime.UtcNow.AddMonths(-1);
         var recentLogs = await _repository.GetRecentLogsAsync(material.Id, oneMonthAgo, cancellationToken);
         var forecastedDays = material.CalculateForecastedDays(recentLogs.ToList());
-        var displayForecast = forecastedDays == decimal.MaxValue ? null : (decimal?)Math.Round(forecastedDays, 1);
+        var displayForecast = forecastedDays.HasValue ? Math.Round(forecastedDays.Value, 1) : (decimal?)null;
 
         var materialDto = PackingMaterialMapper.ToDto(material, displayForecast);
 
