@@ -163,6 +163,9 @@ staging_owned:
   - OpenIddict*
 
 ignore:
+  # Orphan table: removed from the EF model, still present in production and staging.
+  # BoM ordering now lives in Abra Flexi. Left as is. Listed in ORPHAN_TABLES in test_refresh.py.
+  - ProductIngredientOrders
   - AdAuditEvents
   - AdAutonomySettings
   - AdKillSwitches
