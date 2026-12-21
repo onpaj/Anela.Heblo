@@ -1,6 +1,6 @@
 # Staging data refresh (DB copy)
 
-Workflow `.github/workflows/staging-data-refresh.yml` (`workflow_dispatch` runs the copy, inputs `steps` = all | db | fixtures | shoptet | verify, `dry_run`, default `true`; pull requests touching the tool or the EF snapshot run only the `checks` job). This page covers the **db** step (issue #4738); fixtures, Shoptet mock orders and the verification runbook are separate issues (#4739, #4740, #4741).
+Workflow `.github/workflows/staging-data-refresh.yml` (`workflow_dispatch` runs the copy, inputs `steps` = all | db (fixtures, shoptet and verify are added by their own issues), `dry_run`, default `true`; pull requests touching the tool or the EF snapshot run only the `checks` job). This page covers the **db** step (issue #4738); fixtures, Shoptet mock orders and the verification runbook are separate issues (#4739, #4740, #4741).
 
 ## What it does
 Copies the `copy` tables of `scripts/staging-refresh/tables.yml` from production (`Heblo_V3`, read-only role) to staging (`Heblo_TST`) with `refresh.py`:
@@ -8,7 +8,7 @@ Copies the `copy` tables of `scripts/staging-refresh/tables.yml` from production
 2. Lists tables of schema `public` in both databases (from `pg_class`, so the read-only production role sees all tables even without SELECT on them); **any table missing from `tables.yml` fails the run before any write**.
 3. Plan per table: columns present in both databases are copied (staging may be a migration ahead). **Person / free-text columns** (usernames, notes, e-mails...) listed under `mask` in `tables.yml` are never read from production: staging gets NULL, or an empty string for NOT NULL text columns. A column type mismatch, a missing table, an unreviewed personal-looking column, or a staging-only NOT NULL column without default is a plan problem. **All-or-nothing: a real run with any plan problem fails before the first write** (a dry run lists the problems and exits non-zero).
 4. One staging transaction (any error rolls everything back, including a failed verification, which is done before the commit): `TRUNCATE` all copy tables (no `CASCADE`, so a foreign key from an uncopied table into a copy table aborts instead of wiping data), binary `COPY` in FK order from a REPEATABLE READ source snapshot, sequences reset. Any error rolls everything back.
-5. Verifies, before the commit, row counts per copy table and that `staging_owned` (count + hash) and `personal` (count) tables are unchanged.
+5. Verifies, before the commit, row counts per copy table and that `staging_owned` (count + hash) and `personal` (count) tables are unchanged. The volatile `OpenIddict*` tables (written by the live staging app) are excluded from this check; they are never in the copy set.
 
 Logs contain only table names, row counts, column names and constraint names, never row data or connection details.
 

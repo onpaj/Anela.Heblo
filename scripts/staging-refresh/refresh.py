@@ -316,8 +316,11 @@ def run(classification, src, dst, dry_run, log=print):
         if child in plan and parent not in plan and parent != child:
             log(f"NOTE {child} -> {parent}: reference into a non-copied table (values kept as is)")
 
+    # OpenIddict* tables are staging_owned but written by the live staging app (logins, tokens), so
+    # a content check would fail a correct copy. They are never in the TRUNCATE/COPY set (copy
+    # tables are listed explicitly), so they are left out of the protected-table check.
     protected = [t for g in ("staging_owned", "personal") for t in dst_tables
-                 if classify(t, classification) == g]
+                 if classify(t, classification) == g and not t.startswith("OpenIddict")]
     before = {t: (count(dst, t), table_hash(dst, t) if classify(t, classification) == "staging_owned" else None)
               for t in protected}
 

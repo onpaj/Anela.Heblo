@@ -17,11 +17,11 @@ on:
   workflow_dispatch:
     inputs:
       steps:
-        description: 'Which step to run (only "all" and "db" do anything yet; fixtures/shoptet/verify are added by follow-up issues)'
+        description: 'Which step to run (fixtures/shoptet/verify are added by follow-up issues)'
         required: true
         default: all
         type: choice
-        options: [all, db, fixtures, shoptet, verify]
+        options: [all, db]
       dry_run:
         description: 'Dry run: print the plan (tables, row counts, column differences) and write nothing'
         required: true
