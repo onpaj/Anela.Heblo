@@ -7,7 +7,7 @@ owns:
   - backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/Analytics/**
   - backend/src/Anela.Heblo.Persistence.ShoptetOrders/**
   - backend/tools/Anela.Heblo.ShoptetOrdersBackfill/**
-verified_at: "7974a792c"
+verified_at: "7434cd0d0"
 related: [sync-ga4-aggregates, sync-flexi-analytics, calc-bundle-sales-expansion]
 ---
 
