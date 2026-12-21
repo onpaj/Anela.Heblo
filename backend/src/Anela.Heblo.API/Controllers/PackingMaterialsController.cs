@@ -18,7 +18,6 @@ using Anela.Heblo.Domain.Features.Authorization;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using System.Globalization;
 
 namespace Anela.Heblo.API.Controllers;
 
@@ -154,12 +153,7 @@ public class PackingMaterialsController : BaseApiController
         [FromQuery] ConsumptionGroupBy groupBy = ConsumptionGroupBy.Material,
         CancellationToken cancellationToken = default)
     {
-        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
-        {
-            return BadRequest(new { error = "Invalid date format. Expected yyyy-MM-dd." });
-        }
-
-        var request = new GetDailyConsumptionBreakdownRequest { Date = parsedDate, GroupBy = groupBy };
+        var request = new GetDailyConsumptionBreakdownRequest { Date = date, GroupBy = groupBy };
         var response = await _mediator.Send(request, cancellationToken);
         return response.Success ? Ok(response) : BadRequest(new { error = response.Error });
     }

@@ -5,6 +5,6 @@ namespace Anela.Heblo.Application.Features.PackingMaterials.UseCases.GetDailyCon
 
 public class GetDailyConsumptionBreakdownRequest : IRequest<GetDailyConsumptionBreakdownResponse>
 {
-    public DateOnly Date { get; set; }
+    public string? Date { get; set; }
     public ConsumptionGroupBy GroupBy { get; set; } = ConsumptionGroupBy.Material;
 }

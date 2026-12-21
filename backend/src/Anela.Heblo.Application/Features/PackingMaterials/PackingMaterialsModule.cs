@@ -2,6 +2,7 @@ using Anela.Heblo.Application.Common.Behaviors;
 using Anela.Heblo.Application.Features.PackingMaterials.Infrastructure.Jobs;
 using Anela.Heblo.Application.Features.PackingMaterials.Services;
 using Anela.Heblo.Application.Features.PackingMaterials.UseCases.GetConsumptionHistory;
+using Anela.Heblo.Application.Features.PackingMaterials.UseCases.GetDailyConsumptionBreakdown;
 using Anela.Heblo.Domain.Features.PackingMaterials;
 using Anela.Heblo.Persistence.PackingMaterials;
 using FluentValidation;
@@ -29,6 +30,10 @@ public static class PackingMaterialsModule
         services.AddScoped<
             IPipelineBehavior<GetConsumptionHistoryRequest, GetConsumptionHistoryResponse>,
             ValidationBehavior<GetConsumptionHistoryRequest, GetConsumptionHistoryResponse>>();
+        services.AddScoped<IValidator<GetDailyConsumptionBreakdownRequest>, GetDailyConsumptionBreakdownRequestValidator>();
+        services.AddScoped<
+            IPipelineBehavior<GetDailyConsumptionBreakdownRequest, GetDailyConsumptionBreakdownResponse>,
+            ValidationBehavior<GetDailyConsumptionBreakdownRequest, GetDailyConsumptionBreakdownResponse>>();
 
         // MediatR handlers are automatically registered by MediatR scan
 
