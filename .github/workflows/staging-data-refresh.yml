@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 jobs:
-  # Cheap checks that need no database: tables.yml covers the whole EF model.
+  # Checks: tables.yml covers the whole EF model; DB tests run against a throw-away Postgres service.
   # Every later job (fixtures, shoptet, verify) should `needs: [checks]`.
   checks:
     name: 🧪 Checks
