@@ -1,6 +1,7 @@
 using Anela.Heblo.Application.Features.PackingMaterials.Contracts;
 using Anela.Heblo.Domain.Features.PackingMaterials;
 using MediatR;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 
 namespace Anela.Heblo.Application.Features.PackingMaterials.UseCases.GetDailyConsumptionBreakdown;
@@ -23,12 +24,18 @@ public class GetDailyConsumptionBreakdownHandler
         GetDailyConsumptionBreakdownRequest request,
         CancellationToken cancellationToken)
     {
-        _logger.LogInformation("Loading daily consumption breakdown for {Date} grouped by {GroupBy}", request.Date, request.GroupBy);
+        if (!DateOnly.TryParseExact(request.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            // Normally rejected earlier by GetDailyConsumptionBreakdownRequestValidator.
+            return new GetDailyConsumptionBreakdownResponse { Success = false, Error = "Invalid date format. Expected yyyy-MM-dd." };
+        }
 
-        var consumptions = (await _repository.GetConsumptionsByDateAsync(request.Date, cancellationToken)).ToList();
+        _logger.LogInformation("Loading daily consumption breakdown for {Date} grouped by {GroupBy}", date, request.GroupBy);
+
+        var consumptions = (await _repository.GetConsumptionsByDateAsync(date, cancellationToken)).ToList();
 
         if (consumptions.Count == 0)
-            return new GetDailyConsumptionBreakdownResponse { Success = true, Date = request.Date, GroupBy = request.GroupBy.ToString() };
+            return new GetDailyConsumptionBreakdownResponse { Success = true, Date = date, GroupBy = request.GroupBy.ToString() };
 
         var consumedMaterialIds = consumptions.Select(c => c.PackingMaterialId).Distinct().ToList();
         var materialNameById = await _repository.GetMaterialNamesByIdsAsync(consumedMaterialIds, cancellationToken);
@@ -44,7 +51,7 @@ public class GetDailyConsumptionBreakdownHandler
         return new GetDailyConsumptionBreakdownResponse
         {
             Success = true,
-            Date = request.Date,
+            Date = date,
             GroupBy = request.GroupBy.ToString(),
             Groups = groups
         };

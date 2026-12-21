@@ -11,6 +11,7 @@ namespace Anela.Heblo.Tests.Features.PackingMaterials;
 public class GetDailyConsumptionBreakdownHandlerTests
 {
     private static readonly DateOnly TestDate = new DateOnly(2025, 6, 15);
+    private const string TestDateString = "2025-06-15";
 
     private static PackingMaterial MakeMaterial(int id, string name)
     {
@@ -70,7 +71,7 @@ public class GetDailyConsumptionBreakdownHandlerTests
 
         // Act
         var response = await handler.Handle(
-            new GetDailyConsumptionBreakdownRequest { Date = TestDate, GroupBy = ConsumptionGroupBy.Material },
+            new GetDailyConsumptionBreakdownRequest { Date = TestDateString, GroupBy = ConsumptionGroupBy.Material },
             CancellationToken.None);
 
         // Assert
@@ -114,7 +115,7 @@ public class GetDailyConsumptionBreakdownHandlerTests
 
         // Act
         var response = await handler.Handle(
-            new GetDailyConsumptionBreakdownRequest { Date = TestDate, GroupBy = ConsumptionGroupBy.Order },
+            new GetDailyConsumptionBreakdownRequest { Date = TestDateString, GroupBy = ConsumptionGroupBy.Order },
             CancellationToken.None);
 
         // Assert
@@ -154,7 +155,7 @@ public class GetDailyConsumptionBreakdownHandlerTests
 
         // Act
         var response = await handler.Handle(
-            new GetDailyConsumptionBreakdownRequest { Date = TestDate, GroupBy = ConsumptionGroupBy.Product },
+            new GetDailyConsumptionBreakdownRequest { Date = TestDateString, GroupBy = ConsumptionGroupBy.Product },
             CancellationToken.None);
 
         // Assert
@@ -180,7 +181,7 @@ public class GetDailyConsumptionBreakdownHandlerTests
         // Act & Assert
         var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             handler.Handle(
-                new GetDailyConsumptionBreakdownRequest { Date = TestDate, GroupBy = outOfRangeGroupBy },
+                new GetDailyConsumptionBreakdownRequest { Date = TestDateString, GroupBy = outOfRangeGroupBy },
                 CancellationToken.None));
 
         Assert.Contains("Unhandled GroupBy value", exception.Message);
@@ -198,7 +199,7 @@ public class GetDailyConsumptionBreakdownHandlerTests
         // Act & Assert
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.Handle(
-                new GetDailyConsumptionBreakdownRequest { Date = TestDate, GroupBy = ConsumptionGroupBy.Material },
+                new GetDailyConsumptionBreakdownRequest { Date = TestDateString, GroupBy = ConsumptionGroupBy.Material },
                 CancellationToken.None));
 
         Assert.Same(thrown, exception);
@@ -218,7 +219,7 @@ public class GetDailyConsumptionBreakdownHandlerTests
 
         // Act
         var response = await handler.Handle(
-            new GetDailyConsumptionBreakdownRequest { Date = TestDate, GroupBy = ConsumptionGroupBy.Material },
+            new GetDailyConsumptionBreakdownRequest { Date = TestDateString, GroupBy = ConsumptionGroupBy.Material },
             CancellationToken.None);
 
         // Assert
@@ -243,7 +244,7 @@ public class GetDailyConsumptionBreakdownHandlerTests
 
         // Act
         var response = await handler.Handle(
-            new GetDailyConsumptionBreakdownRequest { Date = TestDate, GroupBy = ConsumptionGroupBy.Material },
+            new GetDailyConsumptionBreakdownRequest { Date = TestDateString, GroupBy = ConsumptionGroupBy.Material },
             CancellationToken.None);
 
         // Assert
@@ -251,5 +252,18 @@ public class GetDailyConsumptionBreakdownHandlerTests
         Assert.Single(response.Groups);
         Assert.Equal("Unknown", response.Groups[0].Label);
         Assert.Equal(0, repo.GetAllWithAllocationsCallCount);
+    }
+
+    [Fact]
+    public async Task InvalidDate_ReturnsFailureWithoutQueryingRepository()
+    {
+        var handler = BuildHandler(BuildRepo(Array.Empty<PackingMaterial>(), Array.Empty<PackingMaterialConsumption>()));
+
+        var response = await handler.Handle(
+            new GetDailyConsumptionBreakdownRequest { Date = "15-06-2025", GroupBy = ConsumptionGroupBy.Material },
+            CancellationToken.None);
+
+        Assert.False(response.Success);
+        Assert.NotNull(response.Error);
     }
 }
