@@ -7,3 +7,5 @@ Goal: `scripts/staging-refresh/refresh.py` runs from a company machine (egress I
 3. Docs: section "Local run" in `docs/development/staging-data-refresh.md` (python3 + psycopg/pyyaml; psql not required), workflow status note.
 4. Workflow file unchanged; `checks` job still works.
 Decision: no `.env` file loading, to avoid secrets on disk.
+
+Superseded in part by `2026-12-21-staging-refresh-local-launcher.md` (#4756): the workflow is no longer unchanged (db-copy removed) and `run-local.py` is the launcher.

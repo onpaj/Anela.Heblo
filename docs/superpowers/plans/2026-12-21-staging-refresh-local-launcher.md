@@ -1,5 +1,7 @@
 # Staging refresh: local launcher, workflow trimmed (#4756, ANE-433)
 
+Builds on `2026-12-21-staging-refresh-local-run.md` (ANE-412). Changes versus it: the DB copy leaves the workflow (only `checks` stays) and `run-local.py` is added.
+
 Goal: the DB copy runs only as a local script (`run-local.py`) on a host whose IP is allowed in the production DB firewall; the GitHub workflow keeps only `checks`.
 
 Builds on main (`refresh.py` already reads `PROD_DB_READONLY_CONNECTION_STRING` / `STAGING_DB_CONNECTION_STRING` from env and enforces guards in `assert_safety`).
