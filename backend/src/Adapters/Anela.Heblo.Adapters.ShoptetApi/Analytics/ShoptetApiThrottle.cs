@@ -18,8 +18,21 @@ public sealed class ShoptetApiThrottle
     /// </summary>
     private long _nextAllowedTicks;
 
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>Test seam: runs after the wait loop has decided a slot is free, right before the claim.</summary>
+    private readonly Action? _beforeClaim;
+
     public ShoptetApiThrottle(double requestsPerSecond)
+        : this(requestsPerSecond, TimeProvider.System, null)
     {
+    }
+
+    internal ShoptetApiThrottle(double requestsPerSecond, TimeProvider timeProvider, Action? beforeClaim = null)
+    {
+        _timeProvider = timeProvider;
+        _beforeClaim = beforeClaim;
+
         if (requestsPerSecond <= 0)
             throw new ArgumentOutOfRangeException(nameof(requestsPerSecond));
 
@@ -40,7 +53,7 @@ public sealed class ShoptetApiThrottle
             DateTimeOffset now;
             while (true)
             {
-                now = DateTimeOffset.UtcNow;
+                now = _timeProvider.GetUtcNow();
                 var nextAllowed = new DateTimeOffset(
                     Interlocked.Read(ref _nextAllowedTicks), TimeSpan.Zero);
 
@@ -48,8 +61,10 @@ public sealed class ShoptetApiThrottle
                 if (delay <= TimeSpan.Zero)
                     break;
 
-                await Task.Delay(delay, ct);
+                await Task.Delay(delay, _timeProvider, ct);
             }
+
+            _beforeClaim?.Invoke();
 
             // Claim the next slot without ever pulling it earlier: Penalize may have pushed it
             // further out than one interval, and that has to win.
@@ -72,7 +87,7 @@ public sealed class ShoptetApiThrottle
     /// <summary>Pushes the next allowed slot out after a 429, so the whole client backs off together.</summary>
     public void Penalize(TimeSpan backoff)
     {
-        var until = (DateTimeOffset.UtcNow + backoff).UtcTicks;
+        var until = (_timeProvider.GetUtcNow() + backoff).UtcTicks;
 
         long current;
         do

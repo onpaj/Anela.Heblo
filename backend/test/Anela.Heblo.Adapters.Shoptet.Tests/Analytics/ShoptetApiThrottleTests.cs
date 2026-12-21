@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Anela.Heblo.Adapters.ShoptetApi.Analytics;
 using FluentAssertions;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Anela.Heblo.Adapters.Shoptet.Tests.Analytics;
@@ -150,5 +151,82 @@ public class ShoptetApiThrottleTests
         var next = throttle.WaitAsync(CancellationToken.None);
         await next.WaitAsync(TimeSpan.FromSeconds(5));
         next.IsCompletedSuccessfully.Should().BeTrue();
+    }
+
+    // ---- Deterministic (fake clock) tests ----
+
+    [Fact]
+    public async Task Fake_clock_second_call_waits_one_interval_at_two_requests_per_second()
+    {
+        var clock = new FakeTimeProvider();
+        var throttle = new ShoptetApiThrottle(2, clock);
+        await throttle.WaitAsync(CancellationToken.None);
+
+        var second = throttle.WaitAsync(CancellationToken.None);
+        second.IsCompleted.Should().BeFalse();
+        clock.Advance(TimeSpan.FromMilliseconds(499));
+        second.IsCompleted.Should().BeFalse();
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await second.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task Fake_clock_penalty_earlier_than_the_current_slot_does_not_delay_the_next_call()
+    {
+        var clock = new FakeTimeProvider();
+        var throttle = new ShoptetApiThrottle(2, clock);
+        await throttle.WaitAsync(CancellationToken.None); // slot at +500 ms
+        throttle.Penalize(TimeSpan.FromMilliseconds(100)); // deadline +100 ms, earlier than the slot
+
+        var second = throttle.WaitAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+        await second.WaitAsync(TimeSpan.FromSeconds(5)); // done at exactly one interval
+    }
+
+    [Fact]
+    public async Task Fake_clock_penalty_beyond_the_slot_makes_the_next_call_wait_for_the_penalty_deadline()
+    {
+        var clock = new FakeTimeProvider();
+        var throttle = new ShoptetApiThrottle(2, clock);
+        await throttle.WaitAsync(CancellationToken.None); // slot at +500 ms
+        throttle.Penalize(TimeSpan.FromSeconds(3)); // deadline +3 s
+
+        var second = throttle.WaitAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+        second.IsCompleted.Should().BeFalse("the penalty outlasts one interval");
+        clock.Advance(TimeSpan.FromMilliseconds(2499));
+        second.IsCompleted.Should().BeFalse();
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await second.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task Fake_clock_penalty_landing_between_the_sleep_and_the_claim_wins_over_the_claim()
+    {
+        var clock = new FakeTimeProvider();
+        ShoptetApiThrottle? throttle = null;
+        var fire = false;
+        throttle = new ShoptetApiThrottle(2, clock, beforeClaim: () =>
+        {
+            if (fire)
+            {
+                fire = false;
+                throttle!.Penalize(TimeSpan.FromSeconds(3));
+            }
+        });
+        await throttle.WaitAsync(CancellationToken.None); // slot at +500 ms
+
+        // Second call: sleeps, wakes, finds the slot free, then a 429 penalty lands before the CAS claim.
+        fire = true;
+        var second = throttle.WaitAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+        await second.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // The claim (now + 500 ms) must not overwrite the penalty deadline (now + 3 s).
+        var third = throttle.WaitAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromMilliseconds(2999));
+        third.IsCompleted.Should().BeFalse("the penalty deadline must win over the claimed slot");
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await third.WaitAsync(TimeSpan.FromSeconds(5));
     }
 }
