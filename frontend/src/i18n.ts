@@ -128,6 +128,8 @@ const resources = {
         ManufactureOrderNotCompleted: "Zakázka není dokončena",
         ManufactureInsufficientMaterialStock:
           "Výroba nebyla dokončena a ve Flexi se nic neodepsalo. {detail}",
+        SemiproductNotFound: "Polotovar s kódem {{ProductCode}} nebyl nalezen",
+        NoProductsForSemiproduct: "Nebyly nalezeny žádné produkty, které používají polotovar {{ProductCode}}",
 
         // Catalog module errors
         CatalogItemNotFound: "Položka katalogu nenalezena (ID: {id})",
