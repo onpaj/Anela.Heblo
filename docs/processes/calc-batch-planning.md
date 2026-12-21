@@ -14,7 +14,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/Manufacture/Services/ProductBatch.cs
   - backend/src/Anela.Heblo.Application/Features/Manufacture/Services/ProductVariant.cs
   - backend/src/Anela.Heblo.Application/Features/Manufacture/Validators/CalculateBatchPlanRequestValidator.cs
-verified_at: "b24ee0e7f"
+verified_at: "d2a231c56"
 related:
   - calc-batch-calculation
   - flow-manufacture-order
@@ -57,6 +57,9 @@ On demand: `POST /api/manufacture-batch/calculate-batch-plan` (permission
   `MmqMultiplier` (default 1) × semi-product MMQ; minus `DirectSemiproductAmount` (bulk sold as-is).
   Fixed sizes (`ProductConstraints.IsFixed`) take `FixedQuantity × NetWeight` first; if they need
   more than available → error `FixedProductsExceedAvailableVolume` with the deficit.
+- **Lookup errors** (typed error responses with a `ProductCode` param, no exception): unknown
+  product in single-phase → `ProductNotFound` (404); unknown semi-product in multi-phase →
+  `SemiproductNotFound` (404); no product uses the semi-product → `NoProductsForSemiproduct` (400).
 - **Optimiser** (`BatchDistributionCalculator`, over sizes with daily sales > 0 and weight > 0):
   binary-search the largest common coverage D (0–1000 days, step 0.1) such that
   Σ ceil(max(D × w × dailySales − effectiveStock, 0)) × weight ≤ remaining bulk; then each size gets
