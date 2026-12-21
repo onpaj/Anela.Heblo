@@ -1,12 +1,10 @@
 name: 🔄 Staging Data Refresh
 
-# Refreshes Heblo staging (Heblo_TST) data. Dispatch runs the copy; pull requests run only the checks job (issue #4738).
-# Runbook / design: docs/development/staging-data-refresh.md
-# Secrets (names only): PROD_DB_READONLY_CONNECTION_STRING (read-only prod role),
-#                       STAGING_DB_CONNECTION_STRING (Heblo_TST).
-# Both live ONLY in the protected GitHub environment `staging-data-refresh` (required reviewers,
-# deployment branches limited to main), used by the db-copy job.
-# Pull requests that touch the tool or the EF model snapshot run only the `checks` job
+# Checks for the staging data refresh tool (issues #4738, #4756).
+# The refresh itself is NOT run from GitHub Actions: GitHub-hosted runners cannot reach the production
+# database. It runs locally via scripts/staging-refresh/run-local.py, see
+# docs/development/staging-data-refresh.md (execution is gated by Ondra's per-run approval).
+# This workflow holds no secrets. Pull requests that touch the tool or the EF model snapshot run only the `checks` job
 # (classification test and copy tests against a throw-away Postgres service), so a new entity
 # without a tables.yml decision fails the PR.
 on:
@@ -15,23 +13,9 @@ on:
       - 'scripts/staging-refresh/**'
       - 'backend/src/Anela.Heblo.Persistence/Migrations/ApplicationDbContextModelSnapshot.cs'
       - '.github/workflows/staging-data-refresh.yml'
-  workflow_dispatch:
-    inputs:
-      steps:
-        description: 'Which step to run (fixtures/shoptet/verify are added by follow-up issues)'
-        required: true
-        default: all
-        type: choice
-        options: [all, db]
-      dry_run:
-        description: 'Dry run: print the plan (tables, row counts, column differences) and write nothing'
-        required: true
-        default: true
-        type: boolean
 
-# Never two refreshes at once.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && 'staging-data-refresh' || format('staging-data-refresh-checks-{0}', github.ref) }}
+  group: staging-data-refresh-checks-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -40,7 +24,6 @@ permissions:
 jobs:
   # Checks: runs the classification test and the copy tests against a throw-away Postgres service.
   # tables.yml must cover the whole EF model.
-  # Every later job (fixtures, shoptet, verify) should `needs: [checks]`.
   checks:
     name: 🧪 Checks
     runs-on: ubuntu-latest
@@ -80,33 +63,4 @@ jobs:
               for db in ("Heblo_V3", "Heblo_TST"):
                   c.execute(f'CREATE DATABASE "{db}"')
           PY
-          python -m unittest scripts/staging-refresh/test_refresh.py
-
-  db-copy:
-    name: 🗄️ Copy production tables to Heblo_TST
-    needs: [checks]
-    if: github.event_name == 'workflow_dispatch' && (inputs.steps == 'all' || inputs.steps == 'db')
-    runs-on: ubuntu-latest
-    environment: staging-data-refresh
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: 📦 Install dependencies
-        run: python -m pip install --quiet "psycopg[binary]==3.2.*" "pyyaml==6.*"
-      - name: 🗄️ Refresh (dry_run=${{ inputs.dry_run }})
-        env:
-          PROD_DB_READONLY_CONNECTION_STRING: ${{ secrets.PROD_DB_READONLY_CONNECTION_STRING }}
-          STAGING_DB_CONNECTION_STRING: ${{ secrets.STAGING_DB_CONNECTION_STRING }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          if [ "$DRY_RUN" = "true" ]; then
-            python scripts/staging-refresh/refresh.py --dry-run
-          else
-            python scripts/staging-refresh/refresh.py
-          fi
-
-  # Follow-up issues add jobs here, each with `needs: [checks]` (and `needs: [db-copy]` where order matters):
-  #   fixtures (#4739), shoptet (#4740), verify (#4741)
+          python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py
