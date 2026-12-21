@@ -39,7 +39,7 @@ export default function LeafletForm({
       <div>
         <label
           htmlFor="leaflet-topic"
-          className="block text-sm font-medium text-gray-700"
+          className="block text-sm font-medium text-gray-700 dark:text-graphite-text"
         >
           Téma
         </label>
@@ -51,19 +51,19 @@ export default function LeafletForm({
           value={topic}
           onChange={(e) => onTopicChange(e.target.value)}
           placeholder="např. Bisabolol pro citlivou pleť"
-          className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+          className="mt-1 block w-full border border-gray-300 dark:border-graphite-border dark:bg-graphite-surface-2 dark:text-graphite-text dark:placeholder-graphite-faint rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
         />
-        <span className="text-xs text-gray-500 text-right block">
+        <span className="text-xs text-gray-500 dark:text-graphite-muted text-right block">
           {topic.length}/{MAX_TOPIC_LENGTH}
         </span>
       </div>
 
       {/* Audience */}
       <fieldset className="space-y-2">
-        <legend className="block text-sm font-medium text-gray-700">
+        <legend className="block text-sm font-medium text-gray-700 dark:text-graphite-text">
           Cílová skupina
         </legend>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm dark:text-graphite-text">
           <input
             type="radio"
             name="audience"
@@ -73,7 +73,7 @@ export default function LeafletForm({
           />
           Koncový zákazník
         </label>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm dark:text-graphite-text">
           <input
             type="radio"
             name="audience"
@@ -87,10 +87,10 @@ export default function LeafletForm({
 
       {/* Length */}
       <fieldset className="space-y-2">
-        <legend className="block text-sm font-medium text-gray-700">
+        <legend className="block text-sm font-medium text-gray-700 dark:text-graphite-text">
           Délka
         </legend>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm dark:text-graphite-text">
           <input
             type="radio"
             name="length"
@@ -100,7 +100,7 @@ export default function LeafletForm({
           />
           Krátký (~200 slov)
         </label>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm dark:text-graphite-text">
           <input
             type="radio"
             name="length"
@@ -110,7 +110,7 @@ export default function LeafletForm({
           />
           Střední (~400 slov)
         </label>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm dark:text-graphite-text">
           <input
             type="radio"
             name="length"
