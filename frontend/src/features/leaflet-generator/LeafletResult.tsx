@@ -65,14 +65,14 @@ export default function LeafletResult({ content, generationId, onRegenerate }: L
         <button
           type="button"
           onClick={handleCopy}
-          className="px-4 py-2 text-sm font-medium border border-gray-300 rounded-md hover:bg-gray-50"
+          className="px-4 py-2 text-sm font-medium border border-gray-300 rounded-md hover:bg-gray-50 dark:border-graphite-border dark:hover:bg-white/5 dark:text-graphite-text"
         >
           {copied ? 'Zkopírováno' : 'Kopírovat'}
         </button>
         <button
           type="button"
           onClick={onRegenerate}
-          className="px-4 py-2 text-sm font-medium border border-gray-300 rounded-md hover:bg-gray-50"
+          className="px-4 py-2 text-sm font-medium border border-gray-300 rounded-md hover:bg-gray-50 dark:border-graphite-border dark:hover:bg-white/5 dark:text-graphite-text"
         >
           Generovat znovu
         </button>
