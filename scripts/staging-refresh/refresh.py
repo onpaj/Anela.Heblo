@@ -189,12 +189,24 @@ def q(ident):
 
 
 # ------------------------------------------------------------------ DB access
-def connect(kwargs, read_only, application):
+def describe_error(e):
+    """Safe description of a DB exception: class name and SQLSTATE only, never the message
+    (which may contain host, user or database name)."""
+    code = getattr(e, "sqlstate", None)
+    code = code if isinstance(code, str) and re.fullmatch(r"[0-9A-Z]{5}", code) else "n/a"
+    return f"{type(e).__name__}, SQLSTATE {code}"
+
+
+def connect(kwargs, read_only, application, side="database"):
+    """side: 'production' or 'staging'; used only to label connection failures."""
     import psycopg
-    conn = psycopg.connect(**kwargs, application_name=application, autocommit=True,
-                           connect_timeout=30)
-    if read_only:
-        conn.execute("SET default_transaction_read_only = on")
+    try:
+        conn = psycopg.connect(**kwargs, application_name=application, autocommit=True,
+                               connect_timeout=30)
+        if read_only:
+            conn.execute("SET default_transaction_read_only = on")
+    except Exception as e:
+        raise RefreshError(f"cannot connect to {side} database ({describe_error(e)}; details withheld)") from None
     return conn
 
 
@@ -385,8 +397,8 @@ def main(argv=None):
         dst_cs = os.environ.get("STAGING_DB_CONNECTION_STRING")
         if not src_cs or not dst_cs:
             raise RefreshError("PROD_DB_READONLY_CONNECTION_STRING and STAGING_DB_CONNECTION_STRING must be set")
-        src = connect(parse_connection_string(src_cs), True, "heblo-staging-refresh-src")
-        dst = connect(parse_connection_string(dst_cs), args.dry_run, "heblo-staging-refresh-dst")
+        src = connect(parse_connection_string(src_cs), True, "heblo-staging-refresh-src", "production")
+        dst = connect(parse_connection_string(dst_cs), args.dry_run, "heblo-staging-refresh-dst", "staging")
         failures = run(classification, src, dst, args.dry_run)
     except RefreshError as e:
         print(f"ERROR: {e}")

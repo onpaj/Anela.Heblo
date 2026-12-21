@@ -236,5 +236,31 @@ class DatabaseTests(unittest.TestCase):
             c.close()
 
 
+class ConnectDiagnosticTests(unittest.TestCase):
+    def test_connection_failure_reports_side_class_and_sqlstate_only(self):
+        import types
+        from unittest import mock
+        class OperationalError(Exception):
+            sqlstate = None
+        err = OperationalError("connection to server at secret-host.example, user secretuser, db SecretDb failed")
+        fake = types.SimpleNamespace(connect=mock.Mock(side_effect=err))  # psycopg may not be installed
+        with mock.patch.dict(sys.modules, {"psycopg": fake}):
+            with self.assertRaises(refresh.RefreshError) as ctx:
+                refresh.connect({"host": "secret-host.example"}, True, "app", "production")
+        msg = str(ctx.exception)
+        self.assertIn("production", msg)
+        self.assertIn("OperationalError", msg)
+        self.assertIn("SQLSTATE n/a", msg)
+        for secret in ("secret-host", "secretuser", "SecretDb"):
+            self.assertNotIn(secret, msg)
+
+    def test_describe_error_uses_valid_sqlstate_only(self):
+        e = Exception("x")
+        e.sqlstate = "28P01"
+        self.assertEqual(refresh.describe_error(e), "Exception, SQLSTATE 28P01")
+        e.sqlstate = "bad value with host"
+        self.assertIn("SQLSTATE n/a", refresh.describe_error(e))
+
+
 if __name__ == "__main__":
     unittest.main()
