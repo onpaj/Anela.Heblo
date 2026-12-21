@@ -26,6 +26,7 @@ public class AnalyticsDbContext : DbContext
     public DbSet<AccountingTemplate> AccountingTemplates => Set<AccountingTemplate>();
     public DbSet<Contact> Contacts => Set<Contact>();
     public DbSet<SyncState> SyncStates => Set<SyncState>();
+    public DbSet<LedgerMonthCheck> LedgerMonthChecks => Set<LedgerMonthCheck>();
 
     public AnalyticsDbContext(DbContextOptions<AnalyticsDbContext> options) : base(options) { }
 
@@ -111,6 +112,21 @@ public class AnalyticsDbContext : DbContext
             e.Property(x => x.LastRunRowsFetched).HasColumnName("last_run_rows_fetched");
             e.Property(x => x.LastRunRowsUpserted).HasColumnName("last_run_rows_upserted");
             e.Property(x => x.LastErrorMessage).HasColumnName("last_error_message");
+        });
+
+        builder.Entity<LedgerMonthCheck>(e =>
+        {
+            e.ToTable("ledger_month_check");
+            e.HasKey(x => x.Month);
+            e.Property(x => x.Month).HasColumnName("month").ValueGeneratedNever();
+            e.Property(x => x.CheckedAt).HasColumnName("checked_at");
+            e.Property(x => x.Status).HasColumnName("status").HasMaxLength(20);
+            e.Property(x => x.FlexiRows).HasColumnName("flexi_rows");
+            e.Property(x => x.LocalRowsBefore).HasColumnName("local_rows_before");
+            e.Property(x => x.LocalRowsAfter).HasColumnName("local_rows_after");
+            e.Property(x => x.RowsDeleted).HasColumnName("rows_deleted");
+            e.Property(x => x.RowsInserted).HasColumnName("rows_inserted");
+            e.Property(x => x.ErrorMessage).HasColumnName("error_message").HasMaxLength(LedgerMonthCheck.ErrorMessageMaxLength);
         });
     }
 }
