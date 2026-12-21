@@ -130,7 +130,7 @@ def toposort(tables, deps):
 PERSON_LIKE = re.compile(
     r"(by|user|person|email|note|text|description|comment|error|remark|content|summary|subject"
     r"|creator|modifier|owner|author|assignee|employee|worker|operator"
-    r"|title|oldvalue|newvalue|extraproperties|pattern)|^name$", re.I)
+    r"|title|oldvalue|newvalue|extraproperties|pattern)|name$", re.I)
 TEXT_TYPES = ("text", "varchar", "bpchar")
 
 
@@ -205,6 +205,10 @@ def connect(kwargs, read_only, application, side="database"):
                                connect_timeout=30)
         if read_only:
             conn.execute("SET default_transaction_read_only = on")
+        else:
+            # Fail fast (and roll back) instead of waiting on a lock held by the live staging app.
+            conn.execute("SET lock_timeout = '60s'")
+            conn.execute("SET statement_timeout = '30min'")
     except Exception as e:
         raise RefreshError(f"cannot connect to {side} database ({describe_error(e)}; details withheld)") from None
     return conn

@@ -7,7 +7,8 @@ name: 🔄 Staging Data Refresh
 # Both live ONLY in the protected GitHub environment `staging-data-refresh` (required reviewers,
 # deployment branches limited to main), used by the db-copy job.
 # Pull requests that touch the tool or the EF model snapshot run only the `checks` job
-# (classification test), so a new entity without a tables.yml decision fails the PR.
+# (classification test and copy tests against a throw-away Postgres service), so a new entity
+# without a tables.yml decision fails the PR.
 on:
   pull_request:
     paths:
@@ -37,7 +38,8 @@ permissions:
   contents: read
 
 jobs:
-  # Checks: tables.yml covers the whole EF model; DB tests run against a throw-away Postgres service.
+  # Checks: runs the classification test and the copy tests against a throw-away Postgres service.
+  # tables.yml must cover the whole EF model.
   # Every later job (fixtures, shoptet, verify) should `needs: [checks]`.
   checks:
     name: 🧪 Checks

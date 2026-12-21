@@ -31,8 +31,10 @@ copy:
   # Manufacturing
   - table: ManufactureOrders
     mask: [CreatedByUser, ResponsiblePerson, StateChangedByUser]
-  - ManufactureOrderProducts
-  - ManufactureOrderSemiProducts
+  - table: ManufactureOrderProducts
+    reviewed: [ProductName]
+  - table: ManufactureOrderSemiProducts
+    reviewed: [ProductName]
   - table: ManufactureOrderNotes   # notes text and author are masked
     mask: [CreatedByUser, Text]
   - ManufactureOrderConditionsReadings
@@ -52,6 +54,7 @@ copy:
     reviewed: [Text]
   - table: ManufacturedProductInventoryItems
     mask: [CreatedBy, LastModifiedBy]
+    reviewed: [ProductName]
   - table: ManufacturedProductInventoryLogs
     mask: [Note, User]
   # Logistics
@@ -60,6 +63,7 @@ copy:
     reviewed: [ExtraProperties]
   - table: TransportBoxItems
     mask: [UserAdded]
+    reviewed: [ProductName]
   - table: TransportBoxStateLogs
     mask: [Description, User]
   - table: CarrierCoolingSettings
@@ -79,8 +83,10 @@ copy:
   # Purchasing
   - table: PurchaseOrders   # supplier (company) names kept; notes and staff names masked
     mask: [CreatedBy, Notes, UpdatedBy]
+    reviewed: [SupplierName]
   - table: PurchaseOrderLines
     mask: [Notes]
+    reviewed: [MaterialName]
   - table: PurchaseOrderHistory
     mask: [ChangedBy, NewValue, OldValue]
   # Pricing / classification rules
@@ -108,7 +114,7 @@ copy:
     reviewed: [Name]
   # Leaflets (product documents; chunks reference documents by FK, so they travel together)
   - table: LeafletDocuments
-    reviewed: [ContentHash, ContentType]
+    reviewed: [ContentHash, ContentType, Filename]
   - table: LeafletChunks
     reviewed: [Content, Summary]
 
