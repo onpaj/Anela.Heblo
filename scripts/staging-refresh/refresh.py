@@ -393,6 +393,20 @@ def run(classification, src, dst, dry_run, log=print):
     return failures
 
 
+ENV_SOURCE = "PROD_DB_READONLY_CONNECTION_STRING"
+ENV_TARGET = "STAGING_DB_CONNECTION_STRING"
+
+
+def read_connection_strings(env):
+    """(source, target) connection strings from the environment (same names locally and in CI).
+    Names the missing variables, never prints values."""
+    missing = [n for n in (ENV_SOURCE, ENV_TARGET) if not (env.get(n) or "").strip()]
+    if missing:
+        raise RefreshError("environment variable(s) not set or empty: " + ", ".join(missing)
+                           + " (see docs/development/staging-data-refresh.md, section Local run)")
+    return env[ENV_SOURCE], env[ENV_TARGET]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--tables", default=str(Path(__file__).with_name("tables.yml")))
@@ -400,10 +414,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         classification = load_classification(args.tables)
-        src_cs = os.environ.get("PROD_DB_READONLY_CONNECTION_STRING")
-        dst_cs = os.environ.get("STAGING_DB_CONNECTION_STRING")
-        if not src_cs or not dst_cs:
-            raise RefreshError("PROD_DB_READONLY_CONNECTION_STRING and STAGING_DB_CONNECTION_STRING must be set")
+        src_cs, dst_cs = read_connection_strings(os.environ)
         src = connect(parse_connection_string(src_cs), True, "heblo-staging-refresh-src", "production")
         dst = connect(parse_connection_string(dst_cs), args.dry_run, "heblo-staging-refresh-dst", "staging")
         failures = run(classification, src, dst, args.dry_run)
