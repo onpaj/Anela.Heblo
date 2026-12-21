@@ -82,6 +82,11 @@ class ClassificationTests(unittest.TestCase):
 
 
 class HelperTests(unittest.TestCase):
+    def test_describe_sides(self):
+        self.assertEqual(refresh.describe_sides("T", ["T"], []), "T (prod)")
+        self.assertEqual(refresh.describe_sides("T", [], ["T"]), "T (staging)")
+        self.assertEqual(refresh.describe_sides("T", ["T"], ["T"]), "T (prod, staging)")
+
     def test_parse_connection_string(self):
         kw = refresh.parse_connection_string("Host=h;Port=5432;Database=d;Username=u;Password=p;SSL Mode=Require")
         self.assertEqual(kw, {"host": "h", "port": "5432", "dbname": "d", "user": "u",
