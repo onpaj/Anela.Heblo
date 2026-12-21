@@ -269,7 +269,7 @@ describe("Dashboard", () => {
     const grid = screen.getByTestId("dashboard-grid");
     expect(grid).toBeInTheDocument();
 
-    // Should show 2 tiles: tile1 (explicitly visible) and tile2 (autoShow)
+    // Only tiles explicitly marked visible in settings are shown (tile1 and tile3)
     const tileCount = screen.getByTestId("tile-count");
     expect(tileCount).toHaveTextContent("2");
   });
@@ -344,47 +344,41 @@ describe("Dashboard", () => {
     expect(container).toHaveClass("flex", "flex-col", "w-full");
   });
 
-  it("should show autoShow tiles when not explicitly disabled", () => {
-    const settingsWithoutTile2 = {
-      tiles: [
-        { tileId: "tile1", isVisible: true, displayOrder: 0 },
-        { tileId: "tile3", isVisible: true, displayOrder: 2 },
-      ],
-      lastModified: "2024-01-01T00:00:00Z",
-    };
-
+  it("hides tiles absent from settings even if autoShow is set in tile data", () => {
     mockUseUserDashboardSettings.mockReturnValue({
-      data: settingsWithoutTile2,
+      data: {
+        tiles: [
+          { tileId: "tile1", isVisible: true, displayOrder: 0 },
+          { tileId: "tile3", isVisible: true, displayOrder: 2 },
+        ],
+        lastModified: "2024-01-01T00:00:00Z",
+      },
       isLoading: false,
       error: null,
     } as any);
 
     renderWithQueryClient(<Dashboard />);
 
-    const tileCount = screen.getByTestId("tile-count");
-    expect(tileCount).toHaveTextContent("3"); // tile1 (visible), tile2 (autoShow), tile3 (visible)
+    expect(screen.getByTestId("tile-count")).toHaveTextContent("2"); // tile1 and tile3; tile2 absent
   });
 
-  it("should not show autoShow tiles when explicitly disabled", () => {
-    const settingsWithDisabledAutoShow = {
-      tiles: [
-        { tileId: "tile1", isVisible: true, displayOrder: 0 },
-        { tileId: "tile2", isVisible: false, displayOrder: 1 }, // Explicitly disabled autoShow tile
-        { tileId: "tile3", isVisible: true, displayOrder: 2 },
-      ],
-      lastModified: "2024-01-01T00:00:00Z",
-    };
-
+  it("hides a tile with isVisible: false in settings even if present in tile data", () => {
     mockUseUserDashboardSettings.mockReturnValue({
-      data: settingsWithDisabledAutoShow,
+      data: {
+        tiles: [
+          { tileId: "tile1", isVisible: true, displayOrder: 0 },
+          { tileId: "tile2", isVisible: false, displayOrder: 1 },
+          { tileId: "tile3", isVisible: true, displayOrder: 2 },
+        ],
+        lastModified: "2024-01-01T00:00:00Z",
+      },
       isLoading: false,
       error: null,
     } as any);
 
     renderWithQueryClient(<Dashboard />);
 
-    const tileCount = screen.getByTestId("tile-count");
-    expect(tileCount).toHaveTextContent("2"); // tile1 and tile3 only
+    expect(screen.getByTestId("tile-count")).toHaveTextContent("2"); // tile1 and tile3 only
   });
 
   it("should sort tiles by display order", () => {
@@ -433,14 +427,17 @@ describe("Dashboard", () => {
     mockUseTileData.mockReturnValue({
       data: [
         { ...mockTileData[0] }, // tile1 visible
-        { ...mockTileData[1], isUnauthorized: true, data: null }, // tile2 autoShow + unauthorized
+        { ...mockTileData[1], isUnauthorized: true, data: null }, // tile2 unauthorized
       ],
       isLoading: false,
       error: null,
     } as any);
     mockUseUserDashboardSettings.mockReturnValue({
       data: {
-        tiles: [{ tileId: "tile1", isVisible: true, displayOrder: 0 }], // tile2 omitted → shows via autoShow
+        tiles: [
+          { tileId: "tile1", isVisible: true, displayOrder: 0 },
+          { tileId: "tile2", isVisible: true, displayOrder: 1 },
+        ],
         lastModified: "2024-01-01T00:00:00Z",
       },
       isLoading: false,
