@@ -28,9 +28,16 @@ class ClassificationTests(unittest.TestCase):
         self.assertGreater(len(model), 90)
         self.assertEqual(refresh.find_unclassified(model, self.c), [])
 
+    # Tables that exist in the databases but were removed from the EF model; allowed in `ignore` only.
+    ORPHAN_TABLES = {"ProductIngredientOrders"}
+
+    def test_orphan_tables_are_ignored(self):
+        for t in self.ORPHAN_TABLES:
+            self.assertEqual(refresh.classify(t, self.c), "ignore", t)
+
     def test_no_stale_explicit_entries(self):
         model = set(re.findall(r'ToTable\("(\w+)"', SNAPSHOT.read_text(encoding="utf-8")))
-        explicit = {n for g in self.c.values() for n in g if not n.endswith("*")} - {"__EFMigrationsHistory"}
+        explicit = {n for g in self.c.values() for n in g if not n.endswith("*")} - {"__EFMigrationsHistory"} - self.ORPHAN_TABLES
         self.assertEqual(sorted(explicit - model), [])
 
     def test_personal_tables_are_never_in_copy(self):
@@ -75,6 +82,11 @@ class ClassificationTests(unittest.TestCase):
 
 
 class HelperTests(unittest.TestCase):
+    def test_describe_sides(self):
+        self.assertEqual(refresh.describe_sides("T", ["T"], []), "T (prod)")
+        self.assertEqual(refresh.describe_sides("T", [], ["T"]), "T (staging)")
+        self.assertEqual(refresh.describe_sides("T", ["T"], ["T"]), "T (prod, staging)")
+
     def test_parse_connection_string(self):
         kw = refresh.parse_connection_string("Host=h;Port=5432;Database=d;Username=u;Password=p;SSL Mode=Require")
         self.assertEqual(kw, {"host": "h", "port": "5432", "dbname": "d", "user": "u",
@@ -208,6 +220,17 @@ class DatabaseTests(unittest.TestCase):
         with self.assertRaises(refresh.RefreshError):
             self.run_refresh(False)
         self.assertEqual(self.q('SELECT count(*) FROM "Parent"'), [(1,)])
+
+    def test_unknown_table_error_names_sides(self):
+        c = self.conn("Heblo_V3"); c.execute('CREATE TABLE "OnlyProd"(id int)'); c.close()
+        c = self.conn("Heblo_TST"); c.execute('CREATE TABLE "OnlyStg"(id int)'); c.close()
+        c = self.conn("Heblo_V3"); c.execute('CREATE TABLE "Both"(id int)'); c.close()
+        c = self.conn("Heblo_TST"); c.execute('CREATE TABLE "Both"(id int)'); c.close()
+        with self.assertRaises(refresh.RefreshError) as cm:
+            self.run_refresh(False)
+        msg = str(cm.exception)
+        for part in ("Both (prod, staging)", "OnlyProd (prod)", "OnlyStg (staging)"):
+            self.assertIn(part, msg)
 
     def test_refuses_wrong_target(self):
         with self.assertRaises(refresh.RefreshError):

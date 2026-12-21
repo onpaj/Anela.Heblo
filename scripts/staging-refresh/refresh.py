@@ -123,6 +123,12 @@ def find_unclassified(tables, classification):
     return sorted(t for t in set(tables) if classify(t, classification) is None)
 
 
+def describe_sides(table, src_tables, dst_tables):
+    """'Name (prod)', 'Name (staging)' or 'Name (prod, staging)': where the table was found."""
+    sides = [n for n, ts in (("prod", src_tables), ("staging", dst_tables)) if table in ts]
+    return f"{table} ({', '.join(sides)})"
+
+
 def toposort(tables, deps):
     """Order so that referenced tables come first. deps: {table: set(referenced tables)}."""
     remaining = {t: (set(deps.get(t, ())) & set(tables)) - {t} for t in tables}
@@ -291,7 +297,8 @@ def run(classification, src, dst, dry_run, log=print):
     src_tables, dst_tables = list_tables(src), list_tables(dst)
     unknown = find_unclassified(src_tables + dst_tables, classification)
     if unknown:
-        raise RefreshError("tables missing from tables.yml (nothing was written): " + ", ".join(unknown))
+        raise RefreshError("tables missing from tables.yml (nothing was written): "
+                           + ", ".join(describe_sides(t, src_tables, dst_tables) for t in unknown))
     log(f"Classification covers all tables (prod={len(src_tables)}, staging={len(dst_tables)}).")
 
     # Plan.
