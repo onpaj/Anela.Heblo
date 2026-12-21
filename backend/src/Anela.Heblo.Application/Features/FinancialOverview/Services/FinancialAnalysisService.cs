@@ -629,8 +629,9 @@ public class FinancialAnalysisService : IFinancialAnalysisService
 
     /// <summary>
     /// Income and expenses per month. Completed months are aggregated from the synced ledger
-    /// (<c>flexi_raw.ledger_entry</c>, as fresh as the nightly sync). A month without any synced row
-    /// (sync gap, or the analytics database is not configured) and the current month are read live from the ERP.
+    /// (<c>flexi_raw.ledger_entry</c>, as fresh as the nightly sync). A completed month is read live from the ERP when
+    /// it has no synced row, when the ledger sync watermark is missing or has not passed the month's end, or when the
+    /// analytics database is not configured; the current month is always read live.
     /// Department exclusion matches the live path: rows without a cost centre are always kept.
     /// </summary>
     /// <param name="liveEnd">Last day to read live, e.g. today for a partial current month.</param>

@@ -12,7 +12,7 @@ Decisions (recorded here because the issue left them open):
 - **Aggregation grain.** SQL `GROUP BY entry_date, cost_center` with conditional sums for debit5/credit5/debit6/credit6 and a
   row count; months are bucketed in memory. Avoids relying on provider translation of `DateOnly.Year/Month`, and keeps the
   department exclusion in C# with exactly the live predicate (null cost centre never excluded, case-insensitive).
-- **Sync gap.** A completed month with zero rows of any account in `ledger_entry` counts as not synced -> read live (one
+- **Sync gap.** A completed month counts as synced only if `ledger_entry` has a row for it and the ledger sync watermark (`flexi_raw.sync_state`, via `GetSyncedUpToAsync`) is at or after the start of the next month; otherwise -> read live (one
   query pair per run of consecutive gap months) and log a warning. A reader exception also falls back to live.
 - **Scope of "completed".** Months before the current UTC month (same boundary the service already uses). Applies to the
   overview real-time path, comparison full-month cells and the cache warm-up (`RefreshMonthlyDataAsync`), all inside
@@ -22,5 +22,5 @@ Decisions (recorded here because the issue left them open):
 Steps (each with a verifiable check):
 1. Domain port + EF reader + DI. Check: builds.
 2. `FinancialAnalysisService.GetMonthTotalsAsync` and use it in real-time, comparison cell, warm-up. Check: existing FinancialOverview tests still pass (46).
-3. Tests (`Adapters.Flexi.Tests/FinancialOverview`): reconciliation live vs `ledger_entry` on the same fixture (prefix 5/6, reversals, 5->5, department exclusion); known-value test; no live call for completed months; current month live; gap fallback + warning; empty table; reader throws; comparison; warm-up.
+3. Tests (`Adapters.Flexi.Tests/Analytics`): reconciliation live vs `ledger_entry` on the same fixture (prefix 5/6, reversals, 5->5, department exclusion); known-value test; no live call for completed months; current month live; gap fallback + warning; empty table; reader throws; comparison; warm-up.
 4. Docs + `check.py index`/`check`; `dotnet format`; build; relevant tests.
