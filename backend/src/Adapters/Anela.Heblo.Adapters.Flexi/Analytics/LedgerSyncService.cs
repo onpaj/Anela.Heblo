@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Anela.Heblo.Persistence.Analytics;
 using Anela.Heblo.Persistence.Analytics.Entities;
@@ -65,8 +66,15 @@ public sealed class LedgerSyncService : IEntitySyncService, ILedgerBackfillServi
             while (true)
             {
                 // SDK 0.1.141: GetChangedSinceAsync(since, limit?, skip?, ct)
+                var queryTimer = Stopwatch.StartNew();
                 var batch = await _ledgerClient.GetChangedSinceAsync(
                     changedSince, _options.BatchSize, skip, ct);
+
+                // One line per FlexiBee ucetni-denik/query so slow background-sync pages can be
+                // told apart from FinancialOverview / margin queries (FlexiLedger.QueryCompleted).
+                _logger.LogInformation(
+                    "FlexiLedger.SyncQueryCompleted mode=incremental changedSince={ChangedSince} limit={Limit} skip={Skip} rows={Rows} elapsedMs={ElapsedMs}",
+                    changedSince, _options.BatchSize, skip, batch.Count, queryTimer.ElapsedMilliseconds);
 
                 if (batch.Count == 0)
                     break;
@@ -187,6 +195,7 @@ public sealed class LedgerSyncService : IEntitySyncService, ILedgerBackfillServi
 
                 while (true)
                 {
+                    var queryTimer = Stopwatch.StartNew();
                     var batch = await _ledgerClient.GetAsync(
                         windowFrom.ToDateTime(TimeOnly.MinValue),
                         windowTo.ToDateTime(TimeOnly.MinValue),
@@ -196,6 +205,10 @@ public sealed class LedgerSyncService : IEntitySyncService, ILedgerBackfillServi
                         limit: _options.BatchSize,
                         skip: skip,
                         cancellationToken: ct);
+
+                    _logger.LogInformation(
+                        "FlexiLedger.SyncQueryCompleted mode=backfill from={WindowFrom} to={WindowTo} limit={Limit} skip={Skip} rows={Rows} elapsedMs={ElapsedMs}",
+                        windowFrom, windowTo, _options.BatchSize, skip, batch.Count, queryTimer.ElapsedMilliseconds);
 
                     if (batch.Count == 0)
                         break;

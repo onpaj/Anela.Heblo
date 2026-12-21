@@ -8,7 +8,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/FinancialOverview/**
   - backend/src/Anela.Heblo.Application/Features/Catalog/Infrastructure/FinancialOverviewStockValueAdapter.cs
   - backend/src/Anela.Heblo.API/Controllers/FinancialOverviewController.cs
-verified_at: "6b5578b47"
+verified_at: "08f8ed886"
 related: [calc-margins, sync-flexi-analytics]
 ---
 
@@ -129,6 +129,7 @@ years. The **Buvol** cost centre is excluded by default once the department list
 | `…:Enabled` | true | |
 
 ## Runtime facts
+- **Attributing slow `ucetni-denik` calls (#4725).** `LedgerService` logs every live FlexiBee call as `FlexiLedger.QueryCompleted outcome=ok` or `FlexiLedger.QueryFailed outcome=timeout|error` with `from`, `to`, `spanDays`, `debit`, `credit`, `dept`, `rows` (success only) and `elapsedMs`. `debit=5,6` with a span of up to 30 months is the FinancialOverview real-time path; single-month 5,6 pairs are the warm-up or comparison; `debit=50`/`51,52` etc. are margin cost providers; no prefix with `rows` in the tens of thousands is a whole-period read. The background sync logs `FlexiLedger.SyncQueryCompleted mode=incremental|backfill` per page.
 - **Ledger cache (#3858).** `LedgerService` single-flights concurrent identical `ucetni-denik` queries (one FlexiBee call per cache key, other callers await it; a caller abort does not cancel the shared call) and caches a result for `FlexiLedger:ClosedPeriodCacheMinutes` (default 360) when `dateTo` is before the first of the current local month, else `FlexiLedger:OpenPeriodCacheMinutes` (default 15). Failures are never cached. Each real call logs `FlexiLedger.QueryCompleted` with `spanDays`, `rows`, `elapsedMs`. `ucetni-denik/query` is the dominant p95 driver of the FlexiBee dependency (see `docs/integrations/flexi-api.md`, Known slow endpoints).
 - The 08/2026 dip in Změna hodnoty skladu (−685k Kč, of which materials −652k) is stocktaking
   write-off **I-00075/2026** (3.8.2026, 193 label lines ETI*), booked in Flexi at 489,723 Kč

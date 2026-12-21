@@ -106,4 +106,32 @@ public class LedgerServiceTests
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
     }
+    [Fact]
+    public async Task GetLedgerItems_WhenFlexiFails_LogsQueryFailedWithFilterAndRethrows()
+    {
+        _mockLedgerClient
+            .Setup(x => x.GetAsync(
+                It.IsAny<DateTime>(), It.IsAny<DateTime>(),
+                It.IsAny<IEnumerable<string>>(), It.IsAny<IEnumerable<string>>(),
+                It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("boom"));
+
+        var act = async () => await _service.GetLedgerItems(
+            new DateTime(2026, 1, 1), new DateTime(2026, 3, 31),
+            debitAccountPrefix: new[] { "5", "6" }, department: "X");
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+        _mockLogger.Verify(
+            x => x.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, _) =>
+                    v.ToString()!.Contains("FlexiLedger.QueryFailed outcome=error") &&
+                    v.ToString()!.Contains("debit=5,6") &&
+                    v.ToString()!.Contains("dept=X") &&
+                    v.ToString()!.Contains("elapsedMs=")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
 }
