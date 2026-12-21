@@ -2,7 +2,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { getAuthenticatedApiClient, QUERY_KEYS } from '../client';
 import {
   GetBankStatementImportStatisticsResponse,
-  DailyBankStatementStatistics,
+  DailyBankStatementStatisticsDto,
   BankStatementDateType,
   GetBankStatementListResponse,
   BankStatementImportResultDto,
@@ -10,7 +10,7 @@ import {
   BankImportRequestDto,
 } from '../generated/api-client';
 
-export type { DailyBankStatementStatistics };
+export type { DailyBankStatementStatisticsDto };
 
 interface GetBankStatementImportStatisticsRequest {
   startDate?: string;
