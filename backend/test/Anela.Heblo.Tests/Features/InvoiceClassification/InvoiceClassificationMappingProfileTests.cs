@@ -47,7 +47,7 @@ public class InvoiceClassificationMappingProfileTests
         {
             InvoiceNumber = "FV-2026-001",
             CompanyName = "Acme s.r.o.",
-            CompanyVat = "CZ12345678",
+            CompanyIco = "CZ12345678",
             InvoiceDate = new DateTime(2026, 5, 26),
             DueDate = new DateTime(2026, 6, 9),
             TotalAmount = 12345.67m,
@@ -66,7 +66,7 @@ public class InvoiceClassificationMappingProfileTests
 
         dto.InvoiceNumber.Should().Be("FV-2026-001");
         dto.CompanyName.Should().Be("Acme s.r.o.");
-        dto.CompanyVat.Should().Be("CZ12345678");
+        dto.CompanyIco.Should().Be("CZ12345678");
         dto.InvoiceDate.Should().Be(new DateTime(2026, 5, 26));
         dto.DueDate.Should().Be(new DateTime(2026, 6, 9));
         dto.TotalAmount.Should().Be(12345.67m);

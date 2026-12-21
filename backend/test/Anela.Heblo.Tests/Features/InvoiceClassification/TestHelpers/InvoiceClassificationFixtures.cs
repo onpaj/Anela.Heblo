@@ -8,14 +8,14 @@ internal static class InvoiceClassificationFixtures
         decimal totalAmount = 0m,
         string companyName = "",
         string description = "",
-        string companyVat = "",
+        string companyIco = "",
         params string[] itemNames)
     {
         return new ReceivedInvoice
         {
             CompanyName = companyName,
             Description = description,
-            CompanyVat = companyVat,
+            CompanyIco = companyIco,
             TotalAmount = totalAmount,
             Items = itemNames
                 .Select(name => new ReceivedInvoiceItem { Name = name })

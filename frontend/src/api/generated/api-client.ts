@@ -25619,7 +25619,7 @@ export interface IGetInvoiceDetailsResponse extends IBaseResponse {
 export class ReceivedInvoiceDto implements IReceivedInvoiceDto {
     invoiceNumber?: string;
     companyName?: string;
-    companyVat?: string;
+    companyIco?: string;
     invoiceDate?: Date | undefined;
     totalAmount?: number;
     description?: string;
@@ -25642,7 +25642,7 @@ export class ReceivedInvoiceDto implements IReceivedInvoiceDto {
         if (_data) {
             this.invoiceNumber = _data["invoiceNumber"];
             this.companyName = _data["companyName"];
-            this.companyVat = _data["companyVat"];
+            this.companyIco = _data["companyIco"];
             this.invoiceDate = _data["invoiceDate"] ? new Date(_data["invoiceDate"].toString()) : <any>undefined;
             this.totalAmount = _data["totalAmount"];
             this.description = _data["description"];
@@ -25673,7 +25673,7 @@ export class ReceivedInvoiceDto implements IReceivedInvoiceDto {
         data = typeof data === 'object' ? data : {};
         data["invoiceNumber"] = this.invoiceNumber;
         data["companyName"] = this.companyName;
-        data["companyVat"] = this.companyVat;
+        data["companyIco"] = this.companyIco;
         data["invoiceDate"] = this.invoiceDate ? this.invoiceDate.toISOString() : <any>undefined;
         data["totalAmount"] = this.totalAmount;
         data["description"] = this.description;
@@ -25697,7 +25697,7 @@ export class ReceivedInvoiceDto implements IReceivedInvoiceDto {
 export interface IReceivedInvoiceDto {
     invoiceNumber?: string;
     companyName?: string;
-    companyVat?: string;
+    companyIco?: string;
     invoiceDate?: Date | undefined;
     totalAmount?: number;
     description?: string;
