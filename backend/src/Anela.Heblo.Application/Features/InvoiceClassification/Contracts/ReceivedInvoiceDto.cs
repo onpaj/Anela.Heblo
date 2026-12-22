@@ -6,7 +6,7 @@ public class ReceivedInvoiceDto
 
     public string CompanyName { get; set; } = string.Empty;
 
-    public string CompanyVat { get; set; } = string.Empty;
+    public string CompanyIco { get; set; } = string.Empty;
 
     public DateTime? InvoiceDate { get; set; }
 

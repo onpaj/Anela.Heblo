@@ -67,6 +67,7 @@ empty or numeric. Otherwise the platform is silently absent and the core syncs t
   are set in `kv-heblo-stg` and `kv-heblo-prod`.
 
 ## Known quirks
+- A half-configured `GoogleAds:*` set (some credentials real, others blank/placeholder) logs `[GoogleAds] Google Ads is partly configured …` to stderr at startup and, once the host is built, as a `Warning` trace (category `Anela.Heblo.Startup`, properties `Source`=`GoogleAds`, `Message`) in Application Insights; the read source and executor then stay unregistered.
 - Google omits zero-valued fields; a missing metric is 0, not an error.
 - `change_event` cannot reach back more than 30 days; after a longer outage older changes are lost (warning logged).
 - An ad-group criterion UPDATE/REMOVE event may lack `negative` and is then reported at level `Keyword` with id `{adGroupId}~{criterionId}`, which does not match the negative's `adGroupCriteria/…` entity id.

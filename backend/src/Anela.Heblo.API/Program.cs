@@ -179,6 +179,10 @@ public partial class Program
 
         var app = builder.Build();
 
+        // DI-time configuration warnings were only written to stderr; emit them through ILogger now that it exists,
+        // so they reach Application Insights (issue #4795).
+        app.Services.LogStartupWarnings();
+
         await app.InitializeFeatureFlagsAsync();
 
         // Initialize tile registry with all registered tiles

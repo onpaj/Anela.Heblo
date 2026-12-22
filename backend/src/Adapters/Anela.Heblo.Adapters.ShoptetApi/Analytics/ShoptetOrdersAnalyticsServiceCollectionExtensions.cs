@@ -5,6 +5,7 @@ using Anela.Heblo.Persistence.ShoptetOrders;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Anela.Heblo.Xcc.Telemetry;
 using Npgsql;
 
 namespace Anela.Heblo.Adapters.ShoptetApi.Analytics;
@@ -29,7 +30,13 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
         // rather than leaving one reporting job unregistered. Reporting is never worth that.
         if (!IsParseableConnectionString(connectionString, out var parseError))
         {
-            LogStartupWarning(
+            services.AddStartupWarning(
+                "ShoptetOrdersSync",
+                $"{ShoptetOrdersSyncOptions.ConfigurationKey}:ConnectionString is set but is not a "
+                + "valid Npgsql connection string; the shoptet_raw mirror stays "
+                + "unregistered. Check the Key Vault secret "
+                + $"{ShoptetOrdersSyncOptions.ConfigurationKey}--ConnectionString.",
+                // The parser error can echo part of the connection string, so it stays out of Application Insights.
                 $"{ShoptetOrdersSyncOptions.ConfigurationKey}:ConnectionString is set but is not a "
                 + $"valid Npgsql connection string ({parseError}); the shoptet_raw mirror stays "
                 + "unregistered. Check the Key Vault secret "
@@ -87,7 +94,7 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
         if (services.Any(d => d.ServiceType == typeof(ShoptetApiThrottle)))
             return services;
 
-        services.AddSingleton(new ShoptetApiThrottle(ReadRequestsPerSecond(configuration)));
+        services.AddSingleton(new ShoptetApiThrottle(ReadRequestsPerSecond(services, configuration)));
         return services;
     }
 
@@ -98,7 +105,7 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
     /// value here must not take the API down at boot: anything that is not a positive finite number
     /// falls back to the default with a warning instead of reaching the throwing constructor.
     /// </summary>
-    private static double ReadRequestsPerSecond(IConfiguration configuration)
+    private static double ReadRequestsPerSecond(IServiceCollection services, IConfiguration configuration)
     {
         var key = $"{ShoptetOrdersSyncOptions.ConfigurationKey}:RequestsPerSecond";
         var raw = configuration[key];
@@ -110,7 +117,8 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
             && value > 0)
             return value;
 
-        LogStartupWarning(
+        services.AddStartupWarning(
+            "ShoptetOrdersSync",
             $"{key} is '{raw}', which is not a positive number; Shoptet API pacing falls back to "
             + $"{DefaultRequestsPerSecond.ToString(CultureInfo.InvariantCulture)} requests/s.");
         return DefaultRequestsPerSecond;
@@ -136,13 +144,6 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
             return false;
         }
     }
-
-    /// <summary>
-    /// Registration runs before the logging pipeline is available, so a misconfiguration that would
-    /// otherwise be invisible is written straight to the console.
-    /// </summary>
-    private static void LogStartupWarning(string message) =>
-        Console.Error.WriteLine($"[ShoptetOrdersSync] {message}");
 
     private static IServiceCollection TryAddTimeProvider(this IServiceCollection services)
     {

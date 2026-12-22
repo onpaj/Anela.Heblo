@@ -31,7 +31,7 @@ expedition and invoice features call Shoptet live through their own clients.
 - The job is registered only when `ShoptetOrdersSync:ConnectionString` (Key Vault
   `ShoptetOrdersSync--ConnectionString`) is non-blank **and** parses as an Npgsql connection
   string with a Host. A value that does not parse writes `[ShoptetOrdersSync] … stays
-  unregistered` to stderr at startup and leaves the stack absent. It does not stop the app from
+  unregistered` to stderr at startup (and, once the host is built, to Application Insights as a `Warning` trace from category `Anela.Heblo.Startup` with `Source` and `Message` properties) and leaves the stack absent. It does not stop the app from
   booting. Registration happens at startup, so a new secret needs an app restart.
 - `ShoptetOrdersSync:Enabled = false` makes the job return without doing anything.
 - By hand: `dotnet run --project backend/tools/Anela.Heblo.ShoptetOrdersBackfill` runs the same

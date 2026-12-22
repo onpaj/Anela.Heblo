@@ -13,7 +13,7 @@ public class FlexiReceivedInvoiceMappingProfile : BaseFlexiProfile
             .ForMember(dest => dest.AbraInvoiceId, opt => opt.MapFrom(src => src.Id.ToString(CultureInfo.InvariantCulture)))
             .ForMember(dest => dest.InvoiceNumber, opt => opt.MapFrom(src => src.Code))
             .ForMember(dest => dest.CompanyName, opt => opt.MapFrom(src => src.CompanyName))
-            .ForMember(dest => dest.CompanyVat, opt => opt.MapFrom(src => src.CompanyId))
+            .ForMember(dest => dest.CompanyIco, opt => opt.MapFrom(src => src.CompanyId))
             .ForMember(dest => dest.SupplierVatId, opt => opt.MapFrom(src => src.VatId))
             .ForMember(dest => dest.InvoiceDate, opt => opt.MapFrom(src => src.IssueDate))
             .ForMember(dest => dest.AccountingDate, opt => opt.MapFrom(src => src.AccountingDate))

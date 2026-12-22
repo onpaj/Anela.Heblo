@@ -27,7 +27,7 @@ public class GetAvailableTilesHandler : IRequestHandler<GetAvailableTilesRequest
             DefaultEnabled = t.DefaultEnabled,
             AutoShow = t.AutoShow,
             RequiredPermissions = t.RequiredPermissions
-        });
+        }).ToArray();
 
         return Task.FromResult(new GetAvailableTilesResponse
         {

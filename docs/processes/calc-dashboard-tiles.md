@@ -17,7 +17,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/Manufacture/DashboardTiles/**
   - backend/src/Anela.Heblo.Application/Features/Packaging/DashboardTiles/**
   - backend/src/Anela.Heblo.Application/Features/Purchase/DashboardTiles/**
-verified_at: "abe05bfd"
+verified_at: "bd6223bd"
 related:
   - module-dashboard
   - sync-weather-forecast
