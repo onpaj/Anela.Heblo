@@ -52,13 +52,14 @@ const statusCalls: unknown[] = [];
 const triggerCalls: unknown[] = [];
 const cronCalls: unknown[] = [];
 let mockCronSaveError: Error | null = null;
+let mockExtraJobs: unknown[] = [];
 
 jest.mock('../../api/hooks/useRecurringJobs', () => {
   const actual = jest.requireActual('../../api/generated/api-client');
   return {
     RecurringJobCategory: actual.RecurringJobCategory,
     useRecurringJobsQuery: () => ({
-      data: mockJobs,
+      data: [...mockJobs, ...mockExtraJobs],
       isLoading: false,
       error: null,
       refetch: () => undefined,
@@ -316,5 +317,72 @@ describe('RecurringJobsPage CRON description', () => {
     // Assert
     expect(screen.queryByText('Neplatný CRON výraz')).not.toBeInTheDocument();
     expect(screen.getByTestId('cron-draft-description')).toHaveTextContent('At 06:15 (Europe/Prague)');
+  });
+});
+
+describe('RecurringJobsPage unregistered jobs', () => {
+  beforeEach(() => {
+    statusCalls.length = 0;
+    triggerCalls.length = 0;
+    cronCalls.length = 0;
+    mockExtraJobs = [
+      {
+        jobName: 'meta-ads-invoice-import',
+        displayName: 'Meta Ads Invoice Import',
+        description: 'Imports Meta Ads invoices',
+        cronExpression: '0 3 * * *',
+        timeZoneId: 'Europe/Prague',
+        isEnabled: false,
+        isRegistered: false,
+        category: RecurringJobCategory.Uncategorized,
+        lastModifiedAt: '2026-09-01T10:00:00Z',
+        lastModifiedBy: 'System',
+        nextRunAt: null,
+      },
+    ];
+  });
+
+  afterEach(() => {
+    mockExtraJobs = [];
+  });
+
+  it('shows unregistered jobs in a separate group at the bottom, not under Nezařazeno', () => {
+    // Arrange & Act
+    render(<RecurringJobsPage />);
+
+    // Assert
+    const headers = screen
+      .getAllByRole('button', { name: /^Sbalit kategorii / })
+      .map((b) => b.textContent);
+    expect(headers[headers.length - 1]).toContain('Neaktivní v tomto prostředí');
+    expect(screen.queryByRole('button', { name: /kategorii Nezařazeno/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Meta Ads Invoice Import')).toBeInTheDocument();
+  });
+
+  it('shows a hint on unregistered rows only', () => {
+    // Arrange & Act
+    render(<RecurringJobsPage />);
+
+    // Assert
+    expect(screen.getAllByTestId('recurring-job-unregistered-hint')).toHaveLength(1);
+  });
+
+  it('disables toggle, cron edit and run-now for unregistered rows', () => {
+    // Arrange & Act
+    render(<RecurringJobsPage />);
+
+    // Assert
+    expect(screen.getByRole('switch', { name: 'Zapnout úlohu Meta Ads Invoice Import' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Upravit CRON výraz pro Meta Ads Invoice Import' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Spustit úlohu Meta Ads Invoice Import nyní' })).toBeDisabled();
+  });
+
+  it('keeps actions enabled for registered rows', () => {
+    // Arrange & Act
+    render(<RecurringJobsPage />);
+
+    // Assert
+    expect(screen.getByRole('switch', { name: 'Vypnout úlohu Daily Comgate CZK Import' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Spustit úlohu Photobank Index nyní' })).toBeEnabled();
   });
 });

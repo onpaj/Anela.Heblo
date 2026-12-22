@@ -1,16 +1,15 @@
 import React from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { RecurringJobCategory } from '../../api/hooks/useRecurringJobs';
-import { getCategoryLabel } from './recurringJobCategories';
+import { getCategoryLabel, RecurringJobGroupKey } from './recurringJobCategories';
 
 /** Number of columns in the recurring jobs table, used to span the group header row. */
 const TABLE_COLUMN_COUNT = 7;
 
 interface RecurringJobCategorySectionProps {
-  category: RecurringJobCategory;
+  category: RecurringJobGroupKey;
   jobCount: number;
   isExpanded: boolean;
-  onToggleExpanded: (category: RecurringJobCategory) => void;
+  onToggleExpanded: (category: RecurringJobGroupKey) => void;
   children: React.ReactNode;
 }
 

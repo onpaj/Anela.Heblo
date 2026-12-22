@@ -48265,6 +48265,7 @@ export class RecurringJobDto implements IRecurringJobDto {
     lastModifiedAt?: Date;
     lastModifiedBy?: string;
     nextRunAt?: Date | undefined;
+    isRegistered?: boolean;
 
     constructor(data?: IRecurringJobDto) {
         if (data) {
@@ -48287,6 +48288,7 @@ export class RecurringJobDto implements IRecurringJobDto {
             this.lastModifiedAt = _data["lastModifiedAt"] ? new Date(_data["lastModifiedAt"].toString()) : <any>undefined;
             this.lastModifiedBy = _data["lastModifiedBy"];
             this.nextRunAt = _data["nextRunAt"] ? new Date(_data["nextRunAt"].toString()) : <any>undefined;
+            this.isRegistered = _data["isRegistered"];
         }
     }
 
@@ -48309,6 +48311,7 @@ export class RecurringJobDto implements IRecurringJobDto {
         data["lastModifiedAt"] = this.lastModifiedAt ? this.lastModifiedAt.toISOString() : <any>undefined;
         data["lastModifiedBy"] = this.lastModifiedBy;
         data["nextRunAt"] = this.nextRunAt ? this.nextRunAt.toISOString() : <any>undefined;
+        data["isRegistered"] = this.isRegistered;
         return data;
     }
 }
@@ -48324,6 +48327,7 @@ export interface IRecurringJobDto {
     lastModifiedAt?: Date;
     lastModifiedBy?: string;
     nextRunAt?: Date | undefined;
+    isRegistered?: boolean;
 }
 
 export enum RecurringJobCategory {

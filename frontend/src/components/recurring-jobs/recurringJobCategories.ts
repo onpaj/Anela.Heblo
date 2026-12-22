@@ -26,8 +26,23 @@ const CATEGORY_DISPLAY_ORDER: RecurringJobCategory[] = [
   RecurringJobCategory.Uncategorized,
 ];
 
-export const getCategoryLabel = (category: RecurringJobCategory): string =>
-  CATEGORY_LABELS[category] ?? CATEGORY_LABELS[RecurringJobCategory.Uncategorized];
+/** Group key for jobs that have a stored row but no implementation registered in this environment. */
+export const UNREGISTERED_GROUP = 'Unregistered' as const;
+
+export type RecurringJobGroupKey = RecurringJobCategory | typeof UNREGISTERED_GROUP;
+
+export const UNREGISTERED_GROUP_LABEL = 'Neaktivní v tomto prostředí';
+
+export const UNREGISTERED_JOB_HINT =
+  'Úloha není v tomto prostředí registrována (adaptér není nakonfigurován nebo byla úloha odstraněna z kódu).';
+
+/** Only an explicit `false` means unregistered; a missing flag keeps the job in its category. */
+export const isJobUnregistered = (job: RecurringJobDto): boolean => job.isRegistered === false;
+
+export const getCategoryLabel = (category: RecurringJobGroupKey): string =>
+  category === UNREGISTERED_GROUP
+    ? UNREGISTERED_GROUP_LABEL
+    : CATEGORY_LABELS[category] ?? CATEGORY_LABELS[RecurringJobCategory.Uncategorized];
 
 /**
  * Maps a category the client doesn't know (e.g. one added on the backend before the
@@ -37,7 +52,7 @@ const resolveCategory = (category?: RecurringJobCategory): RecurringJobCategory 
   category && category in CATEGORY_LABELS ? category : RecurringJobCategory.Uncategorized;
 
 interface RecurringJobCategoryGroup {
-  category: RecurringJobCategory;
+  category: RecurringJobGroupKey;
   jobs: RecurringJobDto[];
 }
 
@@ -59,7 +74,8 @@ export const matchesJobSearch = (job: RecurringJobDto, searchTerm: string): bool
 
 /**
  * Filters jobs by the search term and groups the survivors by category,
- * in CATEGORY_DISPLAY_ORDER. Categories with no matching job are omitted.
+ * in CATEGORY_DISPLAY_ORDER. Unregistered jobs are never mixed into a category: they form a
+ * separate group at the bottom. Groups with no matching job are omitted.
  */
 export const groupJobsByCategory = (
   jobs: RecurringJobDto[],
@@ -67,12 +83,21 @@ export const groupJobsByCategory = (
 ): RecurringJobCategoryGroup[] => {
   const matching = jobs.filter((job) => matchesJobSearch(job, searchTerm));
 
-  return CATEGORY_DISPLAY_ORDER
+  const registered = matching.filter((job) => !isJobUnregistered(job));
+  const unregistered = matching.filter(isJobUnregistered);
+
+  const groups: RecurringJobCategoryGroup[] = CATEGORY_DISPLAY_ORDER
     .map((category) => ({
       category,
-      jobs: matching.filter(
+      jobs: registered.filter(
         (job) => resolveCategory(job.category) === category
       ),
     }))
     .filter((group) => group.jobs.length > 0);
+
+  if (unregistered.length > 0) {
+    groups.push({ category: UNREGISTERED_GROUP, jobs: unregistered });
+  }
+
+  return groups;
 };

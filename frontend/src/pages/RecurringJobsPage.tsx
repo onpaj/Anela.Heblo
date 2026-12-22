@@ -1,11 +1,11 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { Clock, RefreshCw, AlertCircle, Search } from 'lucide-react';
-import { useRecurringJobsQuery, useUpdateRecurringJobStatusMutation, useTriggerRecurringJobMutation, useUpdateRecurringJobCronMutation, RecurringJobCategory, RecurringJobDto } from '../api/hooks/useRecurringJobs';
+import { useRecurringJobsQuery, useUpdateRecurringJobStatusMutation, useTriggerRecurringJobMutation, useUpdateRecurringJobCronMutation, RecurringJobDto } from '../api/hooks/useRecurringJobs';
 import { LoadingIndicator } from '../components/ui/LoadingIndicator';
 import ConfirmTriggerJobDialog from '../components/dialogs/ConfirmTriggerJobDialog';
 import RecurringJobRow from '../components/recurring-jobs/RecurringJobRow';
 import RecurringJobCategorySection from '../components/recurring-jobs/RecurringJobCategorySection';
-import { groupJobsByCategory } from '../components/recurring-jobs/recurringJobCategories';
+import { groupJobsByCategory, RecurringJobGroupKey } from '../components/recurring-jobs/recurringJobCategories';
 import { useScreenView } from '../telemetry/useScreenView';
 
 const RecurringJobsPage: React.FC = () => {
@@ -22,8 +22,8 @@ const RecurringJobsPage: React.FC = () => {
   const [editingCronValue, setEditingCronValue] = useState<string>('');
   const [cronEditError, setCronEditError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [collapsedCategories, setCollapsedCategories] = useState<ReadonlySet<RecurringJobCategory>>(
-    new Set<RecurringJobCategory>()
+  const [collapsedCategories, setCollapsedCategories] = useState<ReadonlySet<RecurringJobGroupKey>>(
+    new Set<RecurringJobGroupKey>()
   );
 
   const jobsList = useMemo(() => jobs || [], [jobs]);
@@ -34,7 +34,7 @@ const RecurringJobsPage: React.FC = () => {
   // Collapsing is a browsing aid; while searching, every match must be visible.
   const isSearchActive = searchTerm.trim() !== '';
 
-  const handleToggleCategory = useCallback((category: RecurringJobCategory) => {
+  const handleToggleCategory = useCallback((category: RecurringJobGroupKey) => {
     setCollapsedCategories((previous) => {
       const next = new Set(previous);
       if (next.has(category)) {

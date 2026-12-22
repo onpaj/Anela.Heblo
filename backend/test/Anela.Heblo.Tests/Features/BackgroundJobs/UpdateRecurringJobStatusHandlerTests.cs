@@ -41,7 +41,28 @@ public class UpdateRecurringJobStatusHandlerTests
             _loggerMock.Object,
             _repositoryMock.Object,
             _currentUserServiceMock.Object,
-            _timeProviderMock.Object);
+            _timeProviderMock.Object,
+            new IRecurringJob[] { new FakeRecurringJob(ValidJobName, RecurringJobCategory.Finance) });
+    }
+
+    [Fact]
+    public async Task Handle_Should_Return_NotFound_And_Not_Write_When_Job_Not_Registered()
+    {
+        var job = new RecurringJobConfiguration(
+            "unregistered-job", ValidDisplayName, ValidDescription, ValidCronExpression, ValidTimeZoneId,
+            false, "System", DateTime.UtcNow);
+        _repositoryMock
+            .Setup(r => r.GetByJobNameAsync("unregistered-job", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(job);
+
+        var result = await _handler.Handle(
+            new UpdateRecurringJobStatusRequest { JobName = "unregistered-job", IsEnabled = true },
+            CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.RecurringJobNotFound);
+        job.IsEnabled.Should().BeFalse();
+        _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<RecurringJobConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

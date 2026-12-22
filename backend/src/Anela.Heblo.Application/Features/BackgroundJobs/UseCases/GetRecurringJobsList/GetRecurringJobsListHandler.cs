@@ -42,6 +42,7 @@ public class GetRecurringJobsListHandler : IRequestHandler<GetRecurringJobsListR
         foreach (var dto in jobDtos)
         {
             dto.Category = RecurringJobCategoryLookup.Resolve(_categoriesByJobName, dto.JobName);
+            dto.IsRegistered = _categoriesByJobName.ContainsKey(dto.JobName);
             dto.NextRunAt = RecurringJobNextRunCalculator.Calculate(
                 dto.CronExpression, dto.IsEnabled, dto.TimeZoneId, utcNow, _logger, dto.JobName);
         }
