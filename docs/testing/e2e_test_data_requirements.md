@@ -54,6 +54,10 @@ Many E2E tests are **skipping silently** on staging because required test data d
 **Minimum Requirements:**
 - At least 3 invoice records with classification history
 
+## Status: personal-data fixtures (issue #4739)
+
+Meetings, invoice classification history (issued invoices), packages, Smartsupp and overtime data are seeded by the staging refresh fixtures (`run-local.py --steps fixtures`), and transport boxes are added for every state that is missing after the production copy. IDs and purpose: `docs/testing/test-data-fixtures.md`. The transport box states in this document (Created, Packed, Sent) are stored as `New`, `Opened`, `InTransit`. `MAS001001M` still depends on the Abra Flexi catalog.
+
 ## Proposed Solutions
 
 ### Option 1: Dedicated Test Data Seeding (RECOMMENDED)

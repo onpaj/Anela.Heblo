@@ -1,6 +1,6 @@
 # Staging data refresh (DB copy)
 
-The refresh runs **only as a local script** (`scripts/staging-refresh/run-local.py`) on a company host whose public IP is allowed in the production PostgreSQL firewall. It is **not** a GitHub Action: GitHub-hosted runners cannot reach production. The workflow `.github/workflows/staging-data-refresh.yml` has only the `checks` job (pull requests touching the tool or the EF snapshot; classification and copy tests against a throw-away Postgres) and holds no secrets. This page covers the **db** step (issue #4738, local run #4756); fixtures, Shoptet mock orders and the verification runbook are separate issues (#4739, #4740, #4741).
+The refresh runs **only as a local script** (`scripts/staging-refresh/run-local.py`) on a company host whose public IP is allowed in the production PostgreSQL firewall. It is **not** a GitHub Action: GitHub-hosted runners cannot reach production. The workflow `.github/workflows/staging-data-refresh.yml` has only the `checks` job (pull requests touching the tool or the EF snapshot; classification and copy tests against a throw-away Postgres) and holds no secrets. This page covers the **db** step (issue #4738, local run #4756) and the **fixtures** step (issue #4739); Shoptet mock orders and the verification runbook are separate issues (#4740, #4741).
 
 ## Execution gate (mandatory)
 A real or dry run touches production (read) and staging (write). **IT-InfraAdmin runs the script only after Ondra's explicit approval for that run, which states the environment** (production source, staging `Heblo_TST` target). One approval covers one run; ask again for the next. Nobody automates around this gate (no cron, no routine, no CI trigger).
@@ -22,6 +22,24 @@ Logs contain only table names, row counts, column names and constraint names, ne
 
 **Outlook calendar sync.** `MarketingActions` keeps `OutlookEventId` (not masked). The base config has `MarketingCalendar:PushEnabled=false` and an empty `GroupId`, and the Outlook adapter is the real one only where Microsoft 365 is configured. Before the first real run, confirm that the staging app settings do **not** set `MarketingCalendar:GroupId` / `PushEnabled` to the production calendar; otherwise a staging sync job could update or delete production events through the copied ids.
 
+## Fixtures step (`--steps fixtures`)
+Modules with personal data (the `personal` group of `tables.yml`) are never copied from production, so staging would have no data for them and the E2E tests that need it would skip. `scripts/staging-refresh/fixtures.py` seeds **fictitious, versioned** data from the SQL files in `scripts/staging-refresh/fixtures/`, in ONE staging transaction (any error rolls everything back):
+
+| File | Replaces the whole content of | Rows |
+|---|---|---|
+| `01_meetings.sql` | `MeetingTranscripts`, `MeetingAccessGrants`, `ProposedTasks` | 5 meetings, 15 tasks, grants for the Restricted meeting for every active `AppUsers` row |
+| `02_smartsupp.sql` | `SmartsuppContacts`, `SmartsuppConversations`, `SmartsuppMessages` (and `SmartsuppConversationPresences`, which reference conversations) | 10 contacts and conversations, 30 messages |
+| `03_issued_invoices.sql` | `IssuedInvoices`, `IssuedInvoiceSyncData`, `ClassificationHistory` | 5 invoices, 5 sync records, 6 classification history rows |
+| `04_packages.sql` | `Packages` | 6 packages |
+| `05_overtime.sql` | `OvertimeEmployees`, `OvertimeMonthlyStatements`, `OvertimeAdjustments` | 2 employees, statements for the 2 previous months, 1 adjustment |
+| `06_transport_boxes.sql` | adds rows to the `copy` tables `TransportBoxes`, `TransportBoxItems`, `TransportBoxStateLogs` | one box per state (New, Opened, InTransit, Received, Stocked) that has none after the copy |
+
+Rules: only invented data (`Test Customer NN`, `testNN@example.com`, `example.com`; no real person, e-mail, phone or address, and no production row as a template; `test_fixtures.py` checks e-mail, phone and URL patterns, a reviewer checks the rest). The only real values are the `UserEmail` / `UserDisplayName` of the grants, which are read from the staging-owned `AppUsers` at run time (never committed, `AppUsers` and permissions are not changed). IDs are stable (fixed GUID prefixes, ids from 900001, string ids `fixture-...` / `FIXTURE-...`) and listed in `docs/testing/test-data-fixtures.md`. Dates are relative to the run day (midnight UTC), so data does not age out of 100-day windows and two runs on the same day give identical rows. Re-running is idempotent (delete + insert).
+
+`MAS001001M` (batch planning) comes from the Abra Flexi catalog, not from a database table, so the fixtures cannot seed it; the run prints a reminder. `BankStatements` is not seeded: no E2E test reads it. Transport box states: the E2E doc says Created/Packed/Sent/Received/Stocked; the stored states are the `TransportBoxState` values, so the fixtures use `New`, `Opened`, `InTransit`, `Received`, `Stocked`.
+
+The step needs **only** `STAGING_DB_CONNECTION_STRING` (never production). The dry run opens the target read-only and prints the plan (file, table, current row count); a real run is gated like the db step (see Execution gate).
+
 ## Local run
 Requirements: `python3` (3.10+), `pip install "psycopg[binary]==3.2.*" "pyyaml==6.*"`, network access to both PostgreSQL servers on TCP 5432 from an allowed IP. `psql` is not needed by the script. For Key Vault lookups: Azure CLI (`az login`, read access to the secrets).
 
@@ -37,7 +55,12 @@ python3 scripts/staging-refresh/run-local.py --steps db --key-vault <vault-name>
 # 2. real run, only after a clean dry run AND Ondra's approval for this run (see Execution gate)
 python3 scripts/staging-refresh/run-local.py --steps db --key-vault <vault-name> --write
 ```
-`--steps` is `all` (default) or `db`; both run the DB copy until fixtures/Shoptet/verify exist. `--dry-run` is accepted for clarity and cannot be combined with `--write`. Running `refresh.py` directly works too (`--dry-run` for the plan), with the same environment variables.
+`--steps` is `all` (default: db, then fixtures; fixtures only run when the copy succeeded), `db` or `fixtures`:
+```bash
+python3 scripts/staging-refresh/run-local.py --steps fixtures --key-vault <vault-name>          # dry run
+python3 scripts/staging-refresh/run-local.py --steps fixtures --key-vault <vault-name> --write  # only after approval
+```
+`--dry-run` is accepted for clarity and cannot be combined with `--write`. Running `refresh.py` directly works too (`--dry-run` for the plan), with the same environment variables.
 
 Safety guards (before any write, in `refresh.py`): `SELECT current_database()` on the target must be exactly `Heblo_TST`; the source must be a different database (`Heblo_V3`); the source session must be read-only; the dry run opens the target read-only; any table missing from `tables.yml` aborts. The target is never production. The guards are covered by `test_launcher.py` (no database needed) and the DB tests in `test_refresh.py`.
 
@@ -53,4 +76,4 @@ Both servers are verified with `sslmode=verify-full`; this is never relaxed (no 
 A configured file that does not exist stops the run with a clear error before any connection is opened. The path is not a secret; connection strings still never go on the command line.
 
 ## Local test
-`python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py` (needs `psycopg[binary]`, `pyyaml`). DB tests run when `PG_TEST_HOST/PORT/USER/PASSWORD` point to a throw-away Postgres with databases `Heblo_V3` and `Heblo_TST`.
+`python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py scripts/staging-refresh/test_fixtures.py` (needs `psycopg[binary]`, `pyyaml`). DB tests run when `PG_TEST_HOST/PORT/USER/PASSWORD` point to a throw-away Postgres with databases `Heblo_V3` and `Heblo_TST`. The fixture DB tests build the fixture tables from the EF model snapshot, so a renamed column or a new NOT NULL column without default breaks them.

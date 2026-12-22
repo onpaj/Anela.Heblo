@@ -65,17 +65,20 @@ class LauncherTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def launch(self, argv, env=ENV, reader=None):
+    def launch(self, argv, env=ENV, reader=None, refresh_rc=0):
         calls = []
+        self.fixture_calls = []
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            rc = run_local.main(argv, env=env, refresh_main=lambda a: calls.append(a) or 0,
-                                reader=reader or (lambda v, n: "x"))
+            rc = run_local.main(argv, env=env, refresh_main=lambda a: calls.append(a) or refresh_rc,
+                                reader=reader or (lambda v, n: "x"),
+                                fixtures_main=lambda a: self.fixture_calls.append(a) or 0)
         return rc, calls, out.getvalue()
 
     def test_dry_run_is_default(self):
         rc, calls, _ = self.launch([])
         self.assertEqual((rc, calls), (0, [["--dry-run"]]))
+        self.assertEqual(self.fixture_calls, [["--dry-run"]])  # all == db, then fixtures
 
     def test_sslrootcert_option_is_passed_on(self):
         self.assertEqual(self.launch(["--sslrootcert", "/ca/bundle.pem"])[1],
@@ -92,10 +95,33 @@ class LauncherTests(unittest.TestCase):
             self.launch(["--dry-run", "--write"])
 
     def test_steps_validated(self):
-        for ok in ("all", "db"):
+        for ok in ("all", "db", "fixtures"):
             self.assertEqual(self.launch(["--steps", ok])[0], 0)
         with self.assertRaises(SystemExit):
-            self.launch(["--steps", "fixtures"])
+            self.launch(["--steps", "shoptet"])
+
+    def test_db_step_does_not_run_fixtures(self):
+        rc, calls, _ = self.launch(["--steps", "db", "--write"])
+        self.assertEqual((rc, calls, self.fixture_calls), (0, [[]], []))
+
+    def test_fixtures_step_does_not_run_the_copy_and_needs_only_staging(self):
+        rc, calls, _ = self.launch(["--steps", "fixtures", "--write"], env={refresh.ENV_TARGET: SECRET_STG})
+        self.assertEqual((rc, calls, self.fixture_calls), (0, [], [[]]))
+
+    def test_fixtures_step_never_resolves_production_from_key_vault(self):
+        seen = []
+        rc, _, _ = self.launch(["--steps", "fixtures", "--key-vault", "kv-x"], env={},
+                               reader=lambda v, n: seen.append(n) or SECRET_STG)
+        self.assertEqual((rc, seen), (0, ["STAGING-DB-CONNECTION-STRING"]))
+
+    def test_fixtures_step_missing_staging_variable(self):
+        rc, _, out = self.launch(["--steps", "fixtures"], env={refresh.ENV_SOURCE: SECRET_PROD})
+        self.assertEqual((rc, self.fixture_calls), (1, []))
+        self.assertIn(refresh.ENV_TARGET, out)
+
+    def test_all_stops_before_fixtures_when_the_copy_fails(self):
+        rc, calls, _ = self.launch(["--write"], refresh_rc=1)
+        self.assertEqual((rc, self.fixture_calls), (1, []))
 
     def test_missing_variables_named_without_values(self):
         rc, calls, out = self.launch([], env={refresh.ENV_SOURCE: SECRET_PROD})

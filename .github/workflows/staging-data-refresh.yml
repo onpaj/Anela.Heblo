@@ -5,7 +5,7 @@ name: 🔄 Staging Data Refresh
 # database. It runs locally via scripts/staging-refresh/run-local.py, see
 # docs/development/staging-data-refresh.md (execution is gated by Ondra's per-run approval).
 # This workflow holds no secrets. Pull requests that touch the tool or the EF model snapshot run only the `checks` job
-# (classification test and copy tests against a throw-away Postgres service), so a new entity
+# (classification test, copy tests and fixture tests against a throw-away Postgres service), so a new entity
 # without a tables.yml decision fails the PR.
 on:
   pull_request:
@@ -63,4 +63,4 @@ jobs:
               for db in ("Heblo_V3", "Heblo_TST"):
                   c.execute(f'CREATE DATABASE "{db}"')
           PY
-          python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py
+          python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py scripts/staging-refresh/test_fixtures.py
