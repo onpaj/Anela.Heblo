@@ -231,6 +231,10 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertTrue(any(l.startswith("PLAN 01_meetings.sql: replace MeetingTranscripts") for l in logs))
         self.assertEqual(self.q('SELECT count(*) FROM "MeetingTranscripts"'), [(0,)])
+        self.assertIn(fixtures.CATALOG_NOTE, logs)
+
+    def test_real_run_prints_the_catalog_note_too(self):
+        self.assertIn(fixtures.CATALOG_NOTE, self.apply()[1])
 
     def test_apply_is_idempotent(self):
         self.apply()

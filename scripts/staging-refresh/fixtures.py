@@ -23,6 +23,8 @@ sys.path.insert(0, str(HERE))
 import refresh  # noqa: E402
 
 FIXTURES_DIR = HERE / "fixtures"
+CATALOG_NOTE = ("NOTE MAS001001M: the catalog comes from Abra Flexi, not from the database; it cannot be seeded here. "
+                "Check it in the staging catalog (see docs/testing/test-data-fixtures.md).")
 TOUCHED = re.compile(r'^\s*(?:DELETE\s+FROM|INSERT\s+INTO)\s+"(\w+)"', re.I | re.M)
 
 
@@ -65,6 +67,7 @@ def run(conn, dry_run, directory=FIXTURES_DIR, log=print):
                 problems.append(f"{f.name}: table {t} does not exist in staging")
     if problems:
         return problems
+    log(CATALOG_NOTE)  # shown in the dry run too, so the operator sees it before the real run
     if dry_run:
         for f, sql in files:
             for t in touched_tables(sql):
@@ -86,8 +89,6 @@ def run(conn, dry_run, directory=FIXTURES_DIR, log=print):
         raise refresh.RefreshError(f"fixtures failed and were rolled back ({refresh.describe_error(e)})") from None
     finally:
         conn.autocommit = True
-    log("NOTE MAS001001M: the catalog comes from Abra Flexi, not from the database; it cannot be seeded here. "
-        "Check it in the staging catalog (see docs/testing/test-data-fixtures.md).")
     return problems
 
 
