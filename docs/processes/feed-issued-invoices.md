@@ -19,7 +19,7 @@ owns:
   - backend/src/Anela.Heblo.Persistence/Invoices/IssuedInvoiceSyncDataConfiguration.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.ShoptetApi/IssuedInvoices/**
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Invoices/**
-verified_at: "909a84d9d"
+verified_at: "6e0eb7e55"
 related: []
 ---
 
