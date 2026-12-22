@@ -5534,7 +5534,7 @@ namespace Anela.Heblo.Persistence.Migrations
             modelBuilder.Entity("Anela.Heblo.Domain.Features.DataQuality.InvoiceDqtResult", b =>
                 {
                     b.HasOne("Anela.Heblo.Domain.Features.DataQuality.DqtRun", null)
-                        .WithMany("Results")
+                        .WithMany()
                         .HasForeignKey("DqtRunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -5965,11 +5965,6 @@ namespace Anela.Heblo.Persistence.Migrations
             modelBuilder.Entity("Anela.Heblo.Domain.Features.Dashboard.UserDashboardSettings", b =>
                 {
                     b.Navigation("Tiles");
-                });
-
-            modelBuilder.Entity("Anela.Heblo.Domain.Features.DataQuality.DqtRun", b =>
-                {
-                    b.Navigation("Results");
                 });
 
             modelBuilder.Entity("Anela.Heblo.Domain.Features.Invoices.IssuedInvoice", b =>
