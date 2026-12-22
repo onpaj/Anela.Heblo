@@ -8,6 +8,11 @@ public class FlexiLedgerReconcileOptions
 {
     public const string ConfigurationKey = "FlexiLedgerReconcile";
 
+    /// <summary>
+    /// On by default on purpose: the job is the repair for the drift in issue #4770, and every delete is bounded by
+    /// <see cref="MaxDeleteShare"/> and the other guards. Set to <c>false</c> to switch it off; the Recurring Jobs page
+    /// switch does not stop the registered job.
+    /// </summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>After the nightly sync (<c>0 3 * * *</c>), which has its own 120 s budget.</summary>
@@ -22,7 +27,8 @@ public class FlexiLedgerReconcileOptions
 
     /// <summary>
     /// Largest share (0..1) of a month's local rows one run may delete. Above it the month is recorded
-    /// <c>FAILED_GUARD</c> and nothing is deleted.
+    /// <c>FAILED_GUARD</c> and nothing is deleted. The limit is per month by design; there is no total cap
+    /// across a multi-month range, because each month is checked against FlexiBee on its own.
     /// </summary>
     public double MaxDeleteShare { get; set; } = 0.10;
 

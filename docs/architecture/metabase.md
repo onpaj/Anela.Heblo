@@ -90,7 +90,8 @@ All four are **materialized**. As plain views each Metabase card cost a full dou
 `ledger_entry` — measured at 18.6 s and 118k buffer reads on 2026-09-22, because `account_name`
 detoasts `raw_payload` per posting — which defeated the whole point of having a read layer. The
 same queries now return in ~36 ms. They are refreshed at the end of every successful nightly sync
-(`FlexiAnalyticsSyncService.RefreshReadModelsAsync`); a sync with any failed entity deliberately
+(`FlexiAnalyticsSyncService.RefreshReadModelsAsync`) and also after the nightly month reconciliation
+(`flexi-ledger-reconcile`) whenever a month was repaired; a sync with any failed entity deliberately
 skips the refresh, so Metabase keeps the last complete snapshot rather than publishing a
 half-synced month.
 
@@ -203,6 +204,8 @@ Full detail on the sync itself is in ADR-007; the operational summary:
 
 - **Nightly job**: `flexi-analytics-sync`, Hangfire, `0 3 * * *` Europe/Prague. Registered only when
   `AnalyticsDatabase:ConnectionString` is non-empty, so unconfigured environments stay inert.
+- **Month reconciliation**: `flexi-ledger-reconcile`, Hangfire, `30 3 * * *` Europe/Prague; compares
+  `ledger_entry` with FlexiBee per month and refreshes the views after a repaired month.
 - **Migrations are manual** in this project:
   ```bash
   AnalyticsDatabase__ConnectionString="<ConnectionStrings--Production>" \
