@@ -98,7 +98,7 @@ class LauncherTests(unittest.TestCase):
         for ok in ("all", "db", "fixtures"):
             self.assertEqual(self.launch(["--steps", ok])[0], 0)
         with self.assertRaises(SystemExit):
-            self.launch(["--steps", "shoptet"])
+            self.launch(["--steps", "verify"])
 
     def test_db_step_does_not_run_fixtures(self):
         rc, calls, _ = self.launch(["--steps", "db", "--write"])

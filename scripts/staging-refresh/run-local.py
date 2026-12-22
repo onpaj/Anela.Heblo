@@ -23,13 +23,15 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import refresh  # noqa: E402
 import fixtures  # noqa: E402
+import shoptet_orders  # noqa: E402
 
 # Environment variable -> default Key Vault secret name (names only).
 KEY_VAULT_SECRETS = {
     refresh.ENV_SOURCE: "PROD-DB-READONLY-CONNECTION-STRING",
     refresh.ENV_TARGET: "STAGING-DB-CONNECTION-STRING",
 }
-STEPS = ("all", "db", "fixtures")
+STEPS = ("all", "db", "fixtures", "shoptet")
+SHOPTET_TOKEN_SECRET = "SHOPTET-TEST-API-TOKEN"
 
 
 def build_parser():
@@ -50,6 +52,13 @@ def build_parser():
                     help="Key Vault secret name for the production read-only connection string")
     ap.add_argument("--staging-secret-name", default=KEY_VAULT_SECRETS[refresh.ENV_TARGET], metavar="NAME",
                     help="Key Vault secret name for the staging connection string")
+    ap.add_argument("--shoptet-secret-name", default=SHOPTET_TOKEN_SECRET, metavar="NAME",
+                    help="Key Vault secret name for the Shoptet test store token (step shoptet)")
+    ap.add_argument("--weights-file", metavar="CSV", help="step shoptet: CSV code,quantity (production sales per code)")
+    ap.add_argument("--abra-codes-file", metavar="FILE", help="step shoptet: product codes existing in the Abra test company")
+    ap.add_argument("--days", type=int, default=shoptet_orders.DEFAULT_DAYS, help="step shoptet: days to spread orders over")
+    ap.add_argument("--per-day", type=int, default=shoptet_orders.DEFAULT_PER_DAY, help="step shoptet: orders per day")
+    ap.add_argument("--seed", default=None, help="step shoptet: random seed")
     ap.add_argument("--sslrootcert", metavar="PATH", default=os.environ.get(refresh.ENV_SSLROOTCERT),
                     help="CA bundle (PEM) to verify the servers; default: PGSSLROOTCERT or the OS trust store")
     return ap
@@ -71,6 +80,8 @@ def read_key_vault_secret(vault, secret_name, runner=subprocess.run):
 
 def needed_variables(steps):
     """Connection-string variables a step needs: the fixtures step never touches production."""
+    if steps == "shoptet":
+        return (shoptet_orders.ENV_TOKEN,)
     return (refresh.ENV_TARGET,) if steps == "fixtures" else (refresh.ENV_SOURCE, refresh.ENV_TARGET)
 
 
@@ -78,7 +89,8 @@ def resolve_environment(env, args, reader=read_key_vault_secret):
     """Environment with the needed connection strings set: existing variables win, the rest comes from
     Key Vault when --key-vault is given. Returns a new dict."""
     out = dict(env)
-    names = {refresh.ENV_SOURCE: args.prod_secret_name, refresh.ENV_TARGET: args.staging_secret_name}
+    names = {refresh.ENV_SOURCE: args.prod_secret_name, refresh.ENV_TARGET: args.staging_secret_name,
+             shoptet_orders.ENV_TOKEN: args.shoptet_secret_name}
     for var in needed_variables(args.steps):
         secret_name = names[var]
         if (out.get(var) or "").strip():
@@ -95,13 +107,23 @@ def refresh_argv(args):
     return argv
 
 
+def shoptet_argv(args):
+    argv = ["--weights-file", args.weights_file, "--abra-codes-file", args.abra_codes_file,
+            "--days", str(args.days), "--per-day", str(args.per_day)]
+    if args.seed is not None:
+        argv += ["--seed", args.seed]
+    return argv + (["--write"] if args.write else [])
+
+
 def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_secret,
-         fixtures_main=fixtures.main):
+         fixtures_main=fixtures.main, shoptet_main=shoptet_orders.main):
     args = build_parser().parse_args(argv)
     env = os.environ if env is None else env
     try:
         resolved = resolve_environment(env, args, reader)
-        if args.steps == "fixtures":  # production is not needed (and must not be required) for fixtures
+        if args.steps == "shoptet" and not (args.weights_file and args.abra_codes_file):
+            raise refresh.RefreshError("step shoptet needs --weights-file and --abra-codes-file")
+        if args.steps in ("fixtures", "shoptet"):  # production is not needed (and must not be required) for fixtures
             missing = [n for n in needed_variables(args.steps) if not (resolved.get(n) or "").strip()]
             if missing:
                 raise refresh.RefreshError("environment variable(s) not set or empty: " + ", ".join(missing)
@@ -116,6 +138,8 @@ def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_s
     # refresh.main reads os.environ; set only these two names, in this process only.
     for var in needed_variables(args.steps):
         os.environ[var] = resolved[var]
+    if args.steps == "shoptet":  # external write (Shoptet test store 780175 only); the token stays in os.environ
+        return shoptet_main(shoptet_argv(args))
     if args.steps in ("all", "db"):
         rc = refresh_main(refresh_argv(args))
         if rc != 0 or args.steps == "db":
