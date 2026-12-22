@@ -15,6 +15,10 @@ public interface IDqtRunRepository : IRepository<DqtRun, Guid>
         int pageNumber,
         int pageSize,
         CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Returns the run without its results (null when the id is unknown). <paramref name="resultPage"/> and
+    /// <paramref name="resultPageSize"/> are unused; load results via <see cref="GetInvoiceResultsAsync"/>.
+    /// </summary>
     Task<DqtRun?> GetWithResultsAsync(Guid id, int resultPage, int resultPageSize, CancellationToken cancellationToken = default);
     Task<List<InvoiceDqtResult>> GetInvoiceResultsAsync(
         Guid runId, int page, int pageSize, CancellationToken cancellationToken = default);

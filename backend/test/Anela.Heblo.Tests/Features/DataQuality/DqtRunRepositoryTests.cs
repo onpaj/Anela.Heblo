@@ -125,6 +125,38 @@ public class DqtRunRepositoryTests : IDisposable
         result!.Id.Should().Be(run.Id);
     }
 
+    [Fact]
+    public async Task GetInvoiceResultsAsync_ReturnsOnlyRunRowsOrderedByInvoiceCodeAndPaged()
+    {
+        var day = new DateOnly(2026, 5, 5);
+        var run = DqtRun.Start(DqtTestType.IssuedInvoiceComparison, day, day, DqtTriggerType.Scheduled, DateTime.UtcNow);
+        var other = DqtRun.Start(DqtTestType.IssuedInvoiceComparison, day, day, DqtTriggerType.Scheduled, DateTime.UtcNow);
+        _context.Set<DqtRun>().AddRange(run, other);
+        var codes = new[] { "E", "B", "D", "A", "C" };
+        _context.Set<InvoiceDqtResult>().AddRange(codes.Select(c =>
+            InvoiceDqtResult.Create(run.Id, c, InvoiceMismatchType.MissingInFlexi, null, null, null)));
+        _context.Set<InvoiceDqtResult>().Add(
+            InvoiceDqtResult.Create(other.Id, "AA", InvoiceMismatchType.MissingInFlexi, null, null, null));
+        await _context.SaveChangesAsync();
+
+        var page2 = await _repository.GetInvoiceResultsAsync(run.Id, 2, 2);
+
+        page2.Select(r => r.InvoiceCode).Should().Equal("C", "D");
+        page2.Should().OnlyContain(r => r.DqtRunId == run.Id);
+    }
+
+    [Fact]
+    public async Task GetWithResultsAsync_ReturnsRunOrNullForUnknownId()
+    {
+        var day = new DateOnly(2026, 5, 5);
+        var run = DqtRun.Start(DqtTestType.IssuedInvoiceComparison, day, day, DqtTriggerType.Scheduled, DateTime.UtcNow);
+        _context.Set<DqtRun>().Add(run);
+        await _context.SaveChangesAsync();
+
+        (await _repository.GetWithResultsAsync(run.Id, 1, 10))!.Id.Should().Be(run.Id);
+        (await _repository.GetWithResultsAsync(Guid.NewGuid(), 1, 10)).Should().BeNull();
+    }
+
     public void Dispose()
     {
         _context.Dispose();
