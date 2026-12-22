@@ -32,6 +32,24 @@ public sealed class LedgerMonthlyTotalsReader : ILedgerMonthlyTotalsReader
         return state?.Watermark;
     }
 
+    public async Task<IReadOnlyList<LedgerMonthCheckResult>> GetMonthChecksAsync(
+        DateOnly from,
+        DateOnly to,
+        CancellationToken cancellationToken = default)
+    {
+        // One row per month (primary key), so this is already the latest check.
+        return await _dbContext.LedgerMonthChecks
+            .AsNoTracking()
+            .Where(c => c.Month >= from && c.Month <= to)
+            .Select(c => new LedgerMonthCheckResult
+            {
+                Month = c.Month,
+                Status = c.Status,
+                CheckedAt = c.CheckedAt,
+            })
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<LedgerDailyTotals>> GetDailyTotalsAsync(
         DateOnly from,
         DateOnly to,

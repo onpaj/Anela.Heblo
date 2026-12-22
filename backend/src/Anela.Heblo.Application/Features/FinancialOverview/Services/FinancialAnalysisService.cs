@@ -650,6 +650,8 @@ public class FinancialAnalysisService : IFinancialAnalysisService
         var completed = months.Where(m => m.Year * 12 + m.Month < currentMonth.Year * 12 + currentMonth.Month).ToList();
 
         var covered = new HashSet<MonthYearKey>();
+        // Why a completed month is not trusted to the synced ledger (reconciliation check), per month; used in the warning.
+        var untrustedReasons = new Dictionary<MonthYearKey, string>();
         if (_ledgerTotalsReader != null && completed.Count > 0)
         {
             try
@@ -658,11 +660,17 @@ public class FinancialAnalysisService : IFinancialAnalysisService
                 var lastKey = completed.OrderBy(m => m.Year).ThenBy(m => m.Month).Last();
                 var last = new DateOnly(lastKey.Year, lastKey.Month, DateTime.DaysInMonth(lastKey.Year, lastKey.Month));
 
+                await CollectUntrustedMonthsAsync(_ledgerTotalsReader, completed, first, last, untrustedReasons, cancellationToken);
+
                 var rows = await _ledgerTotalsReader.GetDailyTotalsAsync(first, last, cancellationToken);
                 var syncedUpTo = await _ledgerTotalsReader.GetSyncedUpToAsync(cancellationToken);
                 foreach (var byMonth in rows.GroupBy(r => new MonthYearKey(r.Date.Year, r.Date.Month)))
                 {
                     if (!completed.Contains(byMonth.Key) || byMonth.Sum(r => r.RowCount) == 0)
+                        continue;
+
+                    // Reconciliation with the ERP is missing, failed or stale: do not trust the synced rows.
+                    if (untrustedReasons.ContainsKey(byMonth.Key))
                         continue;
 
                     // The month counts as synced only once a successful sync has run past its end.
@@ -691,8 +699,10 @@ public class FinancialAnalysisService : IFinancialAnalysisService
             if (gaps.Count > 0)
             {
                 _logger.LogWarning(
-                    "Synced ledger is missing or not fully synced for {GapCount} completed month(s) ({Gaps}); reading them live from the ERP",
-                    gaps.Count, string.Join(", ", gaps.Select(g => $"{g.Year}-{g.Month:D2}")));
+                    "Synced ledger is missing, not fully synced or not reconciled for {GapCount} completed month(s) ({Gaps}); reading them live from the ERP",
+                    gaps.Count,
+                    string.Join("; ", gaps.Select(g =>
+                        $"{g.Year}-{g.Month:D2}: {(untrustedReasons.TryGetValue(g, out var reason) ? reason : "no synced rows or ledger sync not past the month end")}")));
             }
         }
 
@@ -734,6 +744,47 @@ public class FinancialAnalysisService : IFinancialAnalysisService
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// A completed month is trusted when its latest ledger reconciliation is OK/REPAIRED and not older than
+    /// <see cref="FinancialAnalysisOptions.TrustedCheckMaxAgeDays"/>. Fills <paramref name="untrustedReasons"/> for the rest.
+    /// When the check table cannot be read, nothing is marked untrusted (zero-row rule only) and a warning is logged.
+    /// </summary>
+    private async Task CollectUntrustedMonthsAsync(
+        ILedgerMonthlyTotalsReader reader,
+        IReadOnlyList<MonthYearKey> completed,
+        DateOnly first,
+        DateOnly last,
+        Dictionary<MonthYearKey, string> untrustedReasons,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<LedgerMonthCheckResult> checks;
+        try
+        {
+            checks = await reader.GetMonthChecksAsync(first, last, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Ledger month checks cannot be read; trusting synced completed months by row presence only");
+            return;
+        }
+
+        var latest = checks
+            .GroupBy(c => new MonthYearKey(c.Month.Year, c.Month.Month))
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.CheckedAt).First());
+        var maxAge = TimeSpan.FromDays(_options.TrustedCheckMaxAgeDays);
+        var now = DateTimeOffset.UtcNow;
+
+        foreach (var month in completed)
+        {
+            if (!latest.TryGetValue(month, out var check))
+                untrustedReasons[month] = "no reconciliation check";
+            else if (check.Status != LedgerMonthCheckResult.StatusOk && check.Status != LedgerMonthCheckResult.StatusRepaired)
+                untrustedReasons[month] = $"reconciliation {check.Status}";
+            else if (now - check.CheckedAt > maxAge)
+                untrustedReasons[month] = $"reconciliation stale (checked {check.CheckedAt:yyyy-MM-dd})";
+        }
     }
 
     private static bool IsNextMonth(MonthYearKey a, MonthYearKey b)

@@ -49,11 +49,13 @@ public class FinancialOverviewLedgerEntryTests
     private static List<Row> AllRows(params DateTime[] months) =>
         months.SelectMany((m, i) => FixtureFor(m, (i + 1) * 100)).ToList();
 
-    private static AnalyticsDbContext CreateContext(IEnumerable<Row> rows, DateTimeOffset? syncedUpTo = null)
+    private static AnalyticsDbContext CreateContext(
+        IEnumerable<Row> rows, DateTimeOffset? syncedUpTo = null, bool addOkChecks = true)
     {
         var ctx = new AnalyticsDbContext(new DbContextOptionsBuilder<AnalyticsDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        ctx.LedgerEntries.AddRange(rows.Select(r => new LedgerEntry
+        var rowList = rows.ToList();
+        ctx.LedgerEntries.AddRange(rowList.Select(r => new LedgerEntry
         {
             FlexiId = r.Id,
             EntryDate = DateOnly.FromDateTime(r.Date),
@@ -62,10 +64,19 @@ public class FinancialOverviewLedgerEntryTests
             Amount = r.Amount,
             CostCenter = r.CostCenter,
         }));
+        if (addOkChecks)
+        {
+            // Every month of the fixture has a fresh OK reconciliation, so these tests exercise the zero-row/watermark rules only.
+            foreach (var month in rowList.Select(r => new DateOnly(r.Date.Year, r.Date.Month, 1)).Distinct().ToList())
+                AddCheck(ctx, month, LedgerMonthCheck.StatusOk, DateTimeOffset.UtcNow);
+        }
         ctx.SyncStates.Add(new SyncState { EntityName = "ledger_entry", Watermark = syncedUpTo ?? DateTimeOffset.UtcNow, LastRunStatus = "OK" });
         ctx.SaveChanges();
         return ctx;
     }
+
+    private static void AddCheck(AnalyticsDbContext ctx, DateOnly month, string status, DateTimeOffset checkedAt) =>
+        ctx.LedgerMonthChecks.Add(new LedgerMonthCheck { Month = month, Status = status, CheckedAt = checkedAt });
 
     /// <summary>Simulates FlexiBee ucetni-denik/query on the same rows (server-side prefix filter, Department = code or "").</summary>
     private static Mock<ILedgerService> LiveLedger(IEnumerable<Row> rows)
@@ -262,6 +273,149 @@ public class FinancialOverviewLedgerEntryTests
         var result = await CreateService(LiveLedger(rows).Object, reader.Object).GetFinancialOverviewAsync(1, false);
 
         result.Data.Single().Income.Should().Be(5450m);
+    }
+
+    private static async Task<(Mock<ILedgerService> Ledger, CapturingLogger Logger, GetFinancialOverviewResponse Result)> RunWithCheck(
+        string? status, TimeSpan? age)
+    {
+        var rows = AllRows(Prev1);
+        await using var ctx = CreateContext(rows, addOkChecks: false);
+        if (status != null)
+        {
+            AddCheck(ctx, DateOnly.FromDateTime(Prev1), status, DateTimeOffset.UtcNow - (age ?? TimeSpan.Zero));
+            ctx.SaveChanges();
+        }
+        var ledger = LiveLedger(rows);
+        var logger = new CapturingLogger();
+        var result = await CreateService(ledger.Object, new LedgerMonthlyTotalsReader(ctx), logger).GetFinancialOverviewAsync(1, false);
+        return (ledger, logger, result);
+    }
+
+    [Theory]
+    [InlineData(LedgerMonthCheck.StatusOk)]
+    [InlineData(LedgerMonthCheck.StatusRepaired)]
+    public async Task Overview_FreshOkOrRepairedCheck_ReadsFromLedgerEntry(string status)
+    {
+        var (ledger, logger, result) = await RunWithCheck(status, TimeSpan.FromDays(1));
+
+        VerifyNoLiveLedgerCall(ledger);
+        logger.Warnings.Should().BeEmpty();
+        result.Data.Single().Income.Should().Be(5450m);
+    }
+
+    [Theory]
+    [InlineData(LedgerMonthCheck.StatusFailed)]
+    [InlineData(LedgerMonthCheck.StatusFailedGuard)]
+    public async Task Overview_FailedCheck_ReadsLiveAndWarnsWithReason(string status)
+    {
+        var (ledger, logger, result) = await RunWithCheck(status, TimeSpan.FromHours(1));
+
+        ledger.Invocations.Count.Should().Be(2);
+        result.Data.Single().Expenses.Should().Be(1330m);
+        logger.Warnings.Should().ContainSingle(w => w.Contains(Prev1.ToString("yyyy-MM")) && w.Contains(status));
+    }
+
+    [Fact]
+    public async Task Overview_NoCheckRow_ReadsLiveAndWarns()
+    {
+        var (ledger, logger, _) = await RunWithCheck(null, null);
+
+        ledger.Invocations.Count.Should().Be(2);
+        logger.Warnings.Should().ContainSingle(w => w.Contains(Prev1.ToString("yyyy-MM")) && w.Contains("no reconciliation check"));
+    }
+
+    [Fact]
+    public async Task Overview_CheckOlderThanMaxAge_ReadsLiveAndWarns()
+    {
+        var (ledger, logger, _) = await RunWithCheck(LedgerMonthCheck.StatusOk, TimeSpan.FromDays(9));
+
+        ledger.Invocations.Count.Should().Be(2);
+        logger.Warnings.Should().ContainSingle(w => w.Contains(Prev1.ToString("yyyy-MM")) && w.Contains("stale"));
+    }
+
+    [Fact]
+    public async Task Overview_CheckJustInsideMaxAge_ReadsFromLedgerEntry()
+    {
+        var (ledger, _, _) = await RunWithCheck(LedgerMonthCheck.StatusOk, TimeSpan.FromDays(7.9));
+
+        VerifyNoLiveLedgerCall(ledger);
+    }
+
+    [Fact]
+    public async Task Overview_OnlyUntrustedMonthIsReadLive_AndWarningIsLoggedOnce()
+    {
+        var rows = AllRows(Prev3, Prev2, Prev1);
+        await using var ctx = CreateContext(rows, addOkChecks: false);
+        AddCheck(ctx, DateOnly.FromDateTime(Prev3), LedgerMonthCheck.StatusOk, DateTimeOffset.UtcNow);
+        AddCheck(ctx, DateOnly.FromDateTime(Prev2), LedgerMonthCheck.StatusFailed, DateTimeOffset.UtcNow);
+        // Prev1 has no check row.
+        ctx.SaveChanges();
+        var ledger = LiveLedger(rows);
+        var logger = new CapturingLogger();
+
+        await CreateService(ledger.Object, new LedgerMonthlyTotalsReader(ctx), logger).GetFinancialOverviewAsync(3, false);
+
+        ledger.Verify(x => x.GetLedgerItems(It.Is<DateTime>(d => d < Prev2), It.IsAny<DateTime>(),
+            It.IsAny<IEnumerable<string>?>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        logger.Warnings.Should().ContainSingle(w => w.Contains(Prev2.ToString("yyyy-MM")) && w.Contains(Prev1.ToString("yyyy-MM")));
+    }
+
+    [Fact]
+    public async Task Overview_ZeroRowMonthWithOkCheck_StillReadLive()
+    {
+        var rows = AllRows(Prev2, Prev1);
+        await using var ctx = CreateContext(rows.Where(r => r.Date.Month != Prev2.Month || r.Date.Year != Prev2.Year));
+        AddCheck(ctx, DateOnly.FromDateTime(Prev2), LedgerMonthCheck.StatusOk, DateTimeOffset.UtcNow);
+        ctx.SaveChanges();
+        var ledger = LiveLedger(rows);
+
+        var result = await CreateService(ledger.Object, new LedgerMonthlyTotalsReader(ctx)).GetFinancialOverviewAsync(2, false);
+
+        ledger.Invocations.Count.Should().Be(2);
+        result.Data.Should().OnlyContain(d => d.Income == 5450m);
+    }
+
+    [Fact]
+    public async Task Overview_CheckTableUnavailable_FallsBackToZeroRowRuleAndPageLoads()
+    {
+        var rows = AllRows(Prev1);
+        await using var real = CreateContext(rows, addOkChecks: false);
+        var inner = new LedgerMonthlyTotalsReader(real);
+        var reader = new Mock<ILedgerMonthlyTotalsReader>();
+        reader.Setup(x => x.GetDailyTotalsAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .Returns((DateOnly f, DateOnly t, CancellationToken c) => inner.GetDailyTotalsAsync(f, t, c));
+        reader.Setup(x => x.GetSyncedUpToAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken c) => inner.GetSyncedUpToAsync(c));
+        reader.Setup(x => x.GetMonthChecksAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("relation flexi_raw.ledger_month_check does not exist"));
+        var ledger = LiveLedger(rows);
+        var logger = new CapturingLogger();
+
+        var result = await CreateService(ledger.Object, reader.Object, logger).GetFinancialOverviewAsync(1, false);
+
+        VerifyNoLiveLedgerCall(ledger);
+        result.Data.Single().Income.Should().Be(5450m);
+        logger.Warnings.Should().ContainSingle(w => w.Contains("month checks"));
+    }
+
+    [Fact]
+    public async Task Comparison_UntrustedMonth_ReadsLive()
+    {
+        var lastYear = ThisMonth.AddYears(-1);
+        var jan = new DateTime(lastYear.Year, 1, 1);
+        var rows = AllRows(jan);
+        await using var ctx = CreateContext(rows, addOkChecks: false);
+        AddCheck(ctx, DateOnly.FromDateTime(jan), LedgerMonthCheck.StatusFailed, DateTimeOffset.UtcNow);
+        ctx.SaveChanges();
+        var ledger = LiveLedger(rows);
+
+        await CreateService(ledger.Object, new LedgerMonthlyTotalsReader(ctx))
+            .GetFinancialComparisonAsync(1, false, null, includePartialMonth: false);
+
+        ledger.Verify(x => x.GetLedgerItems(It.Is<DateTime>(d => d.Year == jan.Year && d.Month == 1), It.IsAny<DateTime>(),
+            It.IsAny<IEnumerable<string>?>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.AtLeastOnce);
     }
 
     [Fact]

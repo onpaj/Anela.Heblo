@@ -123,10 +123,21 @@ The stock change is never filtered by department.
 
 **Sync gap fallback**: a completed month counts as synced only if `ledger_entry` has at least one row for it (any
 account) **and** the ledger sync watermark (`flexi_raw.sync_state`, entity `ledger_entry`, the time up to which the last
-run ingested changes) is at or after the start of the next month. Otherwise (history before `InitialBackfillFrom`,
-sync never succeeded, failed or cancelled run that left the watermark behind, the night sync not yet run after month
-end) the month is read live from FlexiBee and a warning `Synced ledger is missing or not fully synced for N completed
-month(s) (…)` is logged. If reading `ledger_entry` throws, all completed months fall back to live with a warning.
+run ingested changes) is at or after the start of the next month **and** the month is *trusted* (below). Otherwise
+(history before `InitialBackfillFrom`, sync never succeeded, failed or cancelled run that left the watermark behind,
+the night sync not yet run after month end, untrusted reconciliation) the month is read live from FlexiBee and one
+warning per request, `Synced ledger is missing, not fully synced or not reconciled for N completed month(s)
+(YYYY-MM: reason; …)`, is logged. If reading `ledger_entry` throws, all completed months fall back to live with a warning.
+
+**Trusted month (#4771)**: the latest `flexi_raw.ledger_month_check` row of the month (written by the ledger
+reconciliation, `sync-flexi-analytics`) must have status `OK` or `REPAIRED` and `checked_at` not older than
+`FinancialAnalysisOptions:TrustedCheckMaxAgeDays` (default 8, so one missed weekly full pass is tolerated). A missing
+row, `FAILED`, `FAILED_GUARD` or a stale check makes the month untrusted: it is read live (reason `no reconciliation
+check`, `reconciliation FAILED`, `reconciliation stale (checked …)` in the warning). Trust is per month and independent
+of the department filter; the zero-row and watermark rules still apply on top. If `ledger_month_check` cannot be read
+(table missing, query error) a warning `Ledger month checks cannot be read` is logged and only the zero-row/watermark
+rules apply (the #4768 behaviour); the page never fails because of it. With no check rows at all (reconcile never ran
+in an environment) every completed month goes live: slow but correct.
 
 **Summary** (timeline view): totals and plain arithmetic monthly averages of income, expenses,
 balance, stock change and total balance over the returned months.
@@ -165,7 +176,11 @@ years. The **Buvol** cost centre is excluded by default once the department list
 - **Staleness (#4768).** Completed months come from the nightly sync, so they can be up to one night behind
   FlexiBee. Rows deleted in Flexi are never removed from `ledger_entry` (the sync only upserts), so a deleted
   booking keeps counting until it is cleaned up in the table (follow-up filed). A month cut short by a
-  watermark that is ahead of the data (rows not ingested although the watermark passed the month) is not detectable.
+  watermark that is ahead of the data (rows not ingested although the watermark passed the month) is not detectable
+  by the watermark alone, but since #4771 a month without a fresh `OK`/`REPAIRED` reconciliation is read live.
+- **Reconcile stops, page slows down (#4771).** If the ledger reconcile job stops running, every completed month
+  becomes untrusted after `TrustedCheckMaxAgeDays` and is read live from FlexiBee (slow, but correct). The warning
+  above and the reconcile job status show it.
 - **Class 5 is not all operating cost** (agent memory, 2026-09): the expense figure takes every
   `5…` account, so it includes group **58x** (změna stavu zásob vlastní činnosti / aktivace, a
   contra-cost, on 2020–2026 about −3.33 M Kč net) and **59x** (income tax, about +1.85 M Kč).
@@ -207,5 +222,5 @@ years. The **Buvol** cost centre is excluded by default once the department list
 - `backend/src/Anela.Heblo.API/Controllers/FinancialOverviewController.cs` — endpoints and defaults
 - `frontend/src/components/pages/FinancialOverview.tsx` — page defaults (Buvol exclusion, period → months)
 - `backend/test/Anela.Heblo.Tests/Application/FinancialOverview/` — service, handler and stock adapter tests
-- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/Analytics/FinancialOverviewLedgerEntryTests.cs` — service arithmetic, department exclusion and gap fallback for `ledger_entry` vs a simulated live ERP (in-memory provider)
+- `backend/test/Anela.Heblo.Adapters.Flexi.Tests/Analytics/FinancialOverviewLedgerEntryTests.cs` — service arithmetic, department exclusion, gap fallback and reconciliation trust (status, age limit, missing check table) for `ledger_entry` vs a simulated live ERP (in-memory provider)
 - `backend/test/Anela.Heblo.Adapters.Flexi.Tests/Analytics/LedgerMonthlyTotalsReaderIntegrationTests.cs` — the SQL aggregation on a real PostgreSQL (Testcontainers)
