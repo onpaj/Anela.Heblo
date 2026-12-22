@@ -105,6 +105,9 @@ public static class MarketingAdsModule
         {
             services.AddStartupWarning(
                 "MarketingAds",
+                $"{ConnectionStringKey} is set but is not a valid Npgsql connection string; "
+                + "the ads schema stays unregistered. Check the Key Vault secret AdsDatabase--ConnectionString.",
+                // The parser error can echo part of the connection string, so it stays out of Application Insights.
                 $"{ConnectionStringKey} is set but is not a valid Npgsql connection string ({parseError}); "
                 + "the ads schema stays unregistered. Check the Key Vault secret AdsDatabase--ConnectionString.");
             return;
@@ -129,6 +132,7 @@ public static class MarketingAdsModule
             // leaves nothing half-registered.
             services.AddStartupWarning(
                 "MarketingAds",
+                $"building the ads data source failed ({ex.GetType().Name}); the ads schema stays unregistered.",
                 $"building the ads data source failed ({ex.GetType().Name}: {ex.Message}); "
                 + "the ads schema stays unregistered.");
         }

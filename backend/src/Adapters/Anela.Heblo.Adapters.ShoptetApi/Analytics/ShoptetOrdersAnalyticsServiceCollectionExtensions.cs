@@ -33,6 +33,11 @@ public static class ShoptetOrdersAnalyticsServiceCollectionExtensions
             services.AddStartupWarning(
                 "ShoptetOrdersSync",
                 $"{ShoptetOrdersSyncOptions.ConfigurationKey}:ConnectionString is set but is not a "
+                + "valid Npgsql connection string; the shoptet_raw mirror stays "
+                + "unregistered. Check the Key Vault secret "
+                + $"{ShoptetOrdersSyncOptions.ConfigurationKey}--ConnectionString.",
+                // The parser error can echo part of the connection string, so it stays out of Application Insights.
+                $"{ShoptetOrdersSyncOptions.ConfigurationKey}:ConnectionString is set but is not a "
                 + $"valid Npgsql connection string ({parseError}); the shoptet_raw mirror stays "
                 + "unregistered. Check the Key Vault secret "
                 + $"{ShoptetOrdersSyncOptions.ConfigurationKey}--ConnectionString.");

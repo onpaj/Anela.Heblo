@@ -48,11 +48,14 @@ public static class StartupWarningsExtensions
     /// <summary>
     /// Writes the warning to stderr as <c>[source] message</c> (the container log keeps it) and records it in the
     /// shared <see cref="IStartupWarnings"/> collector so <see cref="LogStartupWarnings"/> can emit it through ILogger.
-    /// Messages must name missing settings only, never secret values.
+    /// Messages must name missing settings only, never secret values. When the console line needs detail that may echo
+    /// part of a secret (for example a connection-string parser error), pass the full text as <paramref name="consoleMessage"/>
+    /// and keep <paramref name="message"/> free of it: only <paramref name="message"/> reaches Application Insights.
     /// </summary>
-    public static IServiceCollection AddStartupWarning(this IServiceCollection services, string source, string message)
+    public static IServiceCollection AddStartupWarning(
+        this IServiceCollection services, string source, string message, string? consoleMessage = null)
     {
-        Console.Error.WriteLine($"[{source}] {message}");
+        Console.Error.WriteLine($"[{source}] {consoleMessage ?? message}");
         services.GetOrAddStartupWarnings().Add(source, message);
         return services;
     }

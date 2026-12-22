@@ -1,4 +1,6 @@
 using Anela.Heblo.Adapters.GoogleAds;
+using Anela.Heblo.Adapters.ShoptetApi.Analytics;
+using Anela.Heblo.Application.Features.MarketingAds;
 using Anela.Heblo.Xcc.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -139,6 +141,64 @@ public class StartupWarningsTests
         var warning = Assert.Single(provider.GetRequiredService<IStartupWarnings>().GetAll());
         Assert.Equal("GoogleAds", warning.Source);
         Assert.Contains("partly configured", warning.Message);
+    }
+
+    [Theory]
+    [InlineData("AdsDatabase:ConnectionString", "XXX-XXX-XXXX", "looks like a placeholder")]
+    [InlineData("AdsDatabase:MaxPoolSize", "-3", "must be a positive integer")]
+    public void MarketingAdsModule_WhenMisconfigured_RaisesStartupWarning(string key, string value, string expected)
+    {
+        var settings = new Dictionary<string, string?> { ["AdsDatabase:ConnectionString"] = "Host=localhost;Database=ads" };
+        settings[key] = value;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+        var warnings = Collect(s => s.AddMarketingAdsModule(configuration));
+
+        Assert.Contains(warnings, w => w.Source == "MarketingAds" && w.Message.Contains(expected));
+    }
+
+    [Fact]
+    public void ShoptetOrdersAnalytics_WhenConnectionStringInvalid_RaisesStartupWarning()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ShoptetOrdersSync:ConnectionString"] = "Host=h;Password=secret;frag;SSL Mode=x" })
+            .Build();
+
+        var warnings = Collect(s => s.AddShoptetOrdersAnalytics(configuration));
+
+        Assert.Contains(warnings, w => w.Source == "ShoptetOrdersSync" && w.Message.Contains("not a valid Npgsql connection string"));
+        // The parser error can echo fragments of the connection string; it must not reach Application Insights.
+        Assert.DoesNotContain(warnings, w => w.Message.Contains("frag", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ShoptetApiThrottle_WhenRequestsPerSecondInvalid_RaisesStartupWarning()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ShoptetOrdersSync:RequestsPerSecond"] = "-1" })
+            .Build();
+
+        var warnings = Collect(s => s.TryAddShoptetApiThrottle(configuration));
+
+        Assert.Contains(warnings, w => w.Source == "ShoptetOrdersSync" && w.Message.Contains("not a positive number"));
+    }
+
+    private static IReadOnlyList<StartupWarning> Collect(Action<IServiceCollection> register)
+    {
+        var services = new ServiceCollection();
+        var originalError = Console.Error;
+        Console.SetError(TextWriter.Null);
+        try
+        {
+            register(services);
+        }
+        finally
+        {
+            Console.SetError(originalError);
+        }
+
+        using var provider = services.BuildServiceProvider();
+        return provider.GetRequiredService<IStartupWarnings>().GetAll();
     }
 
     private static ServiceProvider BuildProvider(IServiceCollection services, CapturingLoggerProvider sink)
