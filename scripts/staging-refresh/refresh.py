@@ -10,6 +10,8 @@ Safety rules (enforced here, before any write):
     otherwise the run fails with nothing written;
   * target database name must be exactly Heblo_TST, source must not be;
   * source session must be read-only (default_transaction_read_only=on);
+  * a `personal` table with an FK into a copy table is truncated with it (never copied, never read
+    from production); such an FK from any other non-copy table fails the run;
   * dry-run opens the target read-only, so it cannot write at all.
 Output: table names, counts and column names only. Never row data, never connection details.
 """
@@ -202,6 +204,22 @@ def select_list(cols, rule, dst_cols):
     return ", ".join(out)
 
 
+def split_fk_into_copy(edges, plan, classification):
+    """FKs from non-copy tables into planned copy tables (they would block TRUNCATE).
+
+    Returns ({personal_table: sorted parent copy tables}, [(child, parent)] that must fail).
+    A `personal` table is truncated with its parents (never copied); staging_owned, ignore and
+    unclassified tables must fail the run because truncating them would destroy staging's own data."""
+    personal, blockers = defaultdict(set), []
+    for child, parent in edges:
+        if parent in plan and child not in plan and classify(child, classification) != "copy":
+            if classify(child, classification) == "personal":
+                personal[child].add(parent)
+            else:
+                blockers.append((child, parent))
+    return {t: sorted(p) for t, p in personal.items()}, blockers
+
+
 def q(ident):
     return '"' + ident.replace('"', '""') + '"'
 
@@ -332,9 +350,14 @@ def run(classification, src, dst, dry_run, log=print):
     for child, parent in edges:
         deps[child].add(parent)
     order = toposort(list(plan), deps)
-    for child, parent in edges:  # FK from a non-copy table into a copy table would block TRUNCATE
-        if parent in plan and child not in plan and classify(child, classification) != "copy":
-            raise RefreshError(f"table {child} references copy table {parent}; classify or resolve before running")
+    # A non-copy table with an FK into a copy table would block TRUNCATE. `personal` tables are
+    # truncated together with their parent (never copied); anything else fails the run.
+    truncate_only, blockers = split_fk_into_copy(edges, plan, classification)
+    if blockers:
+        child, parent = blockers[0]
+        raise RefreshError(f"table {child} references copy table {parent}; classify or resolve before running")
+    for t, parents in sorted(truncate_only.items()):
+        log(f"PLAN {t}: truncated, not copied (FK to copy table {', '.join(parents)})")
     for child, parent in edges:
         if child in plan and parent not in plan and parent != child:
             log(f"NOTE {child} -> {parent}: reference into a non-copied table (values kept as is)")
@@ -343,7 +366,8 @@ def run(classification, src, dst, dry_run, log=print):
     # a content check would fail a correct copy. They are never in the TRUNCATE/COPY set (copy
     # tables are listed explicitly), so they are left out of the protected-table check.
     protected = [t for g in ("staging_owned", "personal") for t in dst_tables
-                 if classify(t, classification) == g and not t.startswith("OpenIddict")]
+                 if classify(t, classification) == g and not t.startswith("OpenIddict")
+                 and t not in truncate_only]
     before = {t: (count(dst, t), table_hash(dst, t) if classify(t, classification) == "staging_owned" else None)
               for t in protected}
 
@@ -352,7 +376,7 @@ def run(classification, src, dst, dry_run, log=print):
         return failures
     if failures:  # all-or-nothing: a partly refreshed staging is worse than an untouched one
         raise RefreshError("plan has problems, nothing was written: " + "; ".join(failures))
-    if not order:
+    if not order:  # truncate_only is non-empty only when a copy table is planned
         log("Nothing to copy.")
         return failures
 
@@ -366,7 +390,8 @@ def run(classification, src, dst, dry_run, log=print):
     try:
         for t in order:
             snapshot_counts[t] = count(src, t)
-        dst.execute("TRUNCATE " + ", ".join(f"{SCHEMA}.{q(t)}" for t in order) + " RESTART IDENTITY")
+        dst.execute("TRUNCATE " + ", ".join(f"{SCHEMA}.{q(t)}" for t in order + sorted(truncate_only))
+                    + " RESTART IDENTITY")
         for t in order:
             cl = ", ".join(q(c) for c in plan[t][0])
             with src.cursor().copy(
