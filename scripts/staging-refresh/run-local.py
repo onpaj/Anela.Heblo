@@ -22,13 +22,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import refresh  # noqa: E402
+import fixtures  # noqa: E402
 
 # Environment variable -> default Key Vault secret name (names only).
 KEY_VAULT_SECRETS = {
     refresh.ENV_SOURCE: "PROD-DB-READONLY-CONNECTION-STRING",
     refresh.ENV_TARGET: "STAGING-DB-CONNECTION-STRING",
 }
-STEPS = ("all", "db")
+STEPS = ("all", "db", "fixtures")
 
 
 def build_parser():
@@ -37,11 +38,12 @@ def build_parser():
         epilog="Connection strings are read from the environment variables "
                f"{refresh.ENV_SOURCE} and {refresh.ENV_TARGET} (never from arguments).")
     ap.add_argument("--steps", choices=STEPS, default="all",
-                    help="which step to run (fixtures/shoptet/verify are separate issues; all == db for now)")
+                    help="db: copy production tables; fixtures: seed fictitious data for personal-data modules (needs only the "
+                         "staging connection string); all (default): db, then fixtures (shoptet/verify are separate issues)")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="plan only, write nothing (default)")
     mode.add_argument("--write", action="store_true",
-                      help="real run: truncate and copy into Heblo_TST (only after a clean dry run and approval)")
+                      help="real run: write to Heblo_TST (db: truncate and copy; fixtures: replace fixture tables), only after a clean dry run and approval")
     ap.add_argument("--key-vault", metavar="VAULT_NAME",
                     help="resolve variables that are not set from this Azure Key Vault (needs `az login`)")
     ap.add_argument("--prod-secret-name", default=KEY_VAULT_SECRETS[refresh.ENV_SOURCE], metavar="NAME",
@@ -67,12 +69,18 @@ def read_key_vault_secret(vault, secret_name, runner=subprocess.run):
     return value
 
 
+def needed_variables(steps):
+    """Connection-string variables a step needs: the fixtures step never touches production."""
+    return (refresh.ENV_TARGET,) if steps == "fixtures" else (refresh.ENV_SOURCE, refresh.ENV_TARGET)
+
+
 def resolve_environment(env, args, reader=read_key_vault_secret):
-    """Environment with both connection strings set: existing variables win, the rest comes from
+    """Environment with the needed connection strings set: existing variables win, the rest comes from
     Key Vault when --key-vault is given. Returns a new dict."""
     out = dict(env)
     names = {refresh.ENV_SOURCE: args.prod_secret_name, refresh.ENV_TARGET: args.staging_secret_name}
-    for var, secret_name in names.items():
+    for var in needed_variables(args.steps):
+        secret_name = names[var]
         if (out.get(var) or "").strip():
             continue
         if args.key_vault:
@@ -87,21 +95,32 @@ def refresh_argv(args):
     return argv
 
 
-def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_secret):
+def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_secret,
+         fixtures_main=fixtures.main):
     args = build_parser().parse_args(argv)
     env = os.environ if env is None else env
     try:
         resolved = resolve_environment(env, args, reader)
-        refresh.read_connection_strings(resolved)  # names the missing variables, never values
+        if args.steps == "fixtures":  # production is not needed (and must not be required) for fixtures
+            missing = [n for n in needed_variables(args.steps) if not (resolved.get(n) or "").strip()]
+            if missing:
+                raise refresh.RefreshError("environment variable(s) not set or empty: " + ", ".join(missing)
+                                           + " (see docs/development/staging-data-refresh.md, section Local run)")
+        else:
+            refresh.read_connection_strings(resolved)  # names the missing variables, never values
     except refresh.RefreshError as e:
         print(f"ERROR: {e}")
         return 1
     mode = "WRITE" if args.write else "dry run"
     print(f"Staging refresh: steps={args.steps}, mode={mode}")
     # refresh.main reads os.environ; set only these two names, in this process only.
-    for var in (refresh.ENV_SOURCE, refresh.ENV_TARGET):
+    for var in needed_variables(args.steps):
         os.environ[var] = resolved[var]
-    return refresh_main(refresh_argv(args))
+    if args.steps in ("all", "db"):
+        rc = refresh_main(refresh_argv(args))
+        if rc != 0 or args.steps == "db":
+            return rc
+    return fixtures_main(refresh_argv(args))
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ This document contains a reference list of test data available in the developmen
 - [Suppliers](#suppliers)
 - [Product Types](#product-types)
 - [Marketing ads](#marketing-ads)
+- [Seed fixtures (staging, personal-data modules)](#seed-fixtures-staging-personal-data-modules)
 - [Usage Guidelines](#usage-guidelines)
 
 ---
@@ -225,6 +226,28 @@ Consumption:
 No fixture is needed. `marketing/ads-approval-inbox.spec.ts` is read-only and seeds nothing: the E2E session cannot approve or reject proposals (app-only identity, C4 R16), so a seeded Pending proposal could never be cleaned up. Approve, reject, diff and reasoning rendering are covered by unit tests.
 
 ---
+
+## Seed fixtures (staging, personal-data modules)
+
+Modules with personal data are never copied from production to staging. After a staging data refresh the fictitious fixtures of `scripts/staging-refresh/fixtures/` are applied (`run-local.py --steps fixtures`, see `docs/development/staging-data-refresh.md`). All values are invented; dates are relative to the run day (midnight UTC), so "today - N days" is stable within a day. Re-running replaces the same rows.
+
+| Module | Fixture IDs | What it is for |
+|---|---|---|
+| Meetings (`MeetingTranscripts`) | `aaaaaaaa-0000-4000-8000-000000000001` .. `05`; PlaudRecordingId `fixture-recording-01..05`; subjects `Test meeting 01..05 (fixture)` | Meetings list/detail. 01 Public/PendingReview, 02 Private/Approved (reviewed), 03 Restricted/PartiallyApproved (reviewed), 04 Public/PendingReview, 05 Private/Approved. Received 10, 20, 30, 40, 50 days ago |
+| Meeting tasks (`ProposedTasks`) | `bbbbbbbb-0000-4000-8000-000000000001` .. `15` (3 per meeting: Pending, Approved, Rejected; the third is manually added) | Task review/approval screens. Assignees `Test Assignee 01..03`, `testNN@example.com` |
+| Meeting access (`MeetingAccessGrants`) | id = md5-derived from the `AppUsers` id; meeting `...0003` | Restricted meeting is visible to every active staging user (read from `AppUsers` at run time) |
+| Smartsupp contacts | `fixture-contact-01` .. `10` (`Test Customer NN`, `testNN@example.com`) | Smartsupp contact list |
+| Smartsupp conversations | `fixture-conv-01` .. `10` (status cycles Open/Resolved/Pending; every third one unread) | Conversation list, filters, detail |
+| Smartsupp messages | `fixture-msg-NN-1..3` (visitor, agent, visitor) | Conversation detail |
+| Issued invoices | `FIXTURE-INV-0001` .. `0005` (`Test Customer NN`, invoice 5 is not synced and has an error) | Issued invoices list, filters, sorting, status badges |
+| Invoice sync data | Ids `900001` .. `900005` | Sync history of the invoices above |
+| Classification history | `cccccccc-0000-4000-8000-000000000001` .. `06`; invoice numbers `FIXTURE-RI-001..006`; companies `Test Supplier 01..03 s.r.o.`; results Success, ManualReviewRequired, Error (two of each) | `invoice-classification-history*.spec.ts` (needs at least 3 rows) |
+| Packages | Ids `900001` .. `900006`; orders `FIXTURE-ORD-0001..6`, packages `FIXTURE-PKG-0001..6` | Packing/expedition screens |
+| Overtime employees | Ids `900001`, `900002`; PersonIds `dddddddd-0000-4000-8000-000000000001`/`02`; `Test Employee 01/02` | Overtime screen |
+| Overtime statements | Ids `900001` .. `900004`: the 2 previous calendar months per employee (older Closed, previous Open) and 1 adjustment (`OvertimeAdjustments` Id `900001`) | Overtime statements and adjustments |
+| Transport boxes | Ids `900001` .. `900005`, codes `FXT001..005`, states New, Opened, InTransit, Received, Stocked; each has one item (`AKL001`) and a state log | Added **only for states that have no box** after the production copy |
+
+Not covered: `MAS001001M` (batch planning) comes from the Abra Flexi catalog, not from a database table; check it in the staging catalog after a refresh. `BankStatements` is not seeded (no E2E test reads it).
 
 ## Usage Guidelines
 
