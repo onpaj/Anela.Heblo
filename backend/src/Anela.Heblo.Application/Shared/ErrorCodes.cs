@@ -107,6 +107,10 @@ public enum ErrorCodes
     ManufactureOrderNotCompleted = 1217,
     [HttpStatusCode(HttpStatusCode.UnprocessableEntity)]
     ManufactureInsufficientMaterialStock = 1218,
+    [HttpStatusCode(HttpStatusCode.NotFound)]
+    SemiproductNotFound = 1219,
+    [HttpStatusCode(HttpStatusCode.BadRequest)]
+    NoProductsForSemiproduct = 1220,
 
     // Catalog module errors (13XX)
     [HttpStatusCode(HttpStatusCode.NotFound)]
