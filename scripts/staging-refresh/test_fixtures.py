@@ -11,6 +11,7 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import urlparse
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -47,15 +48,17 @@ class FixtureContentTests(unittest.TestCase):
     def test_only_fictitious_emails(self):
         for name, sql in all_sql().items():
             for email in re.findall(r"[\w.+-]+@[\w.-]+\.\w+", sql):
-                self.assertTrue(email.lower().endswith("@example.com") or "@example.com" in email.lower(),
+                self.assertTrue(email.lower().endswith("@example.com"),
                                 f"{name}: non-example e-mail address in a fixture")
 
     def test_no_phone_numbers_urls_or_addresses(self):
         for name, sql in all_sql().items():
             body = "\n".join(l.split("--")[0] for l in sql.splitlines())
-            self.assertIsNone(re.search(r"\+\d{6,}|\b\d{3}[ -]\d{3}[ -]\d{3}\b", body), f"{name}: phone-like number")
+            self.assertIsNone(re.search(r"\+\d{6,}|\b\d{3}[ -]\d{3}[ -]\d{3}\b|(?<![\w-])\d{9,}(?!\w)", body),
+                              f"{name}: phone-like number")
             for url in re.findall(r"https?://[^\s'\"]+", body):
-                self.assertIn("example.", url, f"{name}: non-example URL")
+                host = (urlparse(url).hostname or "").lower()
+                self.assertTrue(host == "example.com" or host.endswith(".example.com"), f"{name}: non-example URL")
 
     def test_touched_tables_are_personal_or_transport_boxes(self):
         import yaml
@@ -75,6 +78,12 @@ class FixtureContentTests(unittest.TestCase):
         for name, sql in all_sql().items():
             body = "\n".join(l.split("--")[0] for l in sql.splitlines())
             self.assertIsNone(re.search(r"'(19|20)\d\d-\d\d-\d\d", body), f"{name}: hard-coded date")
+
+    def test_checks_reject_real_looking_values(self):
+        self.assertFalse("a@example.com.evil.org".endswith("@example.com"))
+        pattern = r"\+\d{6,}|\b\d{3}[ -]\d{3}[ -]\d{3}\b|(?<![\w-])\d{9,}(?!\w)"
+        self.assertIsNotNone(re.search(pattern, "VALUES ('777123456')"))
+        self.assertIsNone(re.search(pattern, "VALUES ('aaaaaaaa-0000-4000-8000-0000000000' || 1, 900001)"))
 
     def test_touched_tables_parser(self):
         sql = 'DELETE FROM "A";\nINSERT INTO "B" (x) SELECT 1;\n  DELETE FROM "A" WHERE 1=1;'

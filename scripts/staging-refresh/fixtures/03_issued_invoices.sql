@@ -27,7 +27,7 @@ SELECT 'FIXTURE-INV-' || to_char(n, 'FM0000'),
        n % 6,
        1,
        CURRENT_DATE::timestamp - make_interval(days => n * 6),
-       9900000000 + n,
+       2026000 + n,
        true
 FROM generate_series(1, 5) AS n;
 
