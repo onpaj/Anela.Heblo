@@ -291,6 +291,14 @@ public class FinancialOverviewLedgerEntryTests
         return (ledger, logger, result);
     }
 
+    [Fact]
+    public void DomainTrustedStatusConstants_MatchTheEntityStatuses()
+    {
+        // FinancialAnalysisService compares the raw status string with the Domain constants.
+        LedgerMonthCheckResult.StatusOk.Should().Be(LedgerMonthCheck.StatusOk);
+        LedgerMonthCheckResult.StatusRepaired.Should().Be(LedgerMonthCheck.StatusRepaired);
+    }
+
     [Theory]
     [InlineData(LedgerMonthCheck.StatusOk)]
     [InlineData(LedgerMonthCheck.StatusRepaired)]
