@@ -47,6 +47,7 @@ public class GetRecurringJobHandler : IRequestHandler<GetRecurringJobRequest, Ge
 
         var dto = _mapper.Map<RecurringJobDto>(job);
         dto.Category = RecurringJobCategoryLookup.Resolve(_categoriesByJobName, dto.JobName);
+        dto.IsRegistered = _categoriesByJobName.ContainsKey(dto.JobName);
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         dto.NextRunAt = RecurringJobNextRunCalculator.Calculate(
             dto.CronExpression, dto.IsEnabled, dto.TimeZoneId, utcNow, _logger, dto.JobName);

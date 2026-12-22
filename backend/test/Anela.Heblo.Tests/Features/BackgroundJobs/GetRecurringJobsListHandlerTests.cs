@@ -412,4 +412,28 @@ public class GetRecurringJobsListHandlerTests
         // Assert
         result.Jobs[0].Category.Should().Be(RecurringJobCategory.Uncategorized);
     }
+
+    [Fact]
+    public async Task Handle_Should_Set_IsRegistered_Per_Discovered_Implementation()
+    {
+        var request = new GetRecurringJobsListRequest();
+        var jobs = new List<RecurringJobConfiguration>
+        {
+            new RecurringJobConfiguration("registered-job", "R", "Desc", "0 0 * * *", "Europe/Prague", true, "User1", DateTime.UtcNow),
+            new RecurringJobConfiguration("removed-job", "X", "Desc", "0 0 * * *", "Europe/Prague", true, "User1", DateTime.UtcNow)
+        };
+        var jobDtos = new List<RecurringJobDto>
+        {
+            new RecurringJobDto { JobName = "registered-job", CronExpression = "0 0 * * *", TimeZoneId = "Europe/Prague", IsEnabled = true },
+            new RecurringJobDto { JobName = "removed-job", CronExpression = "0 0 * * *", TimeZoneId = "Europe/Prague", IsEnabled = true }
+        };
+        var handler = CreateHandlerWith(new FakeRecurringJob("registered-job", RecurringJobCategory.Finance));
+        _repositoryMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(jobs);
+        _mapperMock.Setup(m => m.Map<List<RecurringJobDto>>(jobs)).Returns(jobDtos);
+
+        var result = await handler.Handle(request, CancellationToken.None);
+
+        result.Jobs.Single(j => j.JobName == "registered-job").IsRegistered.Should().BeTrue();
+        result.Jobs.Single(j => j.JobName == "removed-job").IsRegistered.Should().BeFalse();
+    }
 }

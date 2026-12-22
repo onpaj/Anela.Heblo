@@ -14,4 +14,10 @@ public class RecurringJobDto
     public DateTime LastModifiedAt { get; set; }
     public string LastModifiedBy { get; set; } = string.Empty;
     public DateTime? NextRunAt { get; set; }
+
+    /// <summary>
+    /// True when an <c>IRecurringJob</c> implementation with this job name is registered in the running app.
+    /// False for stored rows whose adapter is not configured or whose job was removed from code.
+    /// </summary>
+    public bool IsRegistered { get; set; }
 }
