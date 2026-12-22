@@ -24,6 +24,9 @@ public interface ILedgerReconciliationService
     /// <c>ledger_entry</c> (nightly sync, backfill, another reconcile) holds the lock and nothing was done.
     /// </summary>
     Task<IReadOnlyList<LedgerMonthCheck>?> ReconcileRangeAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
+
+    /// <summary>When each month was last checked (<c>flexi_raw.ledger_month_check.CheckedAt</c>), whatever the result.</summary>
+    Task<IReadOnlyDictionary<DateOnly, DateTimeOffset>> GetLastCheckedAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -89,6 +92,9 @@ public sealed class LedgerReconciliationService : ILedgerReconciliationService
         return results;
     }
 
+    public async Task<IReadOnlyDictionary<DateOnly, DateTimeOffset>> GetLastCheckedAsync(CancellationToken ct = default) =>
+        await _dbContext.LedgerMonthChecks.AsNoTracking().ToDictionaryAsync(x => x.Month, x => x.CheckedAt, ct);
+
     public async Task<LedgerMonthCheck?> ReconcileMonthAsync(DateOnly month, CancellationToken ct = default)
     {
         var results = await ReconcileRangeAsync(month, month, ct);
@@ -152,12 +158,7 @@ public sealed class LedgerReconciliationService : ILedgerReconciliationService
 
     private async Task ReconcileAsync(LedgerMonthCheck result, DateOnly month, DateOnly monthEnd, CancellationToken ct)
     {
-        // 1. FlexiBee's side. Throws on any read problem -> FAILED, nothing touched.
-        var flexi = await _idReader.ListIdsAsync(month, monthEnd, ct);
-        result.FlexiRows = flexi.RowCount;
-        var flexiIds = flexi.Ids.ToHashSet();
-
-        // 2. Our side.
+        // 1. Our side (cheap; also sizes the sanity cap for FlexiBee's answer).
         var localIds = (await _dbContext.LedgerEntries.AsNoTracking()
                 .Where(x => x.EntryDate >= month && x.EntryDate <= monthEnd)
                 .Select(x => x.FlexiId)
@@ -165,6 +166,24 @@ public sealed class LedgerReconciliationService : ILedgerReconciliationService
             .ToHashSet();
         result.LocalRowsBefore = localIds.Count;
         result.LocalRowsAfter = localIds.Count;
+
+        // 2. FlexiBee's side. Throws on any read problem -> FAILED, nothing touched. An implausible month size
+        //    is stopped after the first page -> FAILED_GUARD, before the rest is read.
+        LedgerFlexiIdList flexi;
+        try
+        {
+            flexi = await _idReader.ListIdsAsync(month, monthEnd, MaxRowsFor(localIds.Count), ct);
+        }
+        catch (LedgerMonthTooLargeException ex)
+        {
+            result.FlexiRows = ex.RowCount;
+            result.Status = LedgerMonthCheck.StatusFailedGuard;
+            result.ErrorMessage = Truncate($"{ex.Message} Local rows: {localIds.Count}.");
+            return;
+        }
+
+        result.FlexiRows = flexi.RowCount;
+        var flexiIds = flexi.Ids.ToHashSet();
 
         // 3. Decide. All guards live in LedgerMonthDiff.
         var plan = LedgerMonthDiff.Plan(flexiIds, flexi.RowCount, flexi.Ids.Count, localIds, _options.MaxDeleteShare);
@@ -235,6 +254,15 @@ public sealed class LedgerReconciliationService : ILedgerReconciliationService
         result.RowsInserted = plan.ToInsert.Count;
         result.Status = LedgerMonthCheck.StatusRepaired;
         return;
+    }
+
+    /// <summary>Largest FlexiBee <c>@rowCount</c> accepted for a month: the absolute cap, tightened by the local size once it is meaningful.</summary>
+    private int MaxRowsFor(int localRows)
+    {
+        var cap = (long)_options.MaxMonthRows;
+        if (_options.MaxFlexiToLocalRatio > 0 && localRows >= _options.RatioGuardMinLocalRows)
+            cap = Math.Min(cap, (long)Math.Ceiling(localRows * _options.MaxFlexiToLocalRatio));
+        return (int)Math.Min(cap, int.MaxValue);
     }
 
     private async Task<Dictionary<long, LedgerEntry>> ReadMonthAsync(

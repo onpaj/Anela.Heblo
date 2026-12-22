@@ -9,7 +9,10 @@ namespace Anela.Heblo.Adapters.Flexi.Analytics;
 /// <summary>
 /// Nightly month reconciliation of <c>flexi_raw.ledger_entry</c> against FlexiBee (issue #4770): the
 /// current month plus <see cref="FlexiLedgerReconcileOptions.MonthsBack"/> previous months, and on
-/// <see cref="FlexiLedgerReconcileOptions.FullPassDay"/> every month from <c>InitialBackfillFrom</c>.
+/// <see cref="FlexiLedgerReconcileOptions.FullPassDay"/> every month from <c>InitialBackfillFrom</c> becomes due.
+/// A run is bounded by <see cref="FlexiLedgerReconcileOptions.MaxMonthsPerRun"/> and
+/// <see cref="FlexiLedgerReconcileOptions.RunBudgetSeconds"/> so it does not hold the single Hangfire worker;
+/// months left over are resumed by the following nightly runs.
 /// </summary>
 /// <remarks>
 /// Attempts = 0, like <see cref="FlexiAnalyticsSyncJob"/>: the job talks to a live ERP on a schedule
@@ -65,20 +68,39 @@ public sealed class FlexiLedgerReconcileJob : IRecurringJob
         }
 
         var today = TodayInConfiguredZone();
-        var months = MonthsToCheck(today, _options, DateOnly.Parse(_syncOptions.InitialBackfillFrom));
+        var startedAt = _timeProvider.GetTimestamp();
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(_options.RequestTimeoutSeconds));
 
         var results = new List<LedgerMonthCheck>();
+        var deferred = 0;
         try
         {
+            var lastChecked = await _reconciliation.GetLastCheckedAsync(timeoutCts.Token)
+                              ?? new Dictionary<DateOnly, DateTimeOffset>();
+            var plan = PlanRun(
+                today, PassStart(today), _options, DateOnly.Parse(_syncOptions.InitialBackfillFrom), lastChecked);
+            var months = plan.Months;
+            deferred = plan.Deferred;
+
             _logger.LogInformation(
-                "Job {JobName} started. months={Months} from={From} to={To}",
-                Metadata.JobName, months.Count, months[0], months[^1]);
+                "Job {JobName} started. months={Months} from={From} to={To} deferredToNextRun={Deferred}",
+                Metadata.JobName, months.Count, months[0], months[^1], deferred);
 
             foreach (var month in months)
             {
+                // Single Hangfire worker: stop starting months once the budget is spent (at least one is always done).
+                if (results.Count > 0
+                    && _timeProvider.GetElapsedTime(startedAt) >= TimeSpan.FromSeconds(_options.RunBudgetSeconds))
+                {
+                    deferred += months.Count - results.Count;
+                    _logger.LogInformation(
+                        "Job {JobName} time budget of {Budget}s spent after {Checked} of {Total} months; the rest is picked up by the next run.",
+                        Metadata.JobName, _options.RunBudgetSeconds, results.Count, months.Count);
+                    break;
+                }
+
                 var result = await _reconciliation.ReconcileMonthAsync(month, timeoutCts.Token);
                 if (result is null)
                 {
@@ -126,8 +148,8 @@ public sealed class FlexiLedgerReconcileJob : IRecurringJob
         }
 
         _logger.LogInformation(
-            "Job {JobName} completed successfully. checked={Checked} repaired={Repaired}",
-            Metadata.JobName, results.Count, repaired);
+            "Job {JobName} completed successfully. checked={Checked} repaired={Repaired} deferredToNextRun={Deferred}",
+            Metadata.JobName, results.Count, repaired, deferred);
     }
 
     private async Task RefreshIfChangedAsync(List<LedgerMonthCheck> results)
@@ -145,20 +167,50 @@ public sealed class FlexiLedgerReconcileJob : IRecurringJob
         return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_timeProvider.GetUtcNow(), zone).DateTime);
     }
 
+    /// <summary>Start (midnight in the configured zone) of the most recent <see cref="FlexiLedgerReconcileOptions.FullPassDay"/>, today included.</summary>
+    private DateTimeOffset PassStart(DateOnly today)
+    {
+        var daysSince = ((int)today.DayOfWeek - (int)_options.FullPassDay + 7) % 7;
+        var day = today.AddDays(-daysSince);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(_options.TimeZone);
+        var local = day.ToDateTime(TimeOnly.MinValue);
+        return new DateTimeOffset(local, zone.GetUtcOffset(local));
+    }
+
+    /// <summary>The months one run reconciles, in order, and how many wait for the next run.</summary>
+    internal sealed record RunPlan(IReadOnlyList<DateOnly> Months, int Deferred);
+
     /// <summary>
-    /// First day of every month to reconcile, oldest first: all months from <paramref name="initialFrom"/> on
-    /// the full-pass weekday, otherwise the current month and <see cref="FlexiLedgerReconcileOptions.MonthsBack"/> before it.
+    /// Recent months (current + <see cref="FlexiLedgerReconcileOptions.MonthsBack"/>) always come first. After them come the
+    /// months of the full pass that is still due: not checked since <paramref name="passStart"/> (the latest full-pass day),
+    /// oldest check first. So the weekly pass starts on the full-pass day and, capped by
+    /// <see cref="FlexiLedgerReconcileOptions.MaxMonthsPerRun"/>, resumes on the following runs until every month is done.
     /// </summary>
-    internal static IReadOnlyList<DateOnly> MonthsToCheck(DateOnly today, FlexiLedgerReconcileOptions options, DateOnly initialFrom)
+    internal static RunPlan PlanRun(
+        DateOnly today, DateTimeOffset passStart, FlexiLedgerReconcileOptions options, DateOnly initialFrom,
+        IReadOnlyDictionary<DateOnly, DateTimeOffset> lastChecked)
     {
         var current = new DateOnly(today.Year, today.Month, 1);
-        var first = today.DayOfWeek == options.FullPassDay
-            ? new DateOnly(initialFrom.Year, initialFrom.Month, 1)
-            : current.AddMonths(-Math.Max(0, options.MonthsBack));
+        var recentFrom = current.AddMonths(-Math.Max(0, options.MonthsBack));
 
-        var months = new List<DateOnly>();
-        for (var m = first; m <= current; m = m.AddMonths(1))
-            months.Add(m);
-        return months;
+        var recent = new List<DateOnly>();
+        for (var m = recentFrom; m <= current; m = m.AddMonths(1))
+            recent.Add(m);
+
+        var due = new List<DateOnly>();
+        for (var m = new DateOnly(initialFrom.Year, initialFrom.Month, 1); m < recentFrom; m = m.AddMonths(1))
+        {
+            if (!lastChecked.TryGetValue(m, out var checkedAt) || checkedAt < passStart)
+                due.Add(m);
+        }
+
+        var ordered = recent
+            .Concat(due.OrderBy(m => lastChecked.TryGetValue(m, out var c) ? c : DateTimeOffset.MinValue).ThenBy(m => m))
+            .ToList();
+
+        var take = options.MaxMonthsPerRun > 0 ? Math.Min(ordered.Count, Math.Max(options.MaxMonthsPerRun, 1)) : ordered.Count;
+        // Priority order is kept: if the time budget cuts the run short, what is left is the least urgent.
+        var months = ordered.Take(take).ToList();
+        return new RunPlan(months, ordered.Count - take);
     }
 }

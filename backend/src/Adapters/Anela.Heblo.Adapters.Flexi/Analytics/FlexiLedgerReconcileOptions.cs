@@ -29,8 +29,36 @@ public class FlexiLedgerReconcileOptions
     /// <summary>Rows per <c>idUcetniDenik</c> listing page.</summary>
     public int IdPageSize { get; set; } = 5000;
 
-    /// <summary>Own budget for the whole run (the nightly sync's 120 s is not shared). The weekly full pass reads ~80 months.</summary>
-    public int RequestTimeoutSeconds { get; set; } = 3600;
+    /// <summary>
+    /// Hard stop of the whole run (the nightly sync's 120 s is not shared). Backstop only: the run normally
+    /// ends earlier by <see cref="RunBudgetSeconds"/> / <see cref="MaxMonthsPerRun"/>.
+    /// </summary>
+    public int RequestTimeoutSeconds { get; set; } = 1200;
+
+    /// <summary>
+    /// Soft time budget of one run. Production Hangfire has a single worker (<c>WorkerCount = 1</c>), so the run
+    /// must not hold it for long: once the budget is spent no further month is started and the remaining months
+    /// are picked up by the next run (they stay "stale", see <see cref="FullPassDay"/>). At least one month is always done.
+    /// </summary>
+    public int RunBudgetSeconds { get; set; } = 600;
+
+    /// <summary>Most months one run reconciles (0 = unlimited). Months beyond it wait for the next run.</summary>
+    public int MaxMonthsPerRun { get; set; } = 12;
+
+    /// <summary>
+    /// Sanity cap on FlexiBee's <c>@rowCount</c> of one month. A larger answer is recorded <c>FAILED_GUARD</c>
+    /// right after the first page, before the rest is read. A real month has tens of thousands of rows at most.
+    /// </summary>
+    public int MaxMonthRows { get; set; } = 200_000;
+
+    /// <summary>
+    /// When the month already has at least <see cref="RatioGuardMinLocalRows"/> local rows, FlexiBee may not report more than
+    /// this multiple of the local count (0 = off). Same <c>FAILED_GUARD</c> handling as <see cref="MaxMonthRows"/>.
+    /// </summary>
+    public double MaxFlexiToLocalRatio { get; set; } = 5.0;
+
+    /// <summary>Local row count from which <see cref="MaxFlexiToLocalRatio"/> applies (a near-empty month may legitimately grow a lot).</summary>
+    public int RatioGuardMinLocalRows { get; set; } = 1000;
 
     /// <summary>Pause between FlexiBee page calls, to keep the load on the shared ERP low.</summary>
     public int ThrottleMilliseconds { get; set; } = 250;

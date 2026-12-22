@@ -94,6 +94,29 @@ public class LedgerFlexiIdReaderTests
     }
 
     [Fact]
+    public async Task Row_count_above_the_cap_throws_after_the_first_page_without_reading_more()
+    {
+        var (reader, handler) = Create(_ => Json(Page(1_000_000, "1", "2")));
+
+        var act = () => reader.ListIdsAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), maxRows: 100);
+
+        var ex = (await act.Should().ThrowAsync<LedgerMonthTooLargeException>()).Which;
+        ex.RowCount.Should().Be(1_000_000);
+        ex.MaxRows.Should().Be(100);
+        handler.Requests.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task Row_count_within_the_cap_is_read_normally()
+    {
+        var (reader, _) = Create(_ => Json(Page(2, "1", "2")));
+
+        var result = await reader.ListIdsAsync(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), maxRows: 2);
+
+        result.Ids.Should().Equal(1, 2);
+    }
+
+    [Fact]
     public async Task Http_error_throws_instead_of_returning_an_empty_list()
     {
         var (reader, _) = Create(_ => Json("boom", HttpStatusCode.InternalServerError));

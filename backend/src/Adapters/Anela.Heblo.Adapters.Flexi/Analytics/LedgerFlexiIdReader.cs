@@ -19,7 +19,19 @@ public sealed record LedgerFlexiIdList(IReadOnlyList<long> Ids, int RowCount);
 /// </summary>
 public interface ILedgerFlexiIdReader
 {
-    Task<LedgerFlexiIdList> ListIdsAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
+    /// <param name="maxRows">
+    /// Sanity cap on FlexiBee's <c>@rowCount</c>, checked right after the first page. When it is exceeded the
+    /// method throws <see cref="LedgerMonthTooLargeException"/> without reading further pages.
+    /// </param>
+    Task<LedgerFlexiIdList> ListIdsAsync(DateOnly from, DateOnly to, int? maxRows = null, CancellationToken ct = default);
+}
+
+/// <summary>FlexiBee reports more rows for a month than the configured sanity cap allows.</summary>
+public sealed class LedgerMonthTooLargeException(int rowCount, int maxRows)
+    : Exception($"FlexiBee reports {rowCount} rows for the month, above the sanity cap of {maxRows}; the rest was not read and nothing was changed.")
+{
+    public int RowCount { get; } = rowCount;
+    public int MaxRows { get; } = maxRows;
 }
 
 /// <summary>
@@ -48,7 +60,7 @@ public sealed class LedgerFlexiIdReader : ILedgerFlexiIdReader
         _options = options.Value;
     }
 
-    public async Task<LedgerFlexiIdList> ListIdsAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+    public async Task<LedgerFlexiIdList> ListIdsAsync(DateOnly from, DateOnly to, int? maxRows = null, CancellationToken ct = default)
     {
         var pageSize = Math.Max(1, _options.IdPageSize);
         var filter = $"(datUcto between \"{from:yyyy-MM-dd}\" \"{to:yyyy-MM-dd}\")";
@@ -70,6 +82,9 @@ public sealed class LedgerFlexiIdReader : ILedgerFlexiIdReader
             else if (rowCount != pageRowCount)
                 throw new InvalidOperationException(
                     $"FlexiBee @rowCount changed from {rowCount} to {pageRowCount} while the ID list was being read.");
+
+            if (page == 0 && maxRows is { } cap && rowCount.Value > cap)
+                throw new LedgerMonthTooLargeException(rowCount.Value, cap);
 
             ids.AddRange(pageIds);
 

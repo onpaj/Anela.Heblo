@@ -28,10 +28,15 @@ FlexiBee live (see `calc-margins`).
   time zone Europe/Prague, `[AutomaticRetry(Attempts = 0)]` — a failed run is not retried; the
   next night resumes from the watermark. Can be triggered from the Recurring Jobs admin page.
 - Hangfire recurring job `flexi-ledger-reconcile` (category Integrations), cron `30 3 * * *`
-  Europe/Prague, `[AutomaticRetry(Attempts = 0)]`, own `FlexiLedgerReconcile:RequestTimeoutSeconds`
-  budget (3600 s), triggerable from the Recurring Jobs page. Nightly it reconciles the current month
-  plus `MonthsBack` (3) previous months; on `FullPassDay` (Sunday, Prague time) every month from
-  `InitialBackfillFrom` to today. See "Month reconciliation".
+  Europe/Prague, `[AutomaticRetry(Attempts = 0)]`, hard stop
+  `FlexiLedgerReconcile:RequestTimeoutSeconds` (1200 s), triggerable from the Recurring Jobs page. Nightly it
+  reconciles the current month plus `MonthsBack` (3) previous months; from `FullPassDay` (Sunday, Prague
+  time) every month from `InitialBackfillFrom` is also due. Production Hangfire has a single worker
+  (`WorkerCount = 1`), so a run never holds it long: it does at most `MaxMonthsPerRun` (12) months and starts
+  no new month after `RunBudgetSeconds` (600 s). Recent months go first, then due months least recently
+  checked first; months left over (logged as `deferredToNextRun`) are resumed by the following nightly runs
+  until every month was checked since the last `FullPassDay` (a month counts as due while its
+  `ledger_month_check.checked_at` is older than that day). See "Month reconciliation".
 - Registered only when `AnalyticsDatabase:ConnectionString` is non-empty; otherwise the whole
   stack (job, services, `AnalyticsDbContext`) is absent.
 - By hand: `dotnet run --project backend/tools/Anela.Heblo.FlexiAnalyticsBackfill -- --incremental`
@@ -112,8 +117,10 @@ Per month (`datUcto` within the month), `ReconcileMonthAsync`:
 
 Guards — nothing is deleted or changed and the status is recorded when: the ID read fails, the ID list is
 empty/shorter/longer than `@rowCount` or has duplicates (`FAILED`); FlexiBee reports 0 rows but local has
-rows, or the rows to delete exceed `MaxDeleteShare` (10 %) of the month's local rows (`FAILED_GUARD`, needs
-a human); the re-read does not return every missing row (`FAILED`). A row whose accounting date moved to
+rows, the rows to delete exceed `MaxDeleteShare` (10 %) of the month's local rows, or FlexiBee's `@rowCount`
+is implausible — above `MaxMonthRows` (200 000) or, for a month with at least `RatioGuardMinLocalRows` (1000)
+local rows, above `MaxFlexiToLocalRatio` (5) times the local count; checked after the first ID page, the rest
+is not read (`FAILED_GUARD`, needs a human); the re-read does not return every missing row (`FAILED`). A row whose accounting date moved to
 another month is deleted/updated when the old/new month is reconciled; both are inside the weekly full pass.
 After any `REPAIRED` month the four materialized views are refreshed (once per run). The job throws if any
 month ended `FAILED*` or its budget expired, so Hangfire shows it Failed; another writer holding the lock is
@@ -153,7 +160,12 @@ the reconcile does not wait: it skips with a `FlexiLedger.ReconcileSkipped` warn
 | `FlexiLedgerReconcile:FullPassDay` | Sunday | Weekday on which every month from `FlexiAnalyticsSync:InitialBackfillFrom` is reconciled |
 | `FlexiLedgerReconcile:MaxDeleteShare` | 0.10 | Largest share of a month's local rows one run may delete; above it `FAILED_GUARD` |
 | `FlexiLedgerReconcile:IdPageSize` | 5000 | Rows per `idUcetniDenik` listing page |
-| `FlexiLedgerReconcile:RequestTimeoutSeconds` | 3600 | Budget of the whole reconcile run (own, not the sync's 120 s) |
+| `FlexiLedgerReconcile:RequestTimeoutSeconds` | 1200 | Hard stop of the whole reconcile run (own, not the sync's 120 s); backstop for the two limits below |
+| `FlexiLedgerReconcile:RunBudgetSeconds` | 600 | No new month is started after this; the rest waits for the next run (at least one month is always done) |
+| `FlexiLedgerReconcile:MaxMonthsPerRun` | 12 | Most months per run (0 = unlimited) |
+| `FlexiLedgerReconcile:MaxMonthRows` | 200000 | Absolute cap on FlexiBee's `@rowCount` of a month; above it `FAILED_GUARD` after the first page |
+| `FlexiLedgerReconcile:MaxFlexiToLocalRatio` | 5.0 | Cap as a multiple of the local row count (0 = off); applies from `RatioGuardMinLocalRows` |
+| `FlexiLedgerReconcile:RatioGuardMinLocalRows` | 1000 | Local row count from which the ratio cap applies |
 | `FlexiLedgerReconcile:ThrottleMilliseconds` | 250 | Pause between FlexiBee page calls |
 
 ## Runtime facts

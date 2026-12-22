@@ -16,12 +16,21 @@ public class FlexiLedgerReconcileJobTests
 {
     private static readonly DateOnly InitialFrom = new(2025, 11, 1);
 
+    private static readonly DateTimeOffset PassStart = new(2026, 12, 20, 0, 0, 0, TimeSpan.FromHours(1));
+    private static readonly IReadOnlyDictionary<DateOnly, DateTimeOffset> NothingChecked = new Dictionary<DateOnly, DateTimeOffset>();
+
+    private static DateOnly[] Plan(
+        DateOnly today, FlexiLedgerReconcileOptions options, DateOnly initialFrom,
+        IReadOnlyDictionary<DateOnly, DateTimeOffset>? lastChecked = null) =>
+        FlexiLedgerReconcileJob.PlanRun(today, PassStart, options, initialFrom, lastChecked ?? NothingChecked).Months.ToArray();
+
     [Fact]
     public void Nightly_run_covers_current_month_and_MonthsBack_previous_months()
     {
-        // 2026-12-21 is a Monday.
-        var months = FlexiLedgerReconcileJob.MonthsToCheck(
-            new DateOnly(2026, 12, 21), new FlexiLedgerReconcileOptions { MonthsBack = 3 }, InitialFrom);
+        // Every older month was already checked after the latest full-pass day: nothing else is due.
+        var fresh = Enumerable.Range(0, 14).ToDictionary(i => InitialFrom.AddMonths(i), _ => PassStart.AddHours(5));
+
+        var months = Plan(new DateOnly(2026, 12, 21), new FlexiLedgerReconcileOptions { MonthsBack = 3 }, InitialFrom, fresh);
 
         months.Should().Equal(new DateOnly(2026, 9, 1), new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 1));
     }
@@ -29,48 +38,95 @@ public class FlexiLedgerReconcileJobTests
     [Fact]
     public void Nightly_run_crosses_the_year_boundary()
     {
-        var months = FlexiLedgerReconcileJob.MonthsToCheck(
-            new DateOnly(2027, 1, 12), new FlexiLedgerReconcileOptions { MonthsBack = 2 }, InitialFrom);
+        var months = Plan(new DateOnly(2027, 1, 12), new FlexiLedgerReconcileOptions { MonthsBack = 2 }, new DateOnly(2026, 11, 1));
 
         months.Should().Equal(new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 1), new DateOnly(2027, 1, 1));
     }
 
     [Fact]
-    public void Weekly_run_covers_every_month_from_InitialBackfillFrom()
+    public void Full_pass_is_due_for_every_month_not_checked_since_the_full_pass_day()
     {
-        // 2026-12-20 is a Sunday.
-        var months = FlexiLedgerReconcileJob.MonthsToCheck(
-            new DateOnly(2026, 12, 20), new FlexiLedgerReconcileOptions { MonthsBack = 3 }, new DateOnly(2026, 9, 17));
+        var months = Plan(new DateOnly(2026, 12, 20), new FlexiLedgerReconcileOptions { MonthsBack = 1, MaxMonthsPerRun = 0 }, new DateOnly(2026, 9, 17));
 
-        months.Should().Equal(new DateOnly(2026, 9, 1), new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 1));
+        months.Should().BeEquivalentTo(new[] { new DateOnly(2026, 9, 1), new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 1) });
     }
 
     [Fact]
-    public void FullPassDay_is_configurable()
+    public void Run_is_capped_to_MaxMonthsPerRun_recent_months_first_then_least_recently_checked()
     {
-        var options = new FlexiLedgerReconcileOptions { MonthsBack = 0, FullPassDay = DayOfWeek.Monday };
+        var checkedAt = new Dictionary<DateOnly, DateTimeOffset>
+        {
+            [new DateOnly(2026, 1, 1)] = PassStart.AddDays(-30),
+            [new DateOnly(2026, 2, 1)] = PassStart.AddDays(-60),
+        };
+        var plan = FlexiLedgerReconcileJob.PlanRun(
+            new DateOnly(2026, 12, 20), PassStart, new FlexiLedgerReconcileOptions { MonthsBack = 1, MaxMonthsPerRun = 5 },
+            new DateOnly(2025, 11, 1), checkedAt);
 
-        FlexiLedgerReconcileJob.MonthsToCheck(new DateOnly(2026, 12, 21), options, InitialFrom).Should().HaveCount(14);
-        FlexiLedgerReconcileJob.MonthsToCheck(new DateOnly(2026, 12, 22), options, InitialFrom).Should().Equal(new DateOnly(2026, 12, 1));
+        plan.Months.Should().HaveCount(5);
+        plan.Months.Take(2).Should().Equal(new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 1));
+        // never checked first, then the oldest check (Feb before Jan).
+        plan.Months.Skip(2).Should().Equal(new DateOnly(2025, 11, 1), new DateOnly(2025, 12, 1), new DateOnly(2026, 3, 1));
+        plan.Deferred.Should().Be(14 - 5 + 0); // 14 months from 2025-11 to 2026-12, all due
+    }
+
+    [Fact]
+    public void Months_checked_since_the_full_pass_day_are_not_due_again_so_a_capped_pass_resumes_and_ends()
+    {
+        var done = Enumerable.Range(0, 10).ToDictionary(i => InitialFrom.AddMonths(i), _ => PassStart.AddHours(4));
+
+        var plan = FlexiLedgerReconcileJob.PlanRun(
+            new DateOnly(2026, 12, 22), PassStart, new FlexiLedgerReconcileOptions { MonthsBack = 1, MaxMonthsPerRun = 12 }, InitialFrom, done);
+
+        // 2025-11..2026-08 are done; 2026-09 and 2026-10 are still due and come after the recent months.
+        plan.Months.Should().Equal(new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 1), new DateOnly(2026, 9, 1), new DateOnly(2026, 10, 1));
+        plan.Deferred.Should().Be(0);
     }
 
     private static LedgerMonthCheck Check(DateOnly month, string status) => new() { Month = month, Status = status };
 
     private static (FlexiLedgerReconcileJob Job, Mock<ILedgerReconciliationService> Reconcile, Mock<IFlexiAnalyticsSyncService> Sync) Create(
-        Func<DateOnly, LedgerMonthCheck?> reconcile, FlexiLedgerReconcileOptions? options = null)
+        Func<DateOnly, LedgerMonthCheck?> reconcile, FlexiLedgerReconcileOptions? options = null, FakeTimeProvider? clock = null)
     {
         var reconciliation = new Mock<ILedgerReconciliationService>();
         reconciliation.Setup(r => r.ReconcileMonthAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((DateOnly m, CancellationToken _) => reconcile(m));
+        // Every month was already checked after the latest full-pass day (Sunday): only the recent months are due.
+        reconciliation.Setup(r => r.GetLastCheckedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Enumerable.Range(0, 14).ToDictionary(i => InitialFrom.AddMonths(i), _ => new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero)));
         var sync = new Mock<IFlexiAnalyticsSyncService>();
         // Monday 2026-12-21 03:30 Prague.
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 21, 2, 30, 0, TimeSpan.Zero));
+        clock ??= new FakeTimeProvider(new DateTimeOffset(2026, 12, 21, 2, 30, 0, TimeSpan.Zero));
         var job = new FlexiLedgerReconcileJob(
             reconciliation.Object, sync.Object,
             Options.Create(options ?? new FlexiLedgerReconcileOptions { MonthsBack = 1 }),
             Options.Create(new FlexiAnalyticsSyncOptions { InitialBackfillFrom = "2025-11-01" }),
             clock, NullLogger<FlexiLedgerReconcileJob>.Instance);
         return (job, reconciliation, sync);
+    }
+
+    [Fact]
+    public async Task Stops_starting_months_once_the_time_budget_is_spent_and_does_not_fail()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 21, 2, 30, 0, TimeSpan.Zero));
+        var (job, reconcile, _) = Create(
+            m => { clock.Advance(TimeSpan.FromSeconds(400)); return Check(m, LedgerMonthCheck.StatusOk); },
+            new FlexiLedgerReconcileOptions { MonthsBack = 3, RunBudgetSeconds = 600 }, clock);
+
+        await job.ExecuteAsync();
+
+        // 400 s after the first month, 800 s after the second: the third is never started.
+        reconcile.Verify(r => r.ReconcileMonthAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task Does_at_least_one_month_even_when_the_budget_is_zero()
+    {
+        var (job, reconcile, _) = Create(m => Check(m, LedgerMonthCheck.StatusOk), new FlexiLedgerReconcileOptions { MonthsBack = 3, RunBudgetSeconds = 0 });
+
+        await job.ExecuteAsync();
+
+        reconcile.Verify(r => r.ReconcileMonthAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

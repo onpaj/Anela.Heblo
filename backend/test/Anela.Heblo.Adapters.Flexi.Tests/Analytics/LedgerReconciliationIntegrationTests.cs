@@ -50,8 +50,17 @@ public class LedgerReconciliationIntegrationTests : IAsyncLifetime
 
     private sealed class FakeIdReader(Func<LedgerFlexiIdList> answer) : ILedgerFlexiIdReader
     {
-        public Task<LedgerFlexiIdList> ListIdsAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
-            Task.FromResult(answer());
+        public int? LastMaxRows { get; private set; }
+
+        public Task<LedgerFlexiIdList> ListIdsAsync(DateOnly from, DateOnly to, int? maxRows = null, CancellationToken ct = default)
+        {
+            LastMaxRows = maxRows;
+            var list = answer();
+            // Like the real reader: an implausible @rowCount ends the read after the first page.
+            if (maxRows is { } cap && list.RowCount > cap)
+                throw new LedgerMonthTooLargeException(list.RowCount, cap);
+            return Task.FromResult(list);
+        }
     }
 
     private static LedgerFlexiIdList IdList(params long[] ids) => new(ids, ids.Length);
@@ -100,13 +109,14 @@ public class LedgerReconciliationIntegrationTests : IAsyncLifetime
     }
 
     private LedgerReconciliationService Create(
-        AnalyticsDbContext db, Func<LedgerFlexiIdList> reader, ILedgerClient client, double maxShare = 0.10)
+        AnalyticsDbContext db, Func<LedgerFlexiIdList> reader, ILedgerClient client, double maxShare = 0.10,
+        FlexiLedgerReconcileOptions? options = null)
     {
         var syncOptions = Options.Create(new FlexiAnalyticsSyncOptions { BatchSize = 2, BackfillThrottleMilliseconds = 0 });
         var sync = new LedgerSyncService(client, new SyncWatermarkRepository(db), db, syncOptions, NullLogger<LedgerSyncService>.Instance);
         return new LedgerReconciliationService(
             new FakeIdReader(reader), client, sync, db, syncOptions,
-            Options.Create(new FlexiLedgerReconcileOptions { MaxDeleteShare = maxShare, ThrottleMilliseconds = 0 }),
+            Options.Create(options ?? new FlexiLedgerReconcileOptions { MaxDeleteShare = maxShare, ThrottleMilliseconds = 0 }),
             NullLogger<LedgerReconciliationService>.Instance);
     }
 
@@ -196,6 +206,45 @@ public class LedgerReconciliationIntegrationTests : IAsyncLifetime
         result!.Status.Should().Be(LedgerMonthCheck.StatusFailedGuard);
         result.RowsDeleted.Should().Be(0);
         (await LocalIdsAsync(Nov, new DateOnly(2026, 11, 30))).Should().HaveCount(10);
+    }
+
+    [Fact]
+    public async Task When_FlexiBee_reports_more_rows_than_the_absolute_cap_FAILED_GUARD_is_recorded_and_nothing_changes()
+    {
+        await SeedLocalAsync(new DateOnly(2026, 11, 10), 1, 2, 3);
+        var options = new FlexiLedgerReconcileOptions { MaxMonthRows = 100, ThrottleMilliseconds = 0 };
+        var svc = Create(_db, () => new LedgerFlexiIdList([1, 2], 5_000_000), ClientReturning().Object, options: options);
+
+        var result = await svc.ReconcileMonthAsync(Nov);
+
+        result!.Status.Should().Be(LedgerMonthCheck.StatusFailedGuard);
+        result.FlexiRows.Should().Be(5_000_000);
+        result.ErrorMessage.Should().Contain("sanity cap");
+        result.RowsDeleted.Should().Be(0);
+        (await LocalIdsAsync(Nov, new DateOnly(2026, 11, 30))).Should().Equal(1, 2, 3);
+    }
+
+    [Fact]
+    public async Task The_cap_passed_to_the_reader_is_tightened_by_the_local_count_once_it_is_meaningful()
+    {
+        await SeedLocalAsync(new DateOnly(2026, 11, 10), 1, 2, 3, 4);
+        var options = new FlexiLedgerReconcileOptions
+        {
+            MaxMonthRows = 1000,
+            MaxFlexiToLocalRatio = 5,
+            RatioGuardMinLocalRows = 4,
+            ThrottleMilliseconds = 0,
+        };
+        var reader = new FakeIdReader(() => IdList(1, 2, 3, 4));
+        var syncOptions = Options.Create(new FlexiAnalyticsSyncOptions { BatchSize = 2, BackfillThrottleMilliseconds = 0 });
+        var client = ClientReturning().Object;
+        var sync = new LedgerSyncService(client, new SyncWatermarkRepository(_db), _db, syncOptions, NullLogger<LedgerSyncService>.Instance);
+        var svc = new LedgerReconciliationService(
+            reader, client, sync, _db, syncOptions, Options.Create(options), NullLogger<LedgerReconciliationService>.Instance);
+
+        await svc.ReconcileMonthAsync(Nov);
+
+        reader.LastMaxRows.Should().Be(20); // 4 local rows x 5
     }
 
     [Fact]
