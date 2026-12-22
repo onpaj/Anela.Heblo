@@ -70,7 +70,7 @@ Cache warm-up (`RefreshFinancialDataAsync`):
 1. Window = the last `MonthsToCache` **completed** months, ending on the last day of the previous
    month (UTC).
 2. Month by month, newest first, sequentially: completed-month income/expenses from the synced ledger
-   (live only on a sync gap) and the live stock change for that month, in parallel.
+   (live on a sync gap or for an untrusted month, see "Trusted month") and the live stock change for that month, in parallel.
 3. Writes `IMemoryCache` entries, 24 h expiry:
    `financial_monthly_data_{year}_{month}` (`MonthlyFinancialData`: income, expenses),
    `financial_stock_data_{year}_{month}` (`MonthlyStockChange`), and `financial_last_refresh`.
@@ -79,7 +79,7 @@ Overview request (`GET /api/FinancialOverview?months&includeStockData&excludedDe
 
 | Request | Path |
 |---|---|
-| `excludedDepartments` non-empty | **Real-time**: completed months from the synced ledger (department filter applied to the cost-centre groups), current month (if requested) and gap months live; stock change month by month live |
+| `excludedDepartments` non-empty | **Real-time**: completed months from the synced ledger (department filter applied to the cost-centre groups), current month (if requested), gap months and untrusted months (no fresh `OK`/`REPAIRED` reconciliation) live; stock change month by month live |
 | `includeCurrentMonth=true`, no department filter | **Hybrid**: current month (1st → today) live + `months − 1` completed months from cache; full real-time if the cache is empty or the hybrid fails |
 | neither | **Cached**: the last `months` completed months from cache; full real-time if no month is cached or reading fails |
 
@@ -89,7 +89,7 @@ Comparison request (`GET /api/FinancialOverview/comparison?years&includeStockDat
 2. For each year (anchor, anchor−1, anchor−2), months 1..12; anchor-year months after the partial
    month are skipped; the partial month is skipped when `includePartialMonth=false`.
 3. A full month without department filter is taken from the cache when present; otherwise it is computed
-   from the synced ledger (live only on a sync gap). The partial month is always computed live.
+   from the synced ledger (live on a sync gap or for an untrusted month). The partial month is always computed live.
 4. The partial month is cut at the same day in every year (`min(cutDay, daysInMonth)`), so
    e.g. 1.–27. September 2026 is compared with 1.–27. September 2025 and 2024. Its stock change is
    value(cut day) − value(1st).
@@ -126,7 +126,7 @@ account) **and** the ledger sync watermark (`flexi_raw.sync_state`, entity `ledg
 run ingested changes) is at or after the start of the next month **and** the month is *trusted* (below). Otherwise
 (history before `InitialBackfillFrom`, sync never succeeded, failed or cancelled run that left the watermark behind,
 the night sync not yet run after month end, untrusted reconciliation) the month is read live from FlexiBee and one
-warning per request, `Synced ledger is missing, not fully synced or not reconciled for N completed month(s)
+warning per overview request (the comparison and the cache warm-up read month by month, so they log one warning per month read, each listing that month), `Synced ledger is missing, not fully synced or not reconciled for N completed month(s)
 (YYYY-MM: reason; …)`, is logged. If reading `ledger_entry` throws, all completed months fall back to live with a warning.
 
 **Trusted month (#4771)**: the latest `flexi_raw.ledger_month_check` row of the month (written by the ledger
@@ -153,6 +153,7 @@ years. The **Buvol** cost centre is excluded by default once the department list
 | Key | Repo default | Meaning |
 |---|---|---|
 | `FinancialAnalysisOptions:MonthsToCache` | 24 (class default); **30** in `appsettings.Production.json` | completed months the warm-up caches |
+| `FinancialAnalysisOptions:TrustedCheckMaxAgeDays` | 8 | maximum age in days of an `OK`/`REPAIRED` month check before the month is read live |
 | `FinancialAnalysisOptions:PartialMonthLagDays` | 5 | days subtracted from today to pick the comparison cutoff, absorbing late bookkeeping |
 | `BackgroundRefresh:IFinancialAnalysisService:RefreshFinancialDataAsync:InitialDelay` | `00:05:00` | delay before the first warm-up during hydration |
 | `…:RefreshInterval` | `04:00:00` | warm-up interval |
