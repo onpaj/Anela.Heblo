@@ -45,7 +45,8 @@ and attract month by month. It does that in two ways:
 
 ## Processes
 - `sync-flexi-analytics` — Flexi general ledger, cost centres, předkontace and contacts →
-  `flexi_raw`. Hangfire `flexi-analytics-sync`, `0 3 * * *`.
+  `flexi_raw`. Hangfire `flexi-analytics-sync`, `0 3 * * *`; its month reconciliation job
+  `flexi-ledger-reconcile`, `30 3 * * *`, repairs rows FlexiBee deleted or never stamped.
 - `sync-shoptet-orders` — Shoptet order headers and lines → `shoptet_raw`, with a resumable
   history backfill and a materialized `order_fact`. Hangfire `shoptet-orders-sync`, `30 1 * * *`.
   Manual runner `backend/tools/Anela.Heblo.ShoptetOrdersBackfill`.
@@ -106,7 +107,7 @@ migrations and view SQL are applied by hand.
   Flexi stack sat dormant from May to September 2026 for exactly this reason. `shoptet_raw` went
   live in production on 2026-09-24.
 - **Hangfire "Succeeded" is not proof of a good run.** The GA4 and Shoptet jobs record failed or
-  timed-out entities in their `sync_state` and return normally. Only `flexi-analytics-sync` throws.
+  timed-out entities in their `sync_state` and return normally. Only `flexi-analytics-sync` and `flexi-ledger-reconcile` throw.
   Check `sync_state` (Shoptet: `v_sync_health`).
 - **The admin enable toggle does nothing for these jobs.** `RecurringJobDiscoveryService` reads only
   the cron, so the toggle in Recurring Jobs does not stop them. Use each job's own `…:Enabled`

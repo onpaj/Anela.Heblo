@@ -87,11 +87,12 @@ BackgroundRefresh tasks, see `module-background-refresh`.
 | `shoptet-orders-sync` | `ShoptetOrdersSync:CronExpression` = `30 1 * * *` | Integrations | Adapters.ShoptetApi | `ShoptetOrdersSync:Enabled` (true) | **no** (config flag) | — |
 | `ga4-aggregates-sync` | `Ga4Sync:CronExpression` = `10 4 * * *` | Integrations | Adapters.GoogleAnalytics | `Ga4Sync:Enabled` (true) | **no** (config flag) | — |
 | `flexi-analytics-sync` | `FlexiAnalyticsSync:CronExpression` = `0 3 * * *` | Integrations | Adapters.Flexi | `FlexiAnalyticsSync:Enabled` (true) | **no** (config flag) | `sync-flexi-analytics` |
+| `flexi-ledger-reconcile` | `FlexiLedgerReconcile:CronExpression` = `30 3 * * *` | Integrations | Adapters.Flexi | `FlexiLedgerReconcile:Enabled` (true) | **no** (config flag) | `sync-flexi-analytics` |
 
-  35 jobs. The last three exist only when their adapter is configured: `shoptet-orders-sync`
+  36 jobs. The last four exist only when their adapter is configured: `shoptet-orders-sync`
   needs `ShoptetOrdersSync:ConnectionString`; `ga4-aggregates-sync` needs `GoogleAnalytics`
-  configured and a relational connection string; `flexi-analytics-sync` needs
-  `AnalyticsDatabase:ConnectionString`. The "Process doc" column lists only docs that exist at the
+  configured and a relational connection string; `flexi-analytics-sync` and `flexi-ledger-reconcile`
+  need `AnalyticsDatabase:ConnectionString`. The "Process doc" column lists only docs that exist at the
   time of writing; the other jobs are being documented by their own modules.
 - Plain CRUD with no process doc: none — every admin action is covered by
   `job-recurring-job-registration`.
@@ -124,9 +125,9 @@ BackgroundRefresh tasks, see `module-background-refresh`.
 ## Known quirks
 - **Disabling a job does not unschedule it.** Hangfire keeps firing a disabled job on its cron; the
   job itself must check `IRecurringJobStatusChecker` and return. Disabled runs therefore appear as
-  *Succeeded* in the Hangfire dashboard although they did nothing. Four jobs never check the switch
+  *Succeeded* in the Hangfire dashboard although they did nothing. Five jobs never check the switch
   (`smartsupp-webhook-audit-cleanup`, `shoptet-orders-sync`, `ga4-aggregates-sync`,
-  `flexi-analytics-sync`): the toggle on the page is a no-op for them; only their config flag
+  `flexi-analytics-sync`, `flexi-ledger-reconcile`): the toggle on the page is a no-op for them; only their config flag
   (or nothing, for the Smartsupp cleanup) stops them. Agent memory, 2026-09-22: in production
   `meta-ads-invoice-import` and `google-ads-invoice-import` were `IsEnabled = false` yet showed
   Succeeded runs (they skip internally).

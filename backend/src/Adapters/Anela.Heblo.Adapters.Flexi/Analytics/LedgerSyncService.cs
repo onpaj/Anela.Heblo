@@ -37,6 +37,9 @@ public sealed class LedgerSyncService : IEntitySyncService, ILedgerBackfillServi
 
     public async Task<SyncResult> SyncAsync(CancellationToken ct = default)
     {
+        // Never overlaps the month reconciliation or a backfill (see LedgerAdvisoryLock).
+        await using var ledgerLock = await LedgerAdvisoryLock.AcquireAsync(_dbContext, ct);
+
         var state = await _watermarkRepo.GetOrCreateAsync(EntityName, ct);
 
         // Use watermark − 1h to absorb clock skew / slow Flexi updates.
@@ -176,6 +179,9 @@ public sealed class LedgerSyncService : IEntitySyncService, ILedgerBackfillServi
         // happened.
         if (from > to)
             throw new ArgumentException($"Backfill range ends before it starts: from={from:O} to={to:O}.", nameof(from));
+
+        // Never overlaps the nightly sync or the month reconciliation (see LedgerAdvisoryLock).
+        await using var ledgerLock = await LedgerAdvisoryLock.AcquireAsync(_dbContext, ct);
 
         var state = await _watermarkRepo.GetOrCreateAsync(EntityName, ct);
         state.LastRunStartedAt = DateTimeOffset.UtcNow;
@@ -342,7 +348,7 @@ public sealed class LedgerSyncService : IEntitySyncService, ILedgerBackfillServi
         }
     }
 
-    private async Task<int> UpsertBatchAsync(List<LedgerEntry> incoming, CancellationToken ct)
+    internal async Task<int> UpsertBatchAsync(List<LedgerEntry> incoming, CancellationToken ct)
     {
         var fetched = incoming.Count;
 

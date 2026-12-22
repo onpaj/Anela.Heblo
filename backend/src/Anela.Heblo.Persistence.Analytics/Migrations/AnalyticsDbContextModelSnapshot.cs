@@ -220,6 +220,52 @@ namespace Anela.Heblo.Persistence.Analytics.Migrations
                     b.ToTable("ledger_entry", "flexi_raw");
                 });
 
+            modelBuilder.Entity("Anela.Heblo.Persistence.Analytics.Entities.LedgerMonthCheck", b =>
+                {
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("month");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error_message");
+
+                    b.Property<int?>("FlexiRows")
+                        .HasColumnType("integer")
+                        .HasColumnName("flexi_rows");
+
+                    b.Property<int>("LocalRowsAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("local_rows_after");
+
+                    b.Property<int>("LocalRowsBefore")
+                        .HasColumnType("integer")
+                        .HasColumnName("local_rows_before");
+
+                    b.Property<int>("RowsDeleted")
+                        .HasColumnType("integer")
+                        .HasColumnName("rows_deleted");
+
+                    b.Property<int>("RowsInserted")
+                        .HasColumnType("integer")
+                        .HasColumnName("rows_inserted");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Month");
+
+                    b.ToTable("ledger_month_check", "flexi_raw");
+                });
+
             modelBuilder.Entity("Anela.Heblo.Persistence.Analytics.Entities.SyncState", b =>
                 {
                     b.Property<string>("EntityName")

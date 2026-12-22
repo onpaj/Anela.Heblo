@@ -121,8 +121,9 @@ Hard-coded storage options (`AddHangfireServices`): `QueuePollInterval` 15 s, `I
 ## Known quirks
 - **The enable switch is advisory.** Discovery registers every job regardless of `IsEnabled`; only
   jobs that call the status checker stop. `smartsupp-webhook-audit-cleanup`,
-  `shoptet-orders-sync`, `ga4-aggregates-sync` and `flexi-analytics-sync` do not, so disabling them
-  on the page changes nothing (the last three obey only their `*:Enabled` config flag).
+  `shoptet-orders-sync`, `ga4-aggregates-sync`, `flexi-analytics-sync` and `flexi-ledger-reconcile` do
+  not, so disabling them on the page changes nothing (the last four obey only their own `Enabled`
+  config flag).
 - **Disabled ≠ not run in Hangfire.** A disabled job still fires and shows *Succeeded*. Look at the
   job's log line "is disabled. Job will be skipped" or at what it wrote, not at Hangfire state.
 - **Code/config cron changes don't apply after the first seed.** The stored cron is admin-owned;

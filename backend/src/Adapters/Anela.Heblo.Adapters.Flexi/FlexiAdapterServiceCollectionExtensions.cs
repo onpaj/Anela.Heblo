@@ -133,6 +133,13 @@ public static class FlexiAdapterServiceCollectionExtensions
 
             services.AddScoped<IFlexiAnalyticsSyncService, FlexiAnalyticsSyncService>();
             services.AddScoped<IRecurringJob, FlexiAnalyticsSyncJob>();
+
+            // Month reconciliation of ledger_entry against FlexiBee (issue #4770).
+            services.Configure<FlexiLedgerReconcileOptions>(
+                configuration.GetSection(FlexiLedgerReconcileOptions.ConfigurationKey));
+            services.AddScoped<ILedgerFlexiIdReader, LedgerFlexiIdReader>();
+            services.AddScoped<ILedgerReconciliationService, LedgerReconciliationService>();
+            services.AddScoped<IRecurringJob, FlexiLedgerReconcileJob>();
         }
 
         return services;

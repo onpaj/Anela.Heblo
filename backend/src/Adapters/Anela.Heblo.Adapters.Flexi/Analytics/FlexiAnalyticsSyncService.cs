@@ -122,7 +122,7 @@ public sealed class FlexiAnalyticsSyncService : IFlexiAnalyticsSyncService
     /// fail the sync: the rows are already in flexi_raw, and reporting a successful ingest as a
     /// failed one would mask the state of the thing that actually matters.
     /// </summary>
-    private async Task RefreshReadModelsAsync(CancellationToken ct)
+    public async Task RefreshReadModelsAsync(CancellationToken ct)
     {
         foreach (var readModel in ReadModels)
         {
