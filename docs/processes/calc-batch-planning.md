@@ -14,7 +14,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/Manufacture/Services/ProductBatch.cs
   - backend/src/Anela.Heblo.Application/Features/Manufacture/Services/ProductVariant.cs
   - backend/src/Anela.Heblo.Application/Features/Manufacture/Validators/CalculateBatchPlanRequestValidator.cs
-verified_at: "b24ee0e7f"
+verified_at: "0827217fd"
 related:
   - calc-batch-calculation
   - flow-manufacture-order
@@ -43,6 +43,8 @@ On demand: `POST /api/manufacture-batch/calculate-batch-plan` (permission
    (`FindByIngredientAsync`, kusovník "where used"); for each one found in the catalog read
    `Stock.Total`, `Stock.Planned`, `NetWeight` (grams per piece) and `SalesHistory`.
 4. **Single-phase**: the product itself.
+   A Product without a manufacture template is rejected up front with error
+   `ManufactureTemplateNotFound` (param `ProductCode`); no plan is calculated.
    Each size also carries `IsNd` (the Flexi "ND" attribute from catalog
    properties). It is shown as a star and, in multi-phase planning, selects the sizes that
    `NdCoverageFactor` applies to (see Logic & formulas).

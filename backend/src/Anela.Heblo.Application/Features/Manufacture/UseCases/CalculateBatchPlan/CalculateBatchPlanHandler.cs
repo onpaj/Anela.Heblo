@@ -1,3 +1,4 @@
+using Anela.Heblo.Application.Shared;
 using Anela.Heblo.Domain.Features.Catalog;
 using Anela.Heblo.Application.Common.TimePeriods;
 using Anela.Heblo.Application.Features.Manufacture.Contracts;
@@ -40,6 +41,12 @@ public class CalculateBatchPlanHandler : IRequestHandler<CalculateBatchPlanReque
         if (product?.Type == ProductKind.Product)
         {
             var manufactureTemplate = await _manufactureClient.GetManufactureTemplateAsync(request.ProductCode, cancellationToken);
+            if (manufactureTemplate == null)
+            {
+                return new CalculateBatchPlanResponse(ErrorCodes.ManufactureTemplateNotFound,
+                    new Dictionary<string, string> { { "ProductCode", request.ProductCode } });
+            }
+
             var productCode = request.ProductCode;
             if (manufactureTemplate.ManufactureType == ManufactureType.MultiPhase)
             {
