@@ -40,7 +40,7 @@ How each value is resolved (`GetConfigurationHandler`):
 
 | Field | Source, first hit wins | Fallback |
 |---|---|---|
-| `version` | config key `APP_VERSION` (set as an App Setting by the deploy workflows `ci-main-branch.yml` / `deploy-staging-manual.yml`, and `staging-main-<sha>` by `e2e-nightly-regression.yml`) → `AssemblyInformationalVersion` of the Application assembly → assembly version | `"1.0.0"` (`DefaultVersion` const in the handler) |
+| `version` | config key `APP_VERSION` (set as an App Setting by the deploy workflows `ci-main-branch.yml` / `deploy-staging-manual.yml`, and `staging-main-<sha>` by `e2e-nightly-regression.yml`) → `AssemblyInformationalVersion` of the entry-point (API) assembly, or of the executing (Application) assembly when there is no entry assembly → version of that same assembly | `"1.0.0"` (`DefaultVersion` const in the handler) |
 | `environment` | config key `ASPNETCORE_ENVIRONMENT` | `"Production"` (`DefaultEnvironment`) |
 | `useMockAuth` | config key `UseMockAuth` | `false` |
 
