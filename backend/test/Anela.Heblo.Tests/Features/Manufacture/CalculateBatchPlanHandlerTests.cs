@@ -2,6 +2,7 @@ using Anela.Heblo.Application.Common.TimePeriods;
 using Anela.Heblo.Application.Features.Manufacture.Contracts;
 using Anela.Heblo.Application.Features.Manufacture.Services;
 using Anela.Heblo.Application.Features.Manufacture.UseCases.CalculateBatchPlan;
+using Anela.Heblo.Application.Shared;
 using Anela.Heblo.Domain.Features.Catalog;
 using Anela.Heblo.Domain.Features.Manufacture;
 using Moq;
@@ -254,6 +255,26 @@ public class CalculateBatchPlanHandlerTests
         ControlMode = BatchPlanControlMode.MmqMultiplier,
         MmqMultiplier = 1.0
     };
+
+    [Fact]
+    public async Task Handle_ProductWithoutManufactureTemplate_ReturnsManufactureTemplateNotFoundError()
+    {
+        _catalogRepositoryMock
+            .Setup(x => x.GetByIdAsync("PROD001", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProductCatalogSnapshot { ProductCode = "PROD001", Type = ProductKind.Product });
+        _manufactureClientMock
+            .Setup(x => x.GetManufactureTemplateAsync("PROD001", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ManufactureTemplate?)null);
+
+        var result = await _handler.Handle(NewProductRequest(), CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorCodes.ManufactureTemplateNotFound, result.ErrorCode);
+        Assert.Equal("PROD001", result.Params!["ProductCode"]);
+        _batchPlanningServiceMock.Verify(
+            x => x.CalculateBatchPlan(It.IsAny<CalculateBatchPlanRequest>(), It.IsAny<IReadOnlyList<DateRange>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
 
     [Fact]
     public async Task Handle_ProductMultiPhase_DoesNotMutateRequestAndForwardsSemiproductCode()
