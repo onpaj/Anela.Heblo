@@ -7,7 +7,7 @@
 ## Decisions
 1. `ILedgerMonthlyTotalsReader` gets `GetMonthChecksAsync(from, to)` returning `LedgerMonthCheckResult` (month, status, checked_at). The table has one row per month, so that row is the latest check. Months never checked are simply absent.
 2. `FinancialAnalysisOptions.TrustedCheckMaxAgeDays` (default 8). Trusted = status `OK`/`REPAIRED` and `now - checked_at <= max age`.
-3. Untrusted completed months are skipped when building the `ledger_entry` result, so the existing live fallback reads them. The existing "gaps" warning (one per request) now lists each month with its reason; the zero-row/watermark rules remain additional triggers.
+3. Untrusted completed months are skipped when building the `ledger_entry` result, so the existing live fallback reads them. The existing "gaps" warning (one per overview request; the comparison and the cache warm-up call it per month, so they log one per month read) now lists each month with its reason; the zero-row/watermark rules remain additional triggers.
 4. If the check read throws, log a warning and apply the zero-row/watermark rules only (#4768 behaviour). It is a separate try/catch so it never fails the page nor discards the row read.
 5. The check query runs only when completed months are requested and the reader is registered (analytics DB configured).
 
