@@ -2,6 +2,7 @@ using Anela.Heblo.Adapters.GoogleAds.Api;
 using Anela.Heblo.Adapters.GoogleAds.Execution;
 using Anela.Heblo.Adapters.GoogleAds.Reporting;
 using Anela.Heblo.Application.Features.MarketingAds.Contracts;
+using Anela.Heblo.Xcc.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,7 +32,7 @@ public static class GoogleAdsMarketingAdsServiceCollectionExtensions
         {
             var misconfiguration = DescribeMisconfiguration(settings);
             if (misconfiguration is not null)
-                Console.Error.WriteLine($"[GoogleAds] {misconfiguration}");
+                services.AddStartupWarning("GoogleAds", misconfiguration);
             return services;
         }
 

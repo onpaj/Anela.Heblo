@@ -2,7 +2,7 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { BankStatementImportChart } from '../BankStatementImportChart';
 import { GRAPHITE } from '../../common/reactSelectDarkStyles';
-import type { DailyBankStatementStatistics } from '../../../api/hooks/useBankStatements';
+import type { DailyBankStatementStatisticsDto } from '../../../api/hooks/useBankStatements';
 
 // jsdom reports 0 width/height for the container, so recharts' ResponsiveContainer
 // never renders its children. Bypass it with a fixed-size wrapper so the SVG
@@ -29,7 +29,7 @@ const { useTheme } = jest.requireMock('../../../contexts/ThemeContext') as {
   useTheme: jest.Mock;
 };
 
-const buildData = (): DailyBankStatementStatistics[] =>
+const buildData = (): DailyBankStatementStatisticsDto[] =>
   [
     { date: new Date('2026-07-17'), importCount: 6, totalItemCount: 12 }, // Friday
     { date: new Date('2026-07-18'), importCount: 1, totalItemCount: 2 }, // Saturday, below threshold

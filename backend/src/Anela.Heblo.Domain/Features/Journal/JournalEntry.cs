@@ -169,23 +169,23 @@ namespace Anela.Heblo.Domain.Features.Journal
             return entry;
         }
 
-        public void Update(string title, string content, DateTime entryDate, string userId, string username)
+        public void Update(string title, string content, DateTime entryDate, string userId, string username, DateTime now)
         {
             Title = title.Trim();
             Content = content.Trim();
             EntryDate = entryDate.Date;
-            ModifiedAt = DateTime.UtcNow;
+            ModifiedAt = now;
             ModifiedByUserId = userId;
             ModifiedByUsername = username;
         }
 
-        public void SoftDelete(string userId, string username)
+        public void SoftDelete(string userId, string username, DateTime now)
         {
             IsDeleted = true;
-            DeletedAt = DateTime.UtcNow;
+            DeletedAt = now;
             DeletedByUserId = userId;
             DeletedByUsername = username;
-            ModifiedAt = DateTime.UtcNow;
+            ModifiedAt = now;
             ModifiedByUserId = userId;
             ModifiedByUsername = username;
         }

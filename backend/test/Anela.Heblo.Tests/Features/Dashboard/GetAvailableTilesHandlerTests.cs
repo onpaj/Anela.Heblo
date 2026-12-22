@@ -122,4 +122,26 @@ public class GetAvailableTilesHandlerTests
         // Assert
         _tileRegistryMock.Verify(x => x.GetAvailableTiles(), Times.Once);
     }
+
+    [Fact]
+    public async Task Handle_ShouldReturnMaterializedTiles_EnumeratingTwiceYieldsSameInstances()
+    {
+        // Arrange
+        _tileRegistryMock
+            .Setup(x => x.GetAvailableTiles())
+            .Returns(new List<TileMetadata>
+            {
+                new TileMetadata("test1", "Test Tile 1", "Description 1", TileSize.Small, TileCategory.Finance, true, false, new[] { "read" })
+            });
+
+        // Act
+        var result = await _handler.Handle(new GetAvailableTilesRequest(), CancellationToken.None);
+        var first = result.Tiles.ToArray();
+        var second = result.Tiles.ToArray();
+
+        // Assert
+        result.Tiles.Should().BeAssignableTo<DashboardTileDto[]>();
+        second[0].Should().BeSameAs(first[0]);
+        _tileRegistryMock.Verify(x => x.GetAvailableTiles(), Times.Once);
+    }
 }

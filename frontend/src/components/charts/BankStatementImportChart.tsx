@@ -12,12 +12,12 @@ import {
 } from 'recharts';
 import { format, isWeekend } from 'date-fns';
 import { cs } from 'date-fns/locale';
-import { DailyBankStatementStatistics } from '../../api/hooks/useBankStatements';
+import { DailyBankStatementStatisticsDto } from '../../api/hooks/useBankStatements';
 import { useTheme } from '../../contexts/ThemeContext';
 import { GRAPHITE } from '../common/reactSelectDarkStyles';
 
 interface BankStatementImportChartProps {
-  data: DailyBankStatementStatistics[];
+  data: DailyBankStatementStatisticsDto[];
   viewType?: 'ImportCount' | 'TotalItemCount';
   dateType?: 'ImportDate' | 'StatementDate';
   minimumThreshold: number;

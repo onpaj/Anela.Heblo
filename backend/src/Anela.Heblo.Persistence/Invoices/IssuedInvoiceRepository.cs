@@ -1,4 +1,3 @@
-using Anela.Heblo.Domain.Features.Analytics;
 using Anela.Heblo.Domain.Features.Invoices;
 using Anela.Heblo.Persistence.Repositories;
 using Anela.Heblo.Xcc.Persistance;
@@ -169,10 +168,10 @@ public class IssuedInvoiceRepository : BaseRepository<IssuedInvoice, string>, II
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<DailyInvoiceCount>> GetDailyCountsAsync(
+    public async Task<IReadOnlyList<InvoiceDailyCount>> GetDailyCountsAsync(
         DateTime startDate,
         DateTime endDate,
-        ImportDateType dateType,
+        InvoiceCountDateType dateType,
         CancellationToken cancellationToken = default)
     {
         if (startDate.Kind != DateTimeKind.Utc)
@@ -183,9 +182,9 @@ public class IssuedInvoiceRepository : BaseRepository<IssuedInvoice, string>, II
         var startDateUnspecified = DateTime.SpecifyKind(startDate, DateTimeKind.Unspecified);
         var endDateUnspecified = DateTime.SpecifyKind(endDate, DateTimeKind.Unspecified);
 
-        List<DailyInvoiceCount> results;
+        List<InvoiceDailyCount> results;
 
-        if (dateType == ImportDateType.InvoiceDate)
+        if (dateType == InvoiceCountDateType.InvoiceDate)
         {
             var rawResults = await DbSet
                 .Where(i => i.InvoiceDate >= startDateUnspecified && i.InvoiceDate <= endDateUnspecified)
@@ -200,7 +199,7 @@ public class IssuedInvoiceRepository : BaseRepository<IssuedInvoice, string>, II
                 .OrderBy(d => new DateTime(d.Year, d.Month, d.Day))
                 .ToListAsync(cancellationToken);
 
-            results = rawResults.Select(r => new DailyInvoiceCount
+            results = rawResults.Select(r => new InvoiceDailyCount
             {
                 Date = DateTime.SpecifyKind(new DateTime(r.Year, r.Month, r.Day), DateTimeKind.Utc),
                 Count = r.Count
@@ -223,7 +222,7 @@ public class IssuedInvoiceRepository : BaseRepository<IssuedInvoice, string>, II
                 .OrderBy(d => new DateTime(d.Year, d.Month, d.Day))
                 .ToListAsync(cancellationToken);
 
-            results = rawResults.Select(r => new DailyInvoiceCount
+            results = rawResults.Select(r => new InvoiceDailyCount
             {
                 Date = DateTime.SpecifyKind(new DateTime(r.Year, r.Month, r.Day), DateTimeKind.Utc),
                 Count = r.Count
@@ -231,7 +230,7 @@ public class IssuedInvoiceRepository : BaseRepository<IssuedInvoice, string>, II
         }
 
         var resultsByDate = results.ToDictionary(r => r.Date.Date);
-        var filledResults = new List<DailyInvoiceCount>();
+        var filledResults = new List<InvoiceDailyCount>();
         var currentDate = DateTime.SpecifyKind(startDate.Date, DateTimeKind.Utc);
         var endDateOnly = DateTime.SpecifyKind(endDate.Date, DateTimeKind.Utc);
 
@@ -243,7 +242,7 @@ public class IssuedInvoiceRepository : BaseRepository<IssuedInvoice, string>, II
             }
             else
             {
-                filledResults.Add(new DailyInvoiceCount
+                filledResults.Add(new InvoiceDailyCount
                 {
                     Date = currentDate,
                     Count = 0

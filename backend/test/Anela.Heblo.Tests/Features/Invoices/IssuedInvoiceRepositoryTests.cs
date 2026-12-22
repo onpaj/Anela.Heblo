@@ -1,6 +1,5 @@
 using Anela.Heblo.Application.Features.Invoices.Contracts;
 using Anela.Heblo.Persistence.Invoices;
-using Anela.Heblo.Domain.Features.Analytics;
 using Anela.Heblo.Domain.Features.Invoices;
 using Anela.Heblo.Persistence;
 using FluentAssertions;
@@ -66,7 +65,7 @@ public class IssuedInvoiceRepositoryTests : IDisposable
 
         // Act
         var result = await _repository.GetDailyCountsAsync(
-            startDate, endDate, ImportDateType.InvoiceDate, CancellationToken.None);
+            startDate, endDate, InvoiceCountDateType.InvoiceDate, CancellationToken.None);
 
         // Assert
         result.Should().HaveCount(2);
@@ -93,7 +92,7 @@ public class IssuedInvoiceRepositoryTests : IDisposable
 
         // Act
         var result = await _repository.GetDailyCountsAsync(
-            startDate, endDate, ImportDateType.LastSyncTime, CancellationToken.None);
+            startDate, endDate, InvoiceCountDateType.LastSyncTime, CancellationToken.None);
 
         // Assert
         result.Should().HaveCount(1);
@@ -109,7 +108,7 @@ public class IssuedInvoiceRepositoryTests : IDisposable
 
         // Act
         var result = await _repository.GetDailyCountsAsync(
-            startDate, endDate, ImportDateType.InvoiceDate, CancellationToken.None);
+            startDate, endDate, InvoiceCountDateType.InvoiceDate, CancellationToken.None);
 
         // Assert
         result.Should().HaveCount(3);
@@ -136,7 +135,7 @@ public class IssuedInvoiceRepositoryTests : IDisposable
 
         // Act
         var result = await _repository.GetDailyCountsAsync(
-            startDate, endDate, ImportDateType.InvoiceDate, CancellationToken.None);
+            startDate, endDate, InvoiceCountDateType.InvoiceDate, CancellationToken.None);
 
         // Assert
         result.Should().HaveCount(3);
@@ -158,7 +157,7 @@ public class IssuedInvoiceRepositoryTests : IDisposable
 
         // Act
         var result = await _repository.GetDailyCountsAsync(
-            startDate, endDate, ImportDateType.InvoiceDate, CancellationToken.None);
+            startDate, endDate, InvoiceCountDateType.InvoiceDate, CancellationToken.None);
 
         // Assert
         result.Should().HaveCount(3);

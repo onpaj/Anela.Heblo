@@ -144,4 +144,33 @@ public class GetRecurringJobHandlerTests
         // Assert
         result.Job!.Category.Should().Be(RecurringJobCategory.Uncategorized);
     }
+
+    [Fact]
+    public async Task Handle_WhenJobHasImplementationInCode_SetsIsRegisteredTrue()
+    {
+        var request = new GetRecurringJobRequest { JobName = "print-picking-list" };
+        var job = new RecurringJobConfiguration("print-picking-list", "Print", "Desc", "0 13 * * *", "Europe/Prague", true, "User1", DateTime.UtcNow);
+        var dto = new RecurringJobDto { JobName = "print-picking-list", CronExpression = "0 13 * * *", TimeZoneId = "Europe/Prague", IsEnabled = true };
+        var handler = CreateHandlerWith(new FakeRecurringJob("print-picking-list", RecurringJobCategory.Warehouse));
+        _repositoryMock.Setup(r => r.GetByJobNameAsync("print-picking-list", It.IsAny<CancellationToken>())).ReturnsAsync(job);
+        _mapperMock.Setup(m => m.Map<RecurringJobDto>(job)).Returns(dto);
+
+        var result = await handler.Handle(request, CancellationToken.None);
+
+        result.Job!.IsRegistered.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Handle_WhenJobHasNoImplementationInCode_SetsIsRegisteredFalse()
+    {
+        var request = new GetRecurringJobRequest { JobName = "removed-job" };
+        var job = new RecurringJobConfiguration("removed-job", "Removed", "Desc", "0 13 * * *", "Europe/Prague", true, "User1", DateTime.UtcNow);
+        var dto = new RecurringJobDto { JobName = "removed-job", CronExpression = "0 13 * * *", TimeZoneId = "Europe/Prague", IsEnabled = true };
+        _repositoryMock.Setup(r => r.GetByJobNameAsync("removed-job", It.IsAny<CancellationToken>())).ReturnsAsync(job);
+        _mapperMock.Setup(m => m.Map<RecurringJobDto>(job)).Returns(dto);
+
+        var result = await _handler.Handle(request, CancellationToken.None);
+
+        result.Job!.IsRegistered.Should().BeFalse();
+    }
 }

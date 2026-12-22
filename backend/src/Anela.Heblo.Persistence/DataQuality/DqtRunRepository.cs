@@ -94,24 +94,19 @@ public class DqtRunRepository : BaseRepository<DqtRun, Guid>, IDqtRunRepository
 
     public async Task<DqtRun?> GetWithResultsAsync(Guid id, int resultPage, int resultPageSize, CancellationToken cancellationToken = default)
     {
-        var run = await DbSet
+        // Results are no longer loaded onto the run; result shapers fetch them via GetInvoiceResultsAsync.
+        return await DbSet
             .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+    }
 
-        if (run == null)
-        {
-            return null;
-        }
-
-        var results = await Context.Set<InvoiceDqtResult>()
-            .Where(r => r.DqtRunId == id)
+    public async Task<List<InvoiceDqtResult>> GetInvoiceResultsAsync(
+        Guid runId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        return await Context.Set<InvoiceDqtResult>()
+            .Where(r => r.DqtRunId == runId)
             .OrderBy(r => r.InvoiceCode)
-            .Skip((resultPage - 1) * resultPageSize)
-            .Take(resultPageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
-
-        run.Results.Clear();
-        run.Results.AddRange(results);
-
-        return run;
     }
 }

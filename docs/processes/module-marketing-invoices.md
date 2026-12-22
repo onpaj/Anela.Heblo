@@ -58,8 +58,11 @@ Nothing is written to any external system.
   `Succeeded` because they skip themselves inside `ExecuteAsync` (agent memory, 2026-09-22).
 - Google imports account budgets, not invoices; the served amount is frozen at first import and
   only budgets approved in the last 7 days are ever seen — see `sync-ad-platform-transactions`.
-- Adapters are registered with no config gate and only placeholder settings in `appsettings.json`;
-  enabling a job without real secrets makes every run fail and retry.
+- Each adapter registers its `IMarketingTransactionSource` and `IRecurringJob` only when configured
+  (`MetaAdsSettings.IsConfigured()`: AccountId + AccessToken; `GoogleAdsSettings.IsConfigured()`:
+  DeveloperToken + CustomerId; blanks and `appsettings.json` placeholders count as not configured,
+  via `AdSettingsGuard`). Otherwise a "not configured" warning is written at startup and nothing is
+  registered, so the job does not appear in Background Jobs and the import handler sees zero sources.
 
 ## Code entry points
 - `backend/src/Anela.Heblo.Application/Features/MarketingInvoices/MarketingInvoicesModule.cs` — DI registration (repository + import service)

@@ -87,4 +87,31 @@ public class GetBankStatementImportStatisticsHandlerTests
             BankStatementDateType.ImportDate,
             It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Handle_MapsDomainStatisticsToDtos()
+    {
+        // Arrange
+        var date = new DateTime(2025, 10, 10, 0, 0, 0, DateTimeKind.Utc);
+        _mockRepository
+            .Setup(r => r.GetBankStatementImportStatisticsAsync(
+                It.IsAny<DateTime>(),
+                It.IsAny<DateTime>(),
+                It.IsAny<BankStatementDateType>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DailyBankStatementStatistics>
+            {
+                new() { Date = date, ImportCount = 3, TotalItemCount = 42 }
+            });
+
+        // Act
+        var result = await _handler.Handle(new GetBankStatementImportStatisticsRequest(), CancellationToken.None);
+
+        // Assert
+        result.Statistics.Should().ContainSingle();
+        var dto = result.Statistics[0];
+        dto.Date.Should().Be(date);
+        dto.ImportCount.Should().Be(3);
+        dto.TotalItemCount.Should().Be(42);
+    }
 }
