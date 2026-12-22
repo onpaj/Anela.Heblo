@@ -284,6 +284,15 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(states, {"New": 1, "Opened": 1, "InTransit": 1, "Received": 1, "Stocked": 1})
         self.assertEqual(self.q('SELECT count(*) FROM "TransportBoxes" WHERE "Id" < 900000'), [(2,)])
 
+    def test_other_rows_in_the_fixture_id_range_are_never_deleted(self):
+        c = self.conn()
+        c.execute("INSERT INTO \"TransportBoxes\" (\"Id\", \"Code\", \"DefaultReceiveState\", \"State\") "
+                  "VALUES (900100, 'B900100', 'Stocked', 'Closed')")
+        c.close()
+        self.apply()
+        self.apply()
+        self.assertEqual(self.q('SELECT count(*) FROM "TransportBoxes" WHERE "Id" = 900100'), [(1,)])
+
     def test_missing_table_is_a_problem_and_nothing_is_written(self):
         c = self.conn()
         c.execute('DROP TABLE "Packages"')

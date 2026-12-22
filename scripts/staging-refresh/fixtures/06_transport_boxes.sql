@@ -4,9 +4,12 @@
 -- deleted and re-created; a state is "missing" when no NON-fixture box has it.
 -- The E2E doc names the states Created/Packed/Sent/Received/Stocked; the code enum is
 -- New/Opened/InTransit/Received/Stocked (TransportBoxState), which is what is stored.
-DELETE FROM "TransportBoxStateLogs" WHERE "Id" >= 900000;
-DELETE FROM "TransportBoxItems" WHERE "Id" >= 900000;
-DELETE FROM "TransportBoxes" WHERE "Id" >= 900000;
+-- Only rows of the fixture boxes (ids >= 900000 AND code FXTnnn) are removed, never any other row.
+DELETE FROM "TransportBoxStateLogs"
+ WHERE "TransportBoxId" IN (SELECT "Id" FROM "TransportBoxes" WHERE "Id" >= 900000 AND "Code" LIKE 'FXT%');
+DELETE FROM "TransportBoxItems"
+ WHERE "TransportBoxId" IN (SELECT "Id" FROM "TransportBoxes" WHERE "Id" >= 900000 AND "Code" LIKE 'FXT%');
+DELETE FROM "TransportBoxes" WHERE "Id" >= 900000 AND "Code" LIKE 'FXT%';
 
 INSERT INTO "TransportBoxes" ("Id", "Code", "ConcurrencyStamp", "CreationTime", "DefaultReceiveState", "LastStateChanged", "Location", "State")
 SELECT 900000 + s.n, 'FXT' || to_char(s.n, 'FM000'), md5('fixture-box-' || s.n), CURRENT_DATE::timestamp, 'Stocked', CURRENT_DATE::timestamp - make_interval(days => s.n),
@@ -18,10 +21,10 @@ INSERT INTO "TransportBoxItems" ("Id", "Amount", "DateAdded", "ExpirationDate", 
                                  "ProductName", "TransportBoxId", "UserAdded")
 SELECT b."Id", 10, CURRENT_DATE::timestamp - interval '1 day', CURRENT_DATE + 365, 'FXT-LOT-' || to_char(b."Id" - 900000, 'FM000'),
        'AKL001', 'Fixture item', b."Id", 'staging-fixtures'
-FROM "TransportBoxes" b WHERE b."Id" >= 900000;
+FROM "TransportBoxes" b WHERE b."Id" >= 900000 AND b."Code" LIKE 'FXT%';
 
 INSERT INTO "TransportBoxStateLogs" ("Id", "Description", "State", "StateDate", "TransportBoxId", "User")
 SELECT b."Id", 'Fixture state', CASE b."State" WHEN 'New' THEN 0 WHEN 'Opened' THEN 1 WHEN 'InTransit' THEN 2
                                                 WHEN 'Received' THEN 3 ELSE 5 END,
        CURRENT_DATE::timestamp - interval '1 day', b."Id", 'staging-fixtures'
-FROM "TransportBoxes" b WHERE b."Id" >= 900000;
+FROM "TransportBoxes" b WHERE b."Id" >= 900000 AND b."Code" LIKE 'FXT%';
