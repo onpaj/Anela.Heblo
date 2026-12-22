@@ -25,3 +25,6 @@ Running it against staging is IT-InfraAdmin work after Ondra's per-run approval;
 4. `test_fixtures.py` (pure content checks + DB tests with tables built from the EF snapshot: idempotency, row counts, rollback,
    missing table, transport box states) and `test_launcher.py` additions; add to the `checks` job.
 5. Docs: `staging-data-refresh.md`, `test-data-fixtures.md` (fixture ids), `e2e_test_data_requirements.md`.
+
+## Review notes
+- Thufir round 1-4 (head fc0a8851 .. 4922c078): fixture value checks tightened and shared with the rejection test; the MAS001001M note is printed in the dry run too; the transport box cleanup deletes only fixture boxes (id >= 900000 and code `FXT%`) with their items and state logs.
