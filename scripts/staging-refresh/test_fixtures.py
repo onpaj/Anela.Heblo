@@ -44,21 +44,47 @@ def all_sql():
     return {f.name: f.read_text(encoding="utf-8") for f in fixtures.fixture_files()}
 
 
-class FixtureContentTests(unittest.TestCase):
-    def test_only_fictitious_emails(self):
-        for name, sql in all_sql().items():
-            for email in re.findall(r"[\w.+-]+@[\w.-]+\.\w+", sql):
-                self.assertTrue(email.lower().endswith("@example.com"),
-                                f"{name}: non-example e-mail address in a fixture")
+PHONE_LIKE = re.compile(r"\+\d{6,}|\b\d{3}[ -]\d{3}[ -]\d{3}\b|(?<![\w-])\d{9,}(?!\w)")
 
-    def test_no_phone_numbers_urls_or_addresses(self):
+
+def strip_comments(sql):
+    return "\n".join(l.split("--")[0] for l in sql.splitlines())
+
+
+def non_example_emails(sql):
+    return [e for e in re.findall(r"[\w.+-]+@[\w.-]+\.\w+", sql) if not e.lower().endswith("@example.com")]
+
+
+def non_example_urls(sql):
+    bad = []
+    for url in re.findall(r"https?://[^\s'\"]+", sql):
+        host = (urlparse(url).hostname or "").lower()
+        if not (host == "example.com" or host.endswith(".example.com")):
+            bad.append(url)
+    return bad
+
+
+def phone_like(sql):
+    return PHONE_LIKE.findall(strip_comments(sql))
+
+
+class FixtureContentTests(unittest.TestCase):
+    def test_only_fictitious_emails_urls_and_numbers(self):
         for name, sql in all_sql().items():
-            body = "\n".join(l.split("--")[0] for l in sql.splitlines())
-            self.assertIsNone(re.search(r"\+\d{6,}|\b\d{3}[ -]\d{3}[ -]\d{3}\b|(?<![\w-])\d{9,}(?!\w)", body),
-                              f"{name}: phone-like number")
-            for url in re.findall(r"https?://[^\s'\"]+", body):
-                host = (urlparse(url).hostname or "").lower()
-                self.assertTrue(host == "example.com" or host.endswith(".example.com"), f"{name}: non-example URL")
+            body = strip_comments(sql)
+            self.assertEqual(non_example_emails(body), [], f"{name}: non-example e-mail address")
+            self.assertEqual(non_example_urls(body), [], f"{name}: non-example URL")
+            self.assertEqual(phone_like(body), [], f"{name}: phone-like number")
+
+    def test_checks_reject_real_looking_values(self):
+        self.assertEqual(non_example_emails("a@example.com.evil.org b@evil.org c@example.com"),
+                         ["a@example.com.evil.org", "b@evil.org"])
+        self.assertEqual(non_example_urls("https://example.com.evil.org/x http://evil.org/example.com/ "
+                                          "https://shop.example.com/ok"),
+                         ["https://example.com.evil.org/x", "http://evil.org/example.com/"])
+        for bad in ("'777123456'", "'+420777123456'", "'777 123 456'", "'777-123-456'"):
+            self.assertTrue(phone_like(bad), bad)
+        self.assertEqual(phone_like("('aaaaaaaa-0000-4000-8000-0000000000' || 1, 900001, 2026000 + n)"), [])
 
     def test_touched_tables_are_personal_or_transport_boxes(self):
         import yaml
@@ -76,14 +102,8 @@ class FixtureContentTests(unittest.TestCase):
 
     def test_dates_are_relative_to_the_run_date(self):
         for name, sql in all_sql().items():
-            body = "\n".join(l.split("--")[0] for l in sql.splitlines())
+            body = strip_comments(sql)
             self.assertIsNone(re.search(r"'(19|20)\d\d-\d\d-\d\d", body), f"{name}: hard-coded date")
-
-    def test_checks_reject_real_looking_values(self):
-        self.assertFalse("a@example.com.evil.org".endswith("@example.com"))
-        pattern = r"\+\d{6,}|\b\d{3}[ -]\d{3}[ -]\d{3}\b|(?<![\w-])\d{9,}(?!\w)"
-        self.assertIsNotNone(re.search(pattern, "VALUES ('777123456')"))
-        self.assertIsNone(re.search(pattern, "VALUES ('aaaaaaaa-0000-4000-8000-0000000000' || 1, 900001)"))
 
     def test_touched_tables_parser(self):
         sql = 'DELETE FROM "A";\nINSERT INTO "B" (x) SELECT 1;\n  DELETE FROM "A" WHERE 1=1;'
