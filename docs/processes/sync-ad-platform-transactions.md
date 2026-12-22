@@ -128,6 +128,7 @@ every other non-2xx fails the run. Google relies on the SDK's own behaviour; the
 - Google sunset Ads API developer tokens on 2026-09-09 (access now follows the OAuth client's Cloud project); `GoogleAds:DeveloperToken` is no longer an access gate — Google Ads API docs — 2026-10-07.
 
 ## Known quirks
+- A half-configured `GoogleAds:*` set (some credentials real, others blank/placeholder) logs `[GoogleAds] Google Ads is partly configured …` to stderr at startup and, once the host is built, as a `Warning` trace (category `Anela.Heblo.Startup`, properties `Source`=`GoogleAds`, `Message`) in Application Insights; the read source and executor then stay unregistered.
 - **Dead data.** Nothing reads the table (no query, endpoint, page or MCP tool references
   `ImportedMarketingTransactions` outside this module). Do not build new features on it — memory
   note 2026-09-16.
