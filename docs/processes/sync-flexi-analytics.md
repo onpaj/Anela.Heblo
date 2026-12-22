@@ -123,7 +123,7 @@ local rows, above `MaxFlexiToLocalRatio` (5) times the local count; checked afte
 is not read (`FAILED_GUARD`, needs a human); the re-read does not return every missing row (`FAILED`). A row whose accounting date moved to
 another month is deleted/updated when the old/new month is reconciled; both are inside the weekly full pass.
 After any `REPAIRED` month the four materialized views are refreshed (once per run). The job throws if any
-month ended `FAILED*` or its budget expired, so Hangfire shows it Failed; another writer holding the lock is
+month ended `FAILED*` or on the hard `RequestTimeoutSeconds` stop, so Hangfire shows it Failed; a spent `RunBudgetSeconds` or the `MaxMonthsPerRun` cap only defers the remaining months (the run still succeeds, the deferred count is logged); another writer holding the lock is
 only a warning (the next run retries).
 
 **Concurrency**: every writer of `ledger_entry` (`SyncAsync`, `BackfillAsync`, the reconcile) takes the same

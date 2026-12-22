@@ -29,7 +29,7 @@
 6. Views refreshed after any month that changed rows (`REPAIRED`), once at the end of the run, by the existing
    `FlexiAnalyticsSyncService.RefreshReadModelsAsync`, made public and exposed on `IFlexiAnalyticsSyncService` (behaviour
    unchanged; no separate refresher type).
-7. Job fails (rethrows) when any month ended `FAILED` / `FAILED_GUARD` or the run budget expired, so Hangfire shows it.
+7. Job fails (rethrows) when any month ended `FAILED` / `FAILED_GUARD` or on the hard `RequestTimeoutSeconds` stop, so Hangfire shows it; a spent `RunBudgetSeconds` or the `MaxMonthsPerRun` cap only defers months (run still succeeds, deferred count logged).
 8. Migration `AddLedgerMonthCheck` in `AnalyticsDbContext`; applied manually like all migrations (project fact).
 
 ## Tasks
