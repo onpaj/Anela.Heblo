@@ -31,7 +31,7 @@ export const UNREGISTERED_GROUP = 'Unregistered' as const;
 
 export type RecurringJobGroupKey = RecurringJobCategory | typeof UNREGISTERED_GROUP;
 
-export const UNREGISTERED_GROUP_LABEL = 'Neaktivní v tomto prostředí';
+const UNREGISTERED_GROUP_LABEL = 'Neaktivní v tomto prostředí';
 
 export const UNREGISTERED_JOB_HINT =
   'Úloha není v tomto prostředí registrována (adaptér není nakonfigurován nebo byla úloha odstraněna z kódu).';
