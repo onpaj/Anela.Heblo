@@ -30,7 +30,7 @@ public class MarketingActionRepositoryGetPagedTests : IDisposable
         await SeedActionAsync(deleted: true);
 
         var result = await _repository.GetPagedAsync(
-            new MarketingActionQueryCriteria { IncludeDeleted = true });
+            includeDeleted: true);
 
         result.TotalCount.Should().Be(2);
         result.Items.Should().HaveCount(2);
@@ -43,7 +43,7 @@ public class MarketingActionRepositoryGetPagedTests : IDisposable
         await SeedActionAsync(deleted: true);
 
         var result = await _repository.GetPagedAsync(
-            new MarketingActionQueryCriteria { IncludeDeleted = false });
+            includeDeleted: false);
 
         result.TotalCount.Should().Be(1);
         result.Items.Should().ContainSingle(x => !x.IsDeleted);

@@ -15,7 +15,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/Marketing/Contracts/ImportFromOutlookRequest.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Microsoft365/OutlookCalendarSyncService.cs
   - backend/src/Anela.Heblo.Persistence/Marketing/MarketingActionRepository.cs
-verified_at: "5e993f9e2"
+verified_at: "84e75d593"
 related:
   - feed-marketing-action-to-outlook
 ---

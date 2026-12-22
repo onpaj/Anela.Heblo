@@ -9,7 +9,16 @@ namespace Anela.Heblo.Domain.Features.Marketing
     public interface IMarketingActionRepository : IRepository<MarketingAction, int>
     {
         Task<PagedResult<MarketingAction>> GetPagedAsync(
-            MarketingActionQueryCriteria criteria,
+            int page = 1,
+            int pageSize = 20,
+            string? searchTerm = null,
+            MarketingActionType? actionType = null,
+            DateTime? startDateFrom = null,
+            DateTime? startDateTo = null,
+            DateTime? endDateFrom = null,
+            DateTime? endDateTo = null,
+            string? productCodePrefix = null,
+            bool includeDeleted = false,
             CancellationToken cancellationToken = default);
 
         Task<List<MarketingAction>> GetForCalendarAsync(

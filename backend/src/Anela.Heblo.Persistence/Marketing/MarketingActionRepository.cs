@@ -25,7 +25,16 @@ namespace Anela.Heblo.Persistence.Marketing
         }
 
         public async Task<PagedResult<MarketingAction>> GetPagedAsync(
-            MarketingActionQueryCriteria criteria,
+            int page = 1,
+            int pageSize = 20,
+            string? searchTerm = null,
+            MarketingActionType? actionType = null,
+            DateTime? startDateFrom = null,
+            DateTime? startDateTo = null,
+            DateTime? endDateFrom = null,
+            DateTime? endDateTo = null,
+            string? productCodePrefix = null,
+            bool includeDeleted = false,
             CancellationToken cancellationToken = default)
         {
             var query = Context.Set<MarketingAction>()
@@ -33,7 +42,7 @@ namespace Anela.Heblo.Persistence.Marketing
                 .Include(x => x.FolderLinks)
                 .AsQueryable();
 
-            if (criteria.IncludeDeleted)
+            if (includeDeleted)
             {
                 query = query.IgnoreQueryFilters();
             }
@@ -43,45 +52,45 @@ namespace Anela.Heblo.Persistence.Marketing
             }
 
             // Text search
-            if (!string.IsNullOrWhiteSpace(criteria.SearchTerm))
+            if (!string.IsNullOrWhiteSpace(searchTerm))
             {
-                var searchTerm = criteria.SearchTerm.Trim().ToLower();
+                var term = searchTerm.Trim().ToLower();
                 query = query.Where(x =>
-                    x.Title.ToLower().Contains(searchTerm) ||
-                    (x.Description != null && x.Description.ToLower().Contains(searchTerm)));
+                    x.Title.ToLower().Contains(term) ||
+                    (x.Description != null && x.Description.ToLower().Contains(term)));
             }
 
             // Action type filter
-            if (criteria.ActionType.HasValue)
+            if (actionType.HasValue)
             {
-                query = query.Where(x => x.ActionType == criteria.ActionType.Value);
+                query = query.Where(x => x.ActionType == actionType.Value);
             }
 
             // Date range filters
-            if (criteria.StartDateFrom.HasValue)
+            if (startDateFrom.HasValue)
             {
-                query = query.Where(x => x.StartDate >= criteria.StartDateFrom.Value);
+                query = query.Where(x => x.StartDate >= startDateFrom.Value);
             }
 
-            if (criteria.StartDateTo.HasValue)
+            if (startDateTo.HasValue)
             {
-                query = query.Where(x => x.StartDate <= criteria.StartDateTo.Value);
+                query = query.Where(x => x.StartDate <= startDateTo.Value);
             }
 
-            if (criteria.EndDateFrom.HasValue)
+            if (endDateFrom.HasValue)
             {
-                query = query.Where(x => x.EndDate.HasValue && x.EndDate >= criteria.EndDateFrom.Value);
+                query = query.Where(x => x.EndDate.HasValue && x.EndDate >= endDateFrom.Value);
             }
 
-            if (criteria.EndDateTo.HasValue)
+            if (endDateTo.HasValue)
             {
-                query = query.Where(x => x.EndDate.HasValue && x.EndDate <= criteria.EndDateTo.Value);
+                query = query.Where(x => x.EndDate.HasValue && x.EndDate <= endDateTo.Value);
             }
 
             // Product code prefix filter
-            if (!string.IsNullOrWhiteSpace(criteria.ProductCodePrefix))
+            if (!string.IsNullOrWhiteSpace(productCodePrefix))
             {
-                var prefix = criteria.ProductCodePrefix.Trim();
+                var prefix = productCodePrefix.Trim();
                 query = query.Where(x => x.ProductAssociations
                     .Any(pa => prefix.StartsWith(pa.ProductCodePrefix)));
             }
@@ -93,16 +102,16 @@ namespace Anela.Heblo.Persistence.Marketing
             var totalCount = await query.CountAsync(cancellationToken);
 
             var items = await query
-                .Skip((criteria.PageNumber - 1) * criteria.PageSize)
-                .Take(criteria.PageSize)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync(cancellationToken);
 
             return new PagedResult<MarketingAction>
             {
                 Items = items,
                 TotalCount = totalCount,
-                PageNumber = criteria.PageNumber,
-                PageSize = criteria.PageSize
+                PageNumber = page,
+                PageSize = pageSize
             };
         }
 
