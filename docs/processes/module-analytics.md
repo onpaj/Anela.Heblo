@@ -4,7 +4,7 @@ kind: module
 module: analytics
 summary: Anela's reporting layer — nightly raw mirrors of the Flexi ledger, Shoptet orders and GA4 traffic for Metabase, plus the in-app margin analysis and import-health statistics.
 owns: []
-verified_at: "5e993f9e2"
+verified_at: "d5389d9d3"
 related: [sync-flexi-analytics, sync-shoptet-orders, sync-ga4-aggregates, calc-product-margin-summary, calc-import-statistics, calc-margins]
 ---
 
@@ -96,7 +96,7 @@ migrations and view SQL are applied by hand.
   (jobs `daily-invoice-import-czk` / `-eur`).
 - Reads from **Bank**: the `BankStatements` written by the bank statement import.
 - Uses the shared **Shoptet** API settings (`Shoptet:BaseUrl` and `Shoptet:ApiToken`).
-- **Consumers**: Metabase only. No other Heblo module reads these schemas.
+- **Consumers**: Metabase reads the month-grain views. FinancialOverview also reads `flexi_raw.ledger_entry` directly for completed months through `ILedgerMonthlyTotalsReader` (see `calc-financial-overview`).
 
 ## Known quirks
 - **All three syncs are inert until their secret exists.** Each registers its job only when its
