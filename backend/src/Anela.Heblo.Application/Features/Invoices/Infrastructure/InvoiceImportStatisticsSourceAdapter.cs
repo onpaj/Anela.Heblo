@@ -12,12 +12,23 @@ internal sealed class InvoiceImportStatisticsSourceAdapter : IInvoiceImportStati
         _repository = repository;
     }
 
-    public Task<IReadOnlyList<DailyInvoiceCount>> GetDailyCountsAsync(
+    public async Task<IReadOnlyList<DailyInvoiceCount>> GetDailyCountsAsync(
         DateTime startDate,
         DateTime endDate,
         ImportDateType dateType,
         CancellationToken cancellationToken = default)
     {
-        return _repository.GetDailyCountsAsync(startDate, endDate, dateType, cancellationToken);
+        var repositoryDateType = dateType switch
+        {
+            ImportDateType.InvoiceDate => InvoiceCountDateType.InvoiceDate,
+            ImportDateType.LastSyncTime => InvoiceCountDateType.LastSyncTime,
+            _ => throw new ArgumentOutOfRangeException(nameof(dateType), dateType, null)
+        };
+
+        var counts = await _repository.GetDailyCountsAsync(startDate, endDate, repositoryDateType, cancellationToken);
+
+        return counts
+            .Select(c => new DailyInvoiceCount { Date = c.Date, Count = c.Count })
+            .ToList();
     }
 }

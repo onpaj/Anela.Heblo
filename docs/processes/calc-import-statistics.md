@@ -10,7 +10,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/Analytics/InvoiceImportOptions.cs
   - backend/src/Anela.Heblo.Application/Features/Invoices/Infrastructure/InvoiceImportStatisticsSourceAdapter.cs
   - backend/src/Anela.Heblo.Application/Features/Bank/Infrastructure/BankStatementStatisticsSourceAdapter.cs
-verified_at: "5e993f9e2"
+verified_at: "6e0eb7e55"
 related: []
 ---
 
