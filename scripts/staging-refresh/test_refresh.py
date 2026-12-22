@@ -156,6 +156,41 @@ class HelperTests(unittest.TestCase):
 PG = {k: os.environ.get("PG_TEST_" + k.upper()) for k in ("host", "port", "user", "password")}
 
 
+class FkIntoCopyTests(unittest.TestCase):
+    CLS = {"copy": ["Rules", "Other"], "personal": ["Hist"], "staging_owned": ["Own"], "ignore": ["Ign"],
+           "rules": {}}
+    PLAN = {"Rules": None, "Other": None}
+
+    def split(self, edges):
+        return refresh.split_fk_into_copy(edges, self.PLAN, self.CLS)
+
+    def test_personal_child_is_truncated_not_blocking(self):
+        personal, blockers = self.split([("Hist", "Rules")])
+        self.assertEqual(personal, {"Hist": ["Rules"]})
+        self.assertEqual(blockers, [])
+
+    def test_staging_owned_ignore_and_unclassified_still_fail(self):
+        for child in ("Own", "Ign", "Unknown"):
+            personal, blockers = self.split([(child, "Rules")])
+            self.assertEqual(personal, {})
+            self.assertEqual(blockers, [(child, "Rules")])
+
+    def test_table_referencing_truncated_personal_table_fails(self):
+        for child in ("Own", "Ign", "Unknown"):
+            personal, blockers = self.split([("Hist", "Rules"), (child, "Hist")])
+            self.assertEqual(personal, {"Hist": ["Rules"]})
+            self.assertEqual(blockers, [(child, "Hist")])
+
+    def test_blocker_messages_name_the_parent_kind_and_list_all(self):
+        personal, blockers = self.split([("Hist", "Rules"), ("Own", "Rules"), ("Ign", "Hist")])
+        msg = refresh.describe_blockers(blockers, personal)
+        self.assertIn("table Own references copy table Rules", msg)
+        self.assertIn("table Ign references truncated personal table Hist", msg)
+
+    def test_copy_child_and_unplanned_parent_ignored(self):
+        self.assertEqual(self.split([("Other", "Rules"), ("Own", "Elsewhere")]), ({}, []))
+
+
 @unittest.skipUnless(all(PG.values()), "PG_TEST_* not set")
 class DatabaseTests(unittest.TestCase):
     CLS = {"copy": ["Parent", "Child"], "personal": ["Pers"], "staging_owned": ["AppUsers"], "ignore": [],
@@ -214,6 +249,30 @@ class DatabaseTests(unittest.TestCase):
         # sequence reset: next insert must not collide
         self.q('INSERT INTO "Parent"(n, "CreatedBy") VALUES (\'next\', \'\') RETURNING id')
         self.assertFalse(any("prod-secret" in l or "p1" in l for l in logs))
+
+    def _add_fk_table(self, group):
+        for db in ("Heblo_V3", "Heblo_TST"):
+            c = self.conn(db)
+            c.execute('CREATE TABLE "Hist"(id serial PRIMARY KEY, pid int REFERENCES "Parent"(id))')
+            c.close()
+        c = self.conn("Heblo_V3"); c.execute('INSERT INTO "Hist"(pid) VALUES (1)'); c.close()
+        c = self.conn("Heblo_TST"); c.execute('INSERT INTO "Hist"(pid) VALUES (1)'); c.close()
+        return {**self.CLS, group: self.CLS[group] + ["Hist"]}
+
+    def test_personal_fk_table_is_truncated_not_copied(self):
+        cls = self._add_fk_table("personal")
+        failures, logs = self.run_refresh(True, cls)
+        self.assertEqual(failures, [])
+        self.assertTrue(any("Hist: truncated, not copied (FK to copy table Parent)" in l for l in logs))
+        self.run_refresh(False, cls)
+        self.assertEqual(self.q('SELECT count(*) FROM "Hist"'), [(0,)])
+        self.assertEqual(self.q('SELECT count(*) FROM "Parent"'), [(50,)])
+
+    def test_staging_owned_fk_table_still_fails(self):
+        cls = self._add_fk_table("staging_owned")
+        with self.assertRaises(refresh.RefreshError):
+            self.run_refresh(False, cls)
+        self.assertEqual(self.q('SELECT count(*) FROM "Hist"'), [(1,)])
 
     def test_unknown_table_fails_before_write(self):
         c = self.conn("Heblo_V3"); c.execute('CREATE TABLE "Surprise"(id int)'); c.close()
