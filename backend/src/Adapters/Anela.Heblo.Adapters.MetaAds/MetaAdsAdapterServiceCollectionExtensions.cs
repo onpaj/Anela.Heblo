@@ -11,7 +11,17 @@ public static class MetaAdsAdapterServiceCollectionExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.Configure<MetaAdsSettings>(configuration.GetSection(MetaAdsSettings.ConfigurationKey));
+        var section = configuration.GetSection(MetaAdsSettings.ConfigurationKey);
+        var settings = section.Get<MetaAdsSettings>() ?? new MetaAdsSettings();
+        if (!settings.IsConfigured())
+        {
+            Console.Error.WriteLine(
+                "[MetaAds] Meta Ads adapter not configured (MetaAds:AccountId / MetaAds:AccessToken missing or placeholder); " +
+                "the invoice transaction source and import job are not registered.");
+            return services;
+        }
+
+        services.Configure<MetaAdsSettings>(section);
         services.AddHttpClient<MetaAdsTransactionSource>();
         services.AddScoped<IMarketingTransactionSource>(sp =>
             sp.GetRequiredService<MetaAdsTransactionSource>());

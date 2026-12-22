@@ -9,7 +9,7 @@ owns:
   - backend/src/Anela.Heblo.Persistence/Features/MarketingInvoices/**
   - backend/src/Adapters/Anela.Heblo.Adapters.GoogleAds/**
   - backend/src/Adapters/Anela.Heblo.Adapters.MetaAds/**
-verified_at: "a4c5231e8"
+verified_at: "3fdefd701"
 related: []
 ---
 
@@ -42,8 +42,10 @@ Europe/Prague, `DefaultIsEnabled = true` (only seeds the first DB row — the ad
 - Each job first asks `IRecurringJobStatusChecker.IsJobEnabledAsync(jobName)`; when the job is
   disabled in `RecurringJobConfigurations` it logs "disabled. Skipping execution." and returns —
   Hangfire still records the run as **Succeeded**. (Missing config row or a DB error → the job runs.)
-- No config gate: both adapters are registered unconditionally in `Program.cs`
-  (`AddMetaAdsAdapter`, `AddGoogleAdsAdapter`), whether or not credentials exist.
+- Config gate: `AddMetaAdsAdapter` / `AddGoogleAdsAdapter` (called from `Program.cs`) register the
+  source and job only when `MetaAdsSettings.IsConfigured()` (AccountId + AccessToken) /
+  `GoogleAdsSettings.IsConfigured()` (DeveloperToken + CustomerId) is true; blanks and placeholders
+  count as not configured (`AdSettingsGuard`). Otherwise a startup warning is written and nothing is registered.
 - Exceptions are rethrown, and the job classes have no `[AutomaticRetry]` override, so Hangfire's
   default retry policy (10 attempts with back-off) applies to a failed run.
 - Can be triggered by hand from the Recurring Jobs admin page. There is no other entry point.
@@ -124,7 +126,7 @@ every other non-2xx fails the run. Google relies on the SDK's own behaviour; the
 - Meta, Google and S-klik ad spend in the Flexi general ledger (`v_ad_spend_monthly`) matches the
   Marketing Performance figures for Meta and Google to the haléř (S-klik does not) — agent memory
   `gotcha_sklik_ad_cost_negative_in_heblo` — 2026-09 (cross-check of 2026-01..2026-09).
-- No `GoogleAds*` secrets existed in `kv-heblo-stg` or `kv-heblo-prod`, and no `GoogleAds*` App Settings on `heblo` / `heblo-test`, until 2026-10-07, so the Google billing job could never authenticate. On 2026-10-07 `GoogleAds--CustomerId`, `--OAuth2ClientId`, `--OAuth2ClientSecret`, `--OAuth2RefreshToken` and `--HebloUserEmail` were set in both vaults (for the MarketingAds read source); `GoogleAds--DeveloperToken` is still absent. The job returns early while disabled (it is disabled in prod); once enabled it has no is-configured gate and a failure in the V18 call is logged and rethrown. How the V18 path behaves with the new secrets and an empty developer token is unverified — code read of `GoogleAdsInvoiceImportJob` / `SdkAccountBudgetFetcher`, Google Ads access spike (`docs/integrations/google-ads-api.md` §10–11) — 2026-10-07.
+- No `GoogleAds*` secrets existed in `kv-heblo-stg` or `kv-heblo-prod`, and no `GoogleAds*` App Settings on `heblo` / `heblo-test`, until 2026-10-07, so the Google billing job could never authenticate. On 2026-10-07 `GoogleAds--CustomerId`, `--OAuth2ClientId`, `--OAuth2ClientSecret`, `--OAuth2RefreshToken` and `--HebloUserEmail` were set in both vaults (for the MarketingAds read source); `GoogleAds--DeveloperToken` is still absent. The job returns early while disabled (it is disabled in prod); once enabled it is registered only when DeveloperToken and CustomerId are real, and a failure in the V18 call is logged and rethrown. How the V18 path behaves with the new secrets and an empty developer token is unverified — code read of `GoogleAdsInvoiceImportJob` / `SdkAccountBudgetFetcher`, Google Ads access spike (`docs/integrations/google-ads-api.md` §10–11) — 2026-10-07.
 - Google sunset Ads API developer tokens on 2026-09-09 (access now follows the OAuth client's Cloud project); `GoogleAds:DeveloperToken` is no longer an access gate — Google Ads API docs — 2026-10-07.
 
 ## Known quirks
@@ -143,9 +145,8 @@ every other non-2xx fails the run. Google relies on the SDK's own behaviour; the
 - **Google Ads API version pinned to v18** (`Services.V18.GoogleAdsService`). V18 is sunset, and SDK 21.1.0 contains nothing newer than V18, so the Google billing import cannot work without rewriting the fetcher. The MarketingAds backbone (`sync-google-ads-campaign-data`) uses REST v25 instead and does not touch this path.
 - **Meta amount scale is assumed.** `amount / 100` presumes minor currency units; not verified
   against a real response in the repo (tests use synthetic data).
-- **Enabling it without secrets fails loudly.** With placeholders (`act_XXXXXXXXX`, empty token)
-  the Meta call gets a 4xx → `HttpRequestException` → the run fails and Hangfire retries it ~10
-  times. The placeholders are non-blank, so no "is configured" check would catch them either.
+- **Without real secrets the adapter is not registered** (placeholders such as `act_XXXXXXXXX` or an
+  empty token count as not configured), so the job cannot be enabled and cannot start a Hangfire retry loop.
 - **Historical currency backfill.** Migration `20260525152436_AddCurrencyDescriptionRawDataToImportedMarketingTransactions`
   set `Currency = 'CZK'` on all pre-existing rows; irrelevant while the table is empty.
 - **One query per row** for the dedup check (N+1) — harmless at these volumes.

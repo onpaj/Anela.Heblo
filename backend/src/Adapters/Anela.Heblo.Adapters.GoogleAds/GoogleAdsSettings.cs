@@ -1,3 +1,5 @@
+using Anela.Heblo.Application.Features.MarketingAds.Contracts;
+
 namespace Anela.Heblo.Adapters.GoogleAds;
 
 public class GoogleAdsSettings
@@ -41,4 +43,11 @@ public class GoogleAdsSettings
     /// Staging and production point at the same live account, so only production may write.
     /// </summary>
     public bool ValidateOnly { get; set; } = true;
+
+    /// <summary>
+    /// True when the settings required by the invoice import are real values (not blank, not an
+    /// appsettings.json placeholder such as "XXX-XXX-XXXX" or "-- stored in secrets.json --").
+    /// See <see cref="AdSettingsGuard"/>.
+    /// </summary>
+    public bool IsConfigured() => AdSettingsGuard.IsConfigured(DeveloperToken, CustomerId);
 }
