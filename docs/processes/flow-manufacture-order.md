@@ -30,7 +30,7 @@ owns:
   - backend/src/Anela.Heblo.API/Controllers/ManufactureOrderController.cs
   - backend/src/Anela.Heblo.API/Controllers/ManufactureSettingsController.cs
   - backend/src/Anela.Heblo.API/MCP/Tools/ManufactureOrderMcpTools.cs
-verified_at: "9053a6343"
+verified_at: "bd6223bd4"
 related:
   - feed-manufacture-to-flexi
   - flow-manufactured-inventory

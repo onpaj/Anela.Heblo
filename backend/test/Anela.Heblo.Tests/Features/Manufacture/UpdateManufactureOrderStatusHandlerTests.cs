@@ -419,6 +419,41 @@ public class UpdateManufactureOrderStatusHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenBothErpOrderCodesProvided_StampsEachInItsOwnField()
+    {
+        var request = new UpdateManufactureOrderStatusRequest
+        {
+            Id = ValidOrderId,
+            NewState = ManufactureOrderState.SemiProductManufactured,
+            SemiProductOrderCode = "OBJ-SEMI-1",
+            ProductOrderCode = "OBJ-PROD-2",
+        };
+
+        var existingOrder = CreateOrderInState(ManufactureOrderState.Planned);
+        ManufactureOrder? updatedOrder = null;
+
+        _repositoryMock
+            .Setup(x => x.GetOrderByIdAsync(ValidOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingOrder);
+
+        _repositoryMock
+            .Setup(x => x.UpdateOrderAsync(It.IsAny<ManufactureOrder>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ManufactureOrder order, CancellationToken ct) =>
+            {
+                updatedOrder = order;
+                return order;
+            });
+
+        var result = await _handler.Handle(request, CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        updatedOrder!.ErpOrderNumberSemiproduct.Should().Be("OBJ-SEMI-1");
+        updatedOrder.ErpOrderNumberSemiproductDate.Should().NotBeNull();
+        updatedOrder.ErpOrderNumberProduct.Should().Be("OBJ-PROD-2");
+        updatedOrder.ErpOrderNumberProductDate.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Handle_WhenPhaseAFlexiDocCodesProvided_PersistsThem()
     {
         var request = new UpdateManufactureOrderStatusRequest
