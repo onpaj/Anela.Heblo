@@ -36,7 +36,7 @@ It is a read-only view over Flexi accounting. It owns no data and writes nothing
   change from Flexi stock-to-date; BackgroundRefresh task
   `IFinancialAnalysisService.RefreshFinancialDataAsync` (every 4 h) warms an in-memory cache of
   completed months. Completed months are computed from the synced ledger table `flexi_raw.ledger_entry`
-  (up to one night behind Flexi); the current month and months missing from the sync are read live.
+  (up to one night behind Flexi); the current month, months missing from the sync and untrusted (unreconciled or stale) months are read live.
 
 No plain CRUD actions — the module has no editable data.
 
@@ -50,7 +50,7 @@ No tables. In-process `IMemoryCache` only (24 h expiry, lost on restart):
 - **Synced ledger** (`flexi_raw.ledger_entry`, `sync-flexi-analytics`), read only: source of completed months.
 - **Flexi (ABRA FlexiBee)**, read only:
   - `ucetni-denik` (general ledger) via `ILedgerService` — rows with debit or credit account
-    starting `5` or `6`; only for the current month and sync gaps.
+    starting `5` or `6`; only for the current month, sync gaps and untrusted (unreconciled or stale) months.
   - `stav-skladu-k-datu` (stock to date) via `IErpStockClient` — warehouses 5 MATERIAL,
     20 POLOTOVARY, 4 ZBOZI.
   - `stredisko` (cost centres) via `IDepartmentClient` — for the filter list (UserManagement).
@@ -63,7 +63,8 @@ No tables. In-process `IMemoryCache` only (24 h expiry, lost on restart):
 - **UserManagement** — department list for the filter.
 - **Analytics database** (`AnalyticsDatabase:ConnectionString`, `sync-flexi-analytics`) — completed months are read
   from `flexi_raw.ledger_entry` via `ILedgerMonthlyTotalsReader` (read-only queries, up to one night of lag behind
-  Flexi). Without this connection string every month is read live from Flexi.
+  Flexi) and their reconciliation result from `flexi_raw.ledger_month_check`. Without this connection string every
+  month is read live from Flexi.
 - Nothing in Heblo reads from this module. Metabase reads the same synced ledger through its views
   (`sync-flexi-analytics`).
 
@@ -73,7 +74,8 @@ No tables. In-process `IMemoryCache` only (24 h expiry, lost on restart):
   movement that Flexi already books to 501/58x (e.g. the August 2026 label stocktake). Details in `calc-financial-overview`.
 - The default Buvol exclusion forces the real-time path (the BackgroundRefresh cache is used only without a
   cost-centre filter), but only the current month, sync-gap months and the stock-to-date calls go live to Flexi;
-  completed months come from `flexi_raw.ledger_entry`.
+  completed months come from `flexi_raw.ledger_entry`, but only when the month's latest `ledger_month_check` is
+  `OK`/`REPAIRED` and at most `TrustedCheckMaxAgeDays` (default 8) old; otherwise it is read live and a warning is logged.
 - Flexi stock-to-date failures are read as value 0, producing fake swings in the stock change.
 - Month boundaries use UTC, not Prague time.
 

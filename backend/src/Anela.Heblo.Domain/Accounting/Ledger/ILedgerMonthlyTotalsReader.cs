@@ -24,6 +24,31 @@ public interface ILedgerMonthlyTotalsReader
     /// once this is at or after the start of the next month.
     /// </summary>
     Task<DateTimeOffset?> GetSyncedUpToAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Result of the latest reconciliation of each accounting month in <paramref name="from"/>..<paramref name="to"/>
+    /// (inclusive) against FlexiBee. Months that were never checked are not returned. Throws when the check table
+    /// cannot be read; callers decide how to degrade.
+    /// </summary>
+    Task<IReadOnlyList<LedgerMonthCheckResult>> GetMonthChecksAsync(
+        DateOnly from,
+        DateOnly to,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>Latest reconciliation result of one accounting month of the synced ledger.</summary>
+public class LedgerMonthCheckResult
+{
+    /// <summary>The month matched FlexiBee already.</summary>
+    public const string StatusOk = "OK";
+
+    /// <summary>The month differed from FlexiBee and was repaired.</summary>
+    public const string StatusRepaired = "REPAIRED";
+
+    /// <summary>First day of the checked month.</summary>
+    public DateOnly Month { get; set; }
+    public string Status { get; set; } = "";
+    public DateTimeOffset CheckedAt { get; set; }
 }
 
 public class LedgerDailyTotals

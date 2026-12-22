@@ -97,7 +97,7 @@ migrations and view SQL are applied by hand.
   (jobs `daily-invoice-import-czk` / `-eur`).
 - Reads from **Bank**: the `BankStatements` written by the bank statement import.
 - Uses the shared **Shoptet** API settings (`Shoptet:BaseUrl` and `Shoptet:ApiToken`).
-- **Consumers**: Metabase reads the month-grain views. FinancialOverview also reads `flexi_raw.ledger_entry` directly for completed months through `ILedgerMonthlyTotalsReader` (see `calc-financial-overview`).
+- **Consumers**: Metabase reads the month-grain views. FinancialOverview also reads `flexi_raw.ledger_entry` directly for completed months through `ILedgerMonthlyTotalsReader`, and trusts a month only while its latest `ledger_month_check` is fresh `OK`/`REPAIRED`, otherwise it reads that month live (see "Trusted month" in `calc-financial-overview`).
 
 ## Known quirks
 - **All three syncs are inert until their secret exists.** Each registers its job only when its
