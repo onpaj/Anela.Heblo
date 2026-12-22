@@ -20,7 +20,7 @@ Answers questions such as "what did we spend per month / per cost centre / per a
 "marketing spend by category and supplier", "ad spend per channel (Meta, Google, S-klik)".
 Metabase reads `Heblo_V3` as role `metabase_ro`, which can see only four materialized views:
 `v_cost_monthly_total`, `v_cost_monthly_by_account`, `v_marketing_spend_monthly`,
-`v_ad_spend_monthly`. Heblo's FinancialOverview reads **completed months** of the ledger from `ledger_entry` (`calc-financial-overview`, #4768), so its figures lag Flexi by up to one night. Heblo's own margin calculation does **not** read this data; it queries
+`v_ad_spend_monthly`. Heblo's FinancialOverview reads **completed months** of the ledger from `ledger_entry` (`calc-financial-overview`, #4768) when their latest `ledger_month_check` is fresh and `OK`/`REPAIRED` (#4771; otherwise live), so its figures lag Flexi by up to one night. Heblo's own margin calculation does **not** read this data; it queries
 FlexiBee live (see `calc-margins`).
 
 ## Trigger
@@ -112,8 +112,9 @@ Per month (`datUcto` within the month), `ReconcileMonthAsync`:
    `FAILED`) → `REPAIRED`.
 4. Writes one row to `flexi_raw.ledger_month_check` (`month` PK = first day, `checked_at`, `status`
    `OK|REPAIRED|FAILED|FAILED_GUARD`, `flexi_rows`, `local_rows_before/after`, `rows_deleted`,
-   `rows_inserted`, `error_message` ≤ 2000 chars). FinancialOverview may later use it to tell good months
-   from suspect ones. `sync_state.watermark` is not touched.
+   `rows_inserted`, `error_message` ≤ 2000 chars). FinancialOverview (#4771) reads the latest check per completed month: a month with no check, a
+   `FAILED`/`FAILED_GUARD` check or a check older than `FinancialAnalysisOptions:TrustedCheckMaxAgeDays` (default 8) is read live from
+   FlexiBee, so a stopped reconcile job slows the page (see "Trusted month" in `calc-financial-overview`). `sync_state.watermark` is not touched.
 
 Guards — nothing is deleted or changed and the status is recorded when: the ID read fails, the ID list is
 empty/shorter/longer than `@rowCount` or has duplicates (`FAILED`); FlexiBee reports 0 rows but local has
