@@ -156,7 +156,6 @@ class HelperTests(unittest.TestCase):
 PG = {k: os.environ.get("PG_TEST_" + k.upper()) for k in ("host", "port", "user", "password")}
 
 
-@unittest.skipUnless(all(PG.values()), "PG_TEST_* not set")
 class FkIntoCopyTests(unittest.TestCase):
     CLS = {"copy": ["Rules", "Other"], "personal": ["Hist"], "staging_owned": ["Own"], "ignore": ["Ign"],
            "rules": {}}
