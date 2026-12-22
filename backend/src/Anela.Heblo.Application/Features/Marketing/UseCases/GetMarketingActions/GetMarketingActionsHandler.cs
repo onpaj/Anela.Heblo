@@ -22,17 +22,17 @@ namespace Anela.Heblo.Application.Features.Marketing.UseCases.GetMarketingAction
             CancellationToken cancellationToken)
         {
             var result = await _repository.GetPagedAsync(
-                request.PageNumber,
-                request.PageSize,
-                request.SearchTerm,
-                request.ActionType,
-                request.StartDateFrom,
-                request.StartDateTo,
-                request.EndDateFrom,
-                request.EndDateTo,
-                request.ProductCodePrefix,
-                request.IncludeDeleted,
-                cancellationToken);
+                page: request.PageNumber,
+                pageSize: request.PageSize,
+                searchTerm: request.SearchTerm,
+                actionType: request.ActionType,
+                startDateFrom: request.StartDateFrom,
+                startDateTo: request.StartDateTo,
+                endDateFrom: request.EndDateFrom,
+                endDateTo: request.EndDateTo,
+                productCodePrefix: request.ProductCodePrefix,
+                includeDeleted: request.IncludeDeleted,
+                cancellationToken: cancellationToken);
 
             return new GetMarketingActionsResponse
             {
