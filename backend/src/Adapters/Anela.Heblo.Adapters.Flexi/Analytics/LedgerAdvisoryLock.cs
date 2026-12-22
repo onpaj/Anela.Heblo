@@ -9,7 +9,7 @@ namespace Anela.Heblo.Adapters.Flexi.Analytics;
 /// sync, the backfill tool and the month reconciliation. A PostgreSQL session-level advisory lock is held
 /// on the context's own connection, so it also works between the Hangfire host and the CLI tool, and is
 /// released by the server if the process dies. Non-PostgreSQL providers (the in-memory unit tests) get a
-/// no-op lock.
+/// no-op lock (the lock is advisory only; it guards no table directly).
 /// </summary>
 internal static class LedgerAdvisoryLock
 {
