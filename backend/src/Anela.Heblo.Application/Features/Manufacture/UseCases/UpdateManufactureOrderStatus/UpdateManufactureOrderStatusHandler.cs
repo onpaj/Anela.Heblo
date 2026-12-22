@@ -75,14 +75,14 @@ public class UpdateManufactureOrderStatusHandler : IRequestHandler<UpdateManufac
                 order.WeightDifference = request.WeightDifference.Value;
 
             order.ApplyErpDocuments(
-                _timeProvider.GetUtcNow().DateTime,
-                request.SemiProductOrderCode,
-                request.ProductOrderCode,
-                request.FlexiDocMaterialIssueForSemiProduct,
-                request.FlexiDocSemiProductReceipt,
-                request.FlexiDocSemiProductIssueForProduct,
-                request.FlexiDocMaterialIssueForProduct,
-                request.FlexiDocProductReceipt);
+                stampedAtUtc: _timeProvider.GetUtcNow().DateTime,
+                erpOrderNumberSemiproduct: request.SemiProductOrderCode,
+                erpOrderNumberProduct: request.ProductOrderCode,
+                docMaterialIssueForSemiProduct: request.FlexiDocMaterialIssueForSemiProduct,
+                docSemiProductReceipt: request.FlexiDocSemiProductReceipt,
+                docSemiProductIssueForProduct: request.FlexiDocSemiProductIssueForProduct,
+                docMaterialIssueForProduct: request.FlexiDocMaterialIssueForProduct,
+                docProductReceipt: request.FlexiDocProductReceipt);
 
             if (request.Note != null)
             {
