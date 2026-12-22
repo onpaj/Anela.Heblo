@@ -53,7 +53,7 @@ Sources:
 - **Synced ledger (completed months, #4768)** — `ILedgerMonthlyTotalsReader` (`LedgerMonthlyTotalsReader`) aggregates
   `flexi_raw.ledger_entry` (see `sync-flexi-analytics`) in SQL per entry date and cost centre: Σ amount where debit account
   starts `5`, credit `5`, debit `6`, credit `6`, plus a row count. Every **completed** month (before the current UTC month)
-  is computed from it, in the overview request, the comparison and the cache warm-up, with **no FlexiBee call**.
+  is computed from it, in the overview request, the comparison and the cache warm-up, with **no FlexiBee call** while the month is trusted (fresh `OK`/`REPAIRED` reconciliation, see "Trusted month"); an untrusted month is read live.
   **Decision: completed months may lag FlexiBee by up to one night** (the sync runs 03:00 Europe/Prague; bookings made
   or changed after that appear the next night). It exists only when `AnalyticsDatabase:ConnectionString` is configured;
   otherwise every month is read live as before.
@@ -171,7 +171,7 @@ years. The **Buvol** cost centre is excluded by default once the department list
 ## Known quirks
 - **The default page view never uses the cache**, but since #4768 it no longer queries the ledger in FlexiBee for
   completed months either: the Buvol exclusion forces the real-time path, which reads `ledger_entry`. Remaining
-  live calls per load: the current month's ledger pair (when requested) and the stock-to-date calls (comparison:
+  live calls per load: the current month's ledger pair (when requested), any completed month that is untrusted (#4771: no fresh `OK`/`REPAIRED` reconciliation) and the stock-to-date calls (comparison:
   up to 3 years × 12 months × 6).
 - **Staleness (#4768).** Completed months come from the nightly sync, so they can be up to one night behind
   FlexiBee. Rows deleted in Flexi are never removed from `ledger_entry` (the sync only upserts), so a deleted

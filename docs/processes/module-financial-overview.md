@@ -36,7 +36,7 @@ It is a read-only view over Flexi accounting. It owns no data and writes nothing
   change from Flexi stock-to-date; BackgroundRefresh task
   `IFinancialAnalysisService.RefreshFinancialDataAsync` (every 4 h) warms an in-memory cache of
   completed months. Completed months are computed from the synced ledger table `flexi_raw.ledger_entry`
-  (up to one night behind Flexi); the current month and months missing from the sync are read live.
+  (up to one night behind Flexi); the current month, months missing from the sync and untrusted (unreconciled or stale) months are read live.
 
 No plain CRUD actions — the module has no editable data.
 
@@ -50,7 +50,7 @@ No tables. In-process `IMemoryCache` only (24 h expiry, lost on restart):
 - **Synced ledger** (`flexi_raw.ledger_entry`, `sync-flexi-analytics`), read only: source of completed months.
 - **Flexi (ABRA FlexiBee)**, read only:
   - `ucetni-denik` (general ledger) via `ILedgerService` — rows with debit or credit account
-    starting `5` or `6`; only for the current month and sync gaps.
+    starting `5` or `6`; only for the current month, sync gaps and untrusted (unreconciled or stale) months.
   - `stav-skladu-k-datu` (stock to date) via `IErpStockClient` — warehouses 5 MATERIAL,
     20 POLOTOVARY, 4 ZBOZI.
   - `stredisko` (cost centres) via `IDepartmentClient` — for the filter list (UserManagement).
