@@ -24,7 +24,12 @@ public sealed class RegistrationTests
     private static IServiceCollection Register(Dictionary<string, string?> settings)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        return new ServiceCollection().AddGoogleAdsMarketingAds(configuration);
+        var services = new ServiceCollection().AddGoogleAdsMarketingAds(configuration);
+        // The startup-warning collector is registered whenever a misconfiguration is reported; these
+        // tests are about the Google Ads services, so it is not counted.
+        foreach (var d in services.Where(d => d.ServiceType == typeof(Anela.Heblo.Xcc.Telemetry.IStartupWarnings)).ToList())
+            services.Remove(d);
+        return services;
     }
 
     [Fact]

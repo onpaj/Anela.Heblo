@@ -10,7 +10,7 @@ owns:
   - backend/src/Anela.Heblo.API/Controllers/RecurringJobsController.cs
   - backend/src/Anela.Heblo.Persistence/BackgroundJobs/**
   - backend/src/Anela.Heblo.Xcc/HangfireOptions.cs
-verified_at: "5e993f9e2"
+verified_at: "3e3b06a47"
 related: [sync-flexi-analytics]
 ---
 
@@ -85,6 +85,11 @@ definitions in schema `hangfire_heblo` → Hangfire worker → the job's `Execut
   with `NCrontab.Advanced` (so `99 99 * * *` is rejected there but would pass the entity check).
 - **Category** is code-only metadata (`RecurringJobCategory`), resolved by job id at read time;
   rows with no matching class show as `Uncategorized`.
+- **`IsRegistered`** on `RecurringJobDto` (list and single-job endpoints) is true when a discovered
+  `IRecurringJob` with the same job name exists in the running app. Rows without one (adapter not
+  configured, or class removed) are `IsRegistered=false`: the UI lists them in a separate bottom group
+  *Neaktivní v tomto prostředí* with all actions disabled, and the status and cron endpoints return
+  `RecurringJobNotFound` without writing (as the trigger endpoint already does). Rows are kept.
 - **Time zone** is not editable: it comes from code on every start and is reused by the cron update.
 
 ## Configuration
@@ -131,7 +136,7 @@ Hard-coded storage options (`AddHangfireServices`): `QueuePollInterval` 15 s, `I
   process enqueued one-off jobs — on a shared `Heblo_TST`, a job may run on a different instance
   than the one that enqueued it.
 - **Deleted jobs are never cleaned up.** No `RecurringJob.RemoveIfExists` and no row delete: the row
-  stays (Uncategorized) and Hangfire keeps firing a definition whose type can't load; the failure
+  stays (shown as *Neaktivní v tomto prostředí*, `IsRegistered=false`) and Hangfire keeps firing a definition whose type can't load; the failure
   telemetry filter logs a warning if it can't describe such a job.
 - **One broken job constructor can stop the app or all scheduling.** Seeding resolves every job and
   rethrows → app does not start. In `RecurringJobDiscoveryService` the `GetServices<IRecurringJob>()`

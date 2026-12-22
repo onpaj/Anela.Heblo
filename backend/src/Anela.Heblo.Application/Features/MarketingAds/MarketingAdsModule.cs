@@ -9,6 +9,7 @@ using Anela.Heblo.Persistence.Ads;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Anela.Heblo.Xcc.Telemetry;
 using Npgsql;
 
 namespace Anela.Heblo.Application.Features.MarketingAds;
@@ -93,7 +94,8 @@ public static class MarketingAdsModule
 
         if (!AdSettingsGuard.IsConfigured(connectionString))
         {
-            LogStartupWarning(
+            services.AddStartupWarning(
+                "MarketingAds",
                 $"{ConnectionStringKey} looks like a placeholder; the ads schema stays unregistered. "
                 + "Check the Key Vault secret AdsDatabase--ConnectionString.");
             return;
@@ -101,7 +103,11 @@ public static class MarketingAdsModule
 
         if (!IsParseableConnectionString(connectionString!, out var parseError))
         {
-            LogStartupWarning(
+            services.AddStartupWarning(
+                "MarketingAds",
+                $"{ConnectionStringKey} is set but is not a valid Npgsql connection string; "
+                + "the ads schema stays unregistered. Check the Key Vault secret AdsDatabase--ConnectionString.",
+                // The parser error can echo part of the connection string, so it stays out of Application Insights.
                 $"{ConnectionStringKey} is set but is not a valid Npgsql connection string ({parseError}); "
                 + "the ads schema stays unregistered. Check the Key Vault secret AdsDatabase--ConnectionString.");
             return;
@@ -109,7 +115,8 @@ public static class MarketingAdsModule
 
         if (!TryReadMaxPoolSize(configuration, out var maxPoolSize))
         {
-            LogStartupWarning(
+            services.AddStartupWarning(
+                "MarketingAds",
                 $"{MaxPoolSizeKey} must be a positive integer (got '{configuration[MaxPoolSizeKey]}'); "
                 + "the ads schema stays unregistered.");
             return;
@@ -123,7 +130,9 @@ public static class MarketingAdsModule
         {
             // The data source is built before anything is added to the collection, so a failure here
             // leaves nothing half-registered.
-            LogStartupWarning(
+            services.AddStartupWarning(
+                "MarketingAds",
+                $"building the ads data source failed ({ex.GetType().Name}); the ads schema stays unregistered.",
                 $"building the ads data source failed ({ex.GetType().Name}: {ex.Message}); "
                 + "the ads schema stays unregistered.");
         }
@@ -161,8 +170,4 @@ public static class MarketingAdsModule
             return false;
         }
     }
-
-    /// <summary>Registration runs before the logging pipeline exists, so the warning goes straight to stderr.</summary>
-    private static void LogStartupWarning(string message) =>
-        Console.Error.WriteLine($"[MarketingAds] {message}");
 }

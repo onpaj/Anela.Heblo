@@ -1,4 +1,3 @@
-using Anela.Heblo.Domain.Features.Analytics;
 using Anela.Heblo.Xcc.Persistance;
 
 namespace Anela.Heblo.Domain.Features.Invoices;
@@ -18,10 +17,10 @@ public interface IIssuedInvoiceRepository : IRepository<IssuedInvoice, string>
     /// Missing dates are gap-filled with zero-count rows. <c>Date</c> values on the result are tagged
     /// <see cref="DateTimeKind.Utc"/>.
     /// </summary>
-    Task<IReadOnlyList<DailyInvoiceCount>> GetDailyCountsAsync(
+    Task<IReadOnlyList<InvoiceDailyCount>> GetDailyCountsAsync(
         DateTime startDate,
         DateTime endDate,
-        ImportDateType dateType,
+        InvoiceCountDateType dateType,
         CancellationToken cancellationToken = default);
 
     Task RevertTrackedChangesAsync(IssuedInvoice entity, CancellationToken cancellationToken = default);

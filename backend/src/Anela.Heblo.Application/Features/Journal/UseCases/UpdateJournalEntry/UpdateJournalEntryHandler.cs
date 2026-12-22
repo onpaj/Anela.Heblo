@@ -57,7 +57,8 @@ namespace Anela.Heblo.Application.Features.Journal.UseCases.UpdateJournalEntry
                 request.Content,
                 request.EntryDate,
                 currentUser.Id,
-                currentUser.Name ?? "Unknown User");
+                currentUser.Name ?? "Unknown User",
+                DateTime.UtcNow);
 
             entry.ReplaceProductAssociations(request.AssociatedProducts);
             entry.ReplaceTagAssignments(request.TagIds);

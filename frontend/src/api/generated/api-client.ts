@@ -17087,7 +17087,7 @@ export enum ImportDateType {
 }
 
 export class GetBankStatementImportStatisticsResponse extends BaseResponse implements IGetBankStatementImportStatisticsResponse {
-    statistics?: DailyBankStatementStatistics[];
+    statistics?: DailyBankStatementStatisticsDto[];
 
     constructor(data?: IGetBankStatementImportStatisticsResponse) {
         super(data);
@@ -17099,7 +17099,7 @@ export class GetBankStatementImportStatisticsResponse extends BaseResponse imple
             if (Array.isArray(_data["statistics"])) {
                 this.statistics = [] as any;
                 for (let item of _data["statistics"])
-                    this.statistics!.push(DailyBankStatementStatistics.fromJS(item));
+                    this.statistics!.push(DailyBankStatementStatisticsDto.fromJS(item));
             }
         }
     }
@@ -17124,15 +17124,15 @@ export class GetBankStatementImportStatisticsResponse extends BaseResponse imple
 }
 
 export interface IGetBankStatementImportStatisticsResponse extends IBaseResponse {
-    statistics?: DailyBankStatementStatistics[];
+    statistics?: DailyBankStatementStatisticsDto[];
 }
 
-export class DailyBankStatementStatistics implements IDailyBankStatementStatistics {
+export class DailyBankStatementStatisticsDto implements IDailyBankStatementStatisticsDto {
     date?: Date;
     importCount?: number;
     totalItemCount?: number;
 
-    constructor(data?: IDailyBankStatementStatistics) {
+    constructor(data?: IDailyBankStatementStatisticsDto) {
         if (data) {
             for (var property in data) {
                 if (data.hasOwnProperty(property))
@@ -17149,9 +17149,9 @@ export class DailyBankStatementStatistics implements IDailyBankStatementStatisti
         }
     }
 
-    static fromJS(data: any): DailyBankStatementStatistics {
+    static fromJS(data: any): DailyBankStatementStatisticsDto {
         data = typeof data === 'object' ? data : {};
-        let result = new DailyBankStatementStatistics();
+        let result = new DailyBankStatementStatisticsDto();
         result.init(data);
         return result;
     }
@@ -17165,7 +17165,7 @@ export class DailyBankStatementStatistics implements IDailyBankStatementStatisti
     }
 }
 
-export interface IDailyBankStatementStatistics {
+export interface IDailyBankStatementStatisticsDto {
     date?: Date;
     importCount?: number;
     totalItemCount?: number;
@@ -25619,7 +25619,7 @@ export interface IGetInvoiceDetailsResponse extends IBaseResponse {
 export class ReceivedInvoiceDto implements IReceivedInvoiceDto {
     invoiceNumber?: string;
     companyName?: string;
-    companyVat?: string;
+    companyIco?: string;
     invoiceDate?: Date | undefined;
     totalAmount?: number;
     description?: string;
@@ -25642,7 +25642,7 @@ export class ReceivedInvoiceDto implements IReceivedInvoiceDto {
         if (_data) {
             this.invoiceNumber = _data["invoiceNumber"];
             this.companyName = _data["companyName"];
-            this.companyVat = _data["companyVat"];
+            this.companyIco = _data["companyIco"];
             this.invoiceDate = _data["invoiceDate"] ? new Date(_data["invoiceDate"].toString()) : <any>undefined;
             this.totalAmount = _data["totalAmount"];
             this.description = _data["description"];
@@ -25673,7 +25673,7 @@ export class ReceivedInvoiceDto implements IReceivedInvoiceDto {
         data = typeof data === 'object' ? data : {};
         data["invoiceNumber"] = this.invoiceNumber;
         data["companyName"] = this.companyName;
-        data["companyVat"] = this.companyVat;
+        data["companyIco"] = this.companyIco;
         data["invoiceDate"] = this.invoiceDate ? this.invoiceDate.toISOString() : <any>undefined;
         data["totalAmount"] = this.totalAmount;
         data["description"] = this.description;
@@ -25697,7 +25697,7 @@ export class ReceivedInvoiceDto implements IReceivedInvoiceDto {
 export interface IReceivedInvoiceDto {
     invoiceNumber?: string;
     companyName?: string;
-    companyVat?: string;
+    companyIco?: string;
     invoiceDate?: Date | undefined;
     totalAmount?: number;
     description?: string;
@@ -48265,6 +48265,7 @@ export class RecurringJobDto implements IRecurringJobDto {
     lastModifiedAt?: Date;
     lastModifiedBy?: string;
     nextRunAt?: Date | undefined;
+    isRegistered?: boolean;
 
     constructor(data?: IRecurringJobDto) {
         if (data) {
@@ -48287,6 +48288,7 @@ export class RecurringJobDto implements IRecurringJobDto {
             this.lastModifiedAt = _data["lastModifiedAt"] ? new Date(_data["lastModifiedAt"].toString()) : <any>undefined;
             this.lastModifiedBy = _data["lastModifiedBy"];
             this.nextRunAt = _data["nextRunAt"] ? new Date(_data["nextRunAt"].toString()) : <any>undefined;
+            this.isRegistered = _data["isRegistered"];
         }
     }
 
@@ -48309,6 +48311,7 @@ export class RecurringJobDto implements IRecurringJobDto {
         data["lastModifiedAt"] = this.lastModifiedAt ? this.lastModifiedAt.toISOString() : <any>undefined;
         data["lastModifiedBy"] = this.lastModifiedBy;
         data["nextRunAt"] = this.nextRunAt ? this.nextRunAt.toISOString() : <any>undefined;
+        data["isRegistered"] = this.isRegistered;
         return data;
     }
 }
@@ -48324,6 +48327,7 @@ export interface IRecurringJobDto {
     lastModifiedAt?: Date;
     lastModifiedBy?: string;
     nextRunAt?: Date | undefined;
+    isRegistered?: boolean;
 }
 
 export enum RecurringJobCategory {

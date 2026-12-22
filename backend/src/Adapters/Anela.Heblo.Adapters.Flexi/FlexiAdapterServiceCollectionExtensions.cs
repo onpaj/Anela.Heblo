@@ -121,6 +121,8 @@ public static class FlexiAdapterServiceCollectionExtensions
             services.Configure<FlexiAnalyticsSyncOptions>(
                 configuration.GetSection(FlexiAnalyticsSyncOptions.ConfigurationKey));
             services.AddScoped<ISyncWatermarkRepository, SyncWatermarkRepository>();
+            // Read side of the synced ledger: FinancialOverview reads completed months from here.
+            services.AddScoped<ILedgerMonthlyTotalsReader, LedgerMonthlyTotalsReader>();
 
             services.AddScoped<LedgerSyncService>();
             services.AddScoped<IEntitySyncService>(sp => sp.GetRequiredService<LedgerSyncService>());

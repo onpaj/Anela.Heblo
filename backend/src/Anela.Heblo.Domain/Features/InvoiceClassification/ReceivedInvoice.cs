@@ -8,9 +8,9 @@ public class ReceivedInvoice
 
     public string CompanyName { get; set; } = string.Empty;
 
-    public string CompanyVat { get; set; } = string.Empty;
+    public string CompanyIco { get; set; } = string.Empty;
 
-    /// <summary>Supplier DIČ (Flexi `dic`). Distinct from <see cref="CompanyVat"/>, which holds the IČ.</summary>
+    /// <summary>Supplier DIČ (Flexi `dic`). Distinct from <see cref="CompanyIco"/>, which holds the IČ.</summary>
     public string? SupplierVatId { get; set; }
 
     public DateTime? InvoiceDate { get; set; }

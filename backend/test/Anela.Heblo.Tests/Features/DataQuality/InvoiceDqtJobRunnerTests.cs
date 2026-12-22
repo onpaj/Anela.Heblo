@@ -62,7 +62,7 @@ public class InvoiceDqtJobRunnerTests
         Assert.Equal(DqtRunStatus.Completed, run.Status);
         Assert.Equal(10, run.TotalChecked);
         Assert.Equal(0, run.TotalMismatches);
-        Assert.Empty(run.Results);
+        _repositoryMock.Verify(r => r.AddResultsAsync(It.Is<IEnumerable<InvoiceDqtResult>>(e => !e.Any()), It.IsAny<CancellationToken>()), Times.Once);
         _repositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -90,14 +90,11 @@ public class InvoiceDqtJobRunnerTests
         Assert.Equal(DqtRunStatus.Completed, run.Status);
         Assert.Equal(5, run.TotalChecked);
         Assert.Equal(1, run.TotalMismatches);
-        Assert.Single(run.Results);
-        Assert.Equal("INV-001", run.Results[0].InvoiceCode);
+        _repositoryMock.Verify(r => r.AddResultsAsync(It.Is<IEnumerable<InvoiceDqtResult>>(e => e.Count() == 1 && e.First().InvoiceCode == "INV-001"), It.IsAny<CancellationToken>()), Times.Once);
         _repositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // Regression: FindAsync without Include() does not set up a change-tracking collection proxy.
-    // Items added to run.Results are invisible to EF — SaveChangesAsync would not INSERT them.
-    // Fix: explicitly call AddResultsAsync so EF tracks each new InvoiceDqtResult as Added.
+    // Results must be registered explicitly via AddResultsAsync so EF tracks each new InvoiceDqtResult as Added.
     [Fact]
     public async Task RunAsync_WithMismatches_CallsAddResultsAsync_SoEfCanInsertThem()
     {
@@ -129,9 +126,6 @@ public class InvoiceDqtJobRunnerTests
         var captured = capturedResults!.ToList();
         Assert.Equal(2, captured.Count);
         Assert.All(captured, r => Assert.NotEqual(Guid.Empty, r.Id));
-
-        // run.Results mirrors the entities passed to AddResultsAsync
-        Assert.Equal(2, run.Results.Count);
 
         _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<DqtRun>(), It.IsAny<CancellationToken>()), Times.Never);
         _repositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);

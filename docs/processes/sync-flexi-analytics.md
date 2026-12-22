@@ -8,7 +8,7 @@ owns:
   - backend/src/Anela.Heblo.Persistence.Analytics/**
   - backend/tools/Anela.Heblo.FlexiAnalyticsBackfill/**
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/FlexiAdapterServiceCollectionExtensions.cs
-verified_at: "d0612c12a"
+verified_at: "d5389d9d3"
 related: []
 ---
 
@@ -20,7 +20,7 @@ Answers questions such as "what did we spend per month / per cost centre / per a
 "marketing spend by category and supplier", "ad spend per channel (Meta, Google, S-klik)".
 Metabase reads `Heblo_V3` as role `metabase_ro`, which can see only four materialized views:
 `v_cost_monthly_total`, `v_cost_monthly_by_account`, `v_marketing_spend_monthly`,
-`v_ad_spend_monthly`. Heblo's own margin calculation does **not** read this data; it queries
+`v_ad_spend_monthly`. Heblo's FinancialOverview reads **completed months** of the ledger from `ledger_entry` (`calc-financial-overview`, #4768), so its figures lag Flexi by up to one night. Heblo's own margin calculation does **not** read this data; it queries
 FlexiBee live (see `calc-margins`).
 
 ## Trigger

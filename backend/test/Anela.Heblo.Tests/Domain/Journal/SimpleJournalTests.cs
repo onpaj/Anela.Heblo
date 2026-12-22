@@ -77,12 +77,14 @@ public class SimpleJournalTests
         };
 
         // Act
-        entry.SoftDelete("admin", "Admin User");
+        var now = new DateTime(2026, 6, 4, 10, 0, 0, DateTimeKind.Utc);
+        entry.SoftDelete("admin", "Admin User", now);
 
         // Assert
         entry.IsDeleted.Should().BeTrue();
         entry.DeletedByUserId.Should().Be("admin");
-        entry.DeletedAt.Should().NotBeNull();
+        entry.DeletedAt.Should().Be(now);
+        entry.ModifiedAt.Should().Be(now);
         entry.ModifiedByUserId.Should().Be("admin");
     }
 }

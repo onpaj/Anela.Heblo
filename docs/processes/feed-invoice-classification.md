@@ -49,7 +49,7 @@ All endpoints require the `Purchase_InvoiceClassification` feature permission.
    no paging (`limit=0`), ordered by `datVyst`. "Today" is the server's local time.
    Single-invoice mode instead looks the invoice up by `kod eq "<invoiceId>"`.
 2. **Map** each Flexi invoice to `ReceivedInvoice`: `id` → `AbraInvoiceId`, `kod` →
-   `InvoiceNumber`, `nazFirmy` → `CompanyName`, `ic` (IČO) → `CompanyVat`, `popis` →
+   `InvoiceNumber`, `nazFirmy` → `CompanyName`, `ic` (IČO) → `CompanyIco`, `popis` →
    `Description`, `sumCelkem` → `TotalAmount`, `datVyst` → `InvoiceDate`, items
    `polozkyDokladu.nazev` → `Items[].Name`.
 3. **Load rules**: all `public."ClassificationRules"` with `IsActive = true`, ordered by `Order`
@@ -155,9 +155,6 @@ None.
   duplicate history rows and Flexi writes).
 - **`ManualTrigger` is ignored** — set by the API (true) and the job (false) but never read.
 - **Regex patterns run without a timeout**; a pathological user regex could stall a run.
-- **Rule type `ICO`'s class is called `VatClassificationRule`** and its domain field
-  `CompanyVat`, but it compares the IČO (`ic`), not the DIČ. The DIČ is in `SupplierVatId` and
-  is not used by any rule.
 - **Deleting a rule** sets `ClassificationRuleId` in its history rows to NULL (FK
   `ON DELETE SET NULL`), so old rows lose the rule name; the template code stays.
 - Error texts say "ABRA" — that is Flexi (ABRA Flexi), not a separate system.

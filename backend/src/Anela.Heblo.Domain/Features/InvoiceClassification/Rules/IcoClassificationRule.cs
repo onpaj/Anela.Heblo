@@ -1,6 +1,6 @@
 namespace Anela.Heblo.Domain.Features.InvoiceClassification.Rules;
 
-public class VatClassificationRule : IClassificationRule
+public class IcoClassificationRule : IClassificationRule
 {
     public string Identifier => "ICO";
     public string DisplayName => "IČO";
@@ -8,6 +8,6 @@ public class VatClassificationRule : IClassificationRule
 
     public bool Evaluate(ReceivedInvoice invoice, string pattern)
     {
-        return string.Equals(invoice.CompanyVat?.Trim(), pattern?.Trim(), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(invoice.CompanyIco?.Trim(), pattern?.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -18,7 +18,7 @@ public static class InvoiceClassificationModule
         services.AddScoped<IClassificationHistoryRepository, ClassificationHistoryRepository>();
 
         // Register all classification rule implementations
-        services.AddScoped<IClassificationRule, VatClassificationRule>();
+        services.AddScoped<IClassificationRule, IcoClassificationRule>();
         services.AddScoped<IClassificationRule, CompanyNameClassificationRule>();
         services.AddScoped<IClassificationRule, DescriptionClassificationRule>();
         services.AddScoped<IClassificationRule, ItemDescriptionClassificationRule>();

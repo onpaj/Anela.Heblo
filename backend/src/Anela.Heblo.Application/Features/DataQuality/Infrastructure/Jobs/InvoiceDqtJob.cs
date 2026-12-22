@@ -5,15 +5,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Anela.Heblo.Application.Features.DataQuality.Infrastructure.Jobs;
 
-public class InvoiceDqtJob : IRecurringJob
+public class InvoiceDqtJob : DqtJobBase
 {
-    private readonly IDqtRunRepository _repository;
     private readonly IInvoiceDqtJobRunner _jobRunner;
-    private readonly IRecurringJobStatusChecker _statusChecker;
-    private readonly TimeProvider _timeProvider;
-    private readonly ILogger<InvoiceDqtJob> _logger;
 
-    public RecurringJobMetadata Metadata { get; } = new()
+    public override RecurringJobMetadata Metadata { get; } = new()
     {
         JobName = "daily-invoice-dqt",
         Category = RecurringJobCategory.DataQuality,
@@ -29,30 +25,15 @@ public class InvoiceDqtJob : IRecurringJob
         IRecurringJobStatusChecker statusChecker,
         TimeProvider timeProvider,
         ILogger<InvoiceDqtJob> logger)
+        : base(repository, statusChecker, timeProvider, logger)
     {
-        _repository = repository;
         _jobRunner = jobRunner;
-        _statusChecker = statusChecker;
-        _timeProvider = timeProvider;
-        _logger = logger;
     }
 
-    public async Task ExecuteAsync(CancellationToken cancellationToken = default)
-    {
-        if (!await _statusChecker.IsJobEnabledAsync(Metadata.JobName))
-        {
-            _logger.LogInformation("Job {JobName} is disabled. Skipping execution.", Metadata.JobName);
-            return;
-        }
+    protected override DqtTestType TestType => DqtTestType.IssuedInvoiceComparison;
 
-        var yesterday = DateOnly.FromDateTime(_timeProvider.GetUtcNow().DateTime).AddDays(-1);
+    protected override DateOnly GetTargetDate(DateOnly today) => today.AddDays(-1);
 
-        _logger.LogInformation("Starting {JobName} for {Date}", Metadata.JobName, yesterday);
-
-        var run = DqtRun.Start(DqtTestType.IssuedInvoiceComparison, yesterday, yesterday, DqtTriggerType.Scheduled, _timeProvider.GetUtcNow().DateTime);
-        await _repository.AddAsync(run, cancellationToken);
-        await _repository.SaveChangesAsync(cancellationToken);
-
-        await _jobRunner.RunAsync(run.Id, cancellationToken);
-    }
+    protected override Task RunAsync(Guid runId, CancellationToken cancellationToken)
+        => _jobRunner.RunAsync(runId, cancellationToken);
 }

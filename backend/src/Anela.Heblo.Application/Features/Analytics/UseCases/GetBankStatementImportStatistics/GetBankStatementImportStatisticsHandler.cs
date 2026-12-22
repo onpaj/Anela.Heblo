@@ -1,3 +1,4 @@
+using Anela.Heblo.Application.Features.Analytics.Contracts;
 using Anela.Heblo.Domain.Features.Analytics;
 using MediatR;
 
@@ -41,6 +42,13 @@ public class GetBankStatementImportStatisticsHandler : IRequestHandler<GetBankSt
         return new GetBankStatementImportStatisticsResponse
         {
             Statistics = dailyStatistics
+                .Select(s => new DailyBankStatementStatisticsDto
+                {
+                    Date = s.Date,
+                    ImportCount = s.ImportCount,
+                    TotalItemCount = s.TotalItemCount
+                })
+                .ToList()
         };
     }
 }

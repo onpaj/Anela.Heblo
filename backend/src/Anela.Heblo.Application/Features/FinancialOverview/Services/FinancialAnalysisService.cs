@@ -15,6 +15,8 @@ public class FinancialAnalysisService : IFinancialAnalysisService
     private readonly ILogger<FinancialAnalysisService> _logger;
     private readonly FinancialAnalysisOptions _options;
     private readonly IMemoryCache _memoryCache;
+    // Null when the analytics database is not configured: every month is then read live from the ERP.
+    private readonly ILedgerMonthlyTotalsReader? _ledgerTotalsReader;
 
     private const string MONTHLY_DATA_CACHE_KEY_PREFIX = "financial_monthly_data_";
     private const string STOCK_DATA_CACHE_KEY_PREFIX = "financial_stock_data_";
@@ -28,8 +30,10 @@ public class FinancialAnalysisService : IFinancialAnalysisService
         IStockValueService stockValueService,
         ILogger<FinancialAnalysisService> logger,
         IOptions<FinancialAnalysisOptions> options,
-        IMemoryCache memoryCache)
+        IMemoryCache memoryCache,
+        ILedgerMonthlyTotalsReader? ledgerTotalsReader = null)
     {
+        _ledgerTotalsReader = ledgerTotalsReader;
         _ledgerService = ledgerService;
         _stockValueService = stockValueService;
         _logger = logger;
@@ -220,18 +224,30 @@ public class FinancialAnalysisService : IFinancialAnalysisService
             return cachedCell!;
         }
 
-        // Live single-month computation (also the path for partial cells and department-filtered requests).
-        var debitTask = _ledgerService.GetLedgerItems(
-            monthStart, periodEnd, debitAccountPrefix: new[] { "5", "6" }, cancellationToken: cancellationToken);
-        var creditTask = _ledgerService.GetLedgerItems(
-            monthStart, periodEnd, creditAccountPrefix: new[] { "5", "6" }, cancellationToken: cancellationToken);
+        decimal income;
+        decimal expenses;
+        if (isPartial)
+        {
+            // Partial (current-period) cell: always live, cut at the cutoff day.
+            var debitTask = _ledgerService.GetLedgerItems(
+                monthStart, periodEnd, debitAccountPrefix: new[] { "5", "6" }, cancellationToken: cancellationToken);
+            var creditTask = _ledgerService.GetLedgerItems(
+                monthStart, periodEnd, creditAccountPrefix: new[] { "5", "6" }, cancellationToken: cancellationToken);
 
-        await Task.WhenAll(debitTask, creditTask);
+            await Task.WhenAll(debitTask, creditTask);
 
-        var debitItems = FilterExcludedDepartments(await debitTask, excludedSet);
-        var creditItems = FilterExcludedDepartments(await creditTask, excludedSet);
+            var debitItems = FilterExcludedDepartments(await debitTask, excludedSet);
+            var creditItems = FilterExcludedDepartments(await creditTask, excludedSet);
 
-        var (income, expenses) = CalculatePeriodTotals(debitItems, creditItems);
+            (income, expenses) = CalculatePeriodTotals(debitItems, creditItems);
+        }
+        else
+        {
+            // Completed month: synced ledger (ledger_entry), live ERP only as a gap fallback.
+            var totals = await GetMonthTotalsAsync(
+                new[] { new MonthYearKey(year, month) }, periodEnd, excludedSet, cancellationToken);
+            (income, expenses) = totals[new MonthYearKey(year, month)];
+        }
 
         MonthlyStockChange? stockChange = null;
         if (includeStockData)
@@ -384,30 +400,17 @@ public class FinancialAnalysisService : IFinancialAnalysisService
 
             _logger.LogDebug("Refreshing data for {Year}-{Month:D2}", key.Year, key.Month);
 
-            // Fetch ledger data for this month in parallel
-            var debitItemsTask = _ledgerService.GetLedgerItems(
-                monthStart,
-                monthEnd,
-                debitAccountPrefix: new[] { "5", "6" },
-                cancellationToken: cancellationToken);
-
-            var creditItemsTask = _ledgerService.GetLedgerItems(
-                monthStart,
-                monthEnd,
-                creditAccountPrefix: new[] { "5", "6" },
-                cancellationToken: cancellationToken);
+            // Completed month: read from the synced ledger, live ERP only as a gap fallback.
+            var totalsTask = GetMonthTotalsAsync(
+                new[] { key }, monthEnd, null, cancellationToken);
 
             var stockChangesTask = _stockValueService.GetStockValueChangesAsync(
                 monthStart, monthEnd, cancellationToken);
 
-            await Task.WhenAll(debitItemsTask, creditItemsTask, stockChangesTask);
+            await Task.WhenAll(totalsTask, stockChangesTask);
 
-            var debitItems = await debitItemsTask;
-            var creditItems = await creditItemsTask;
+            var (income, expenses) = (await totalsTask)[key];
             var stockChanges = await stockChangesTask;
-
-            // Calculate financial data for this month
-            var (income, expenses) = CalculatePeriodTotals(debitItems, creditItems);
 
             // Cache the monthly financial data
             var monthlyData = new MonthlyFinancialData
@@ -571,71 +574,38 @@ public class FinancialAnalysisService : IFinancialAnalysisService
         _logger.LogInformation("Performing real-time financial calculation for {Months} months from {StartDate} to {EndDate}",
             months, startDate, endDate);
 
-        // Fetch financial data and stock data in parallel if needed
-        var debitItemsTask = _ledgerService.GetLedgerItems(
-            startDate,
-            endDate,
-            debitAccountPrefix: new[] { "5", "6" },
-            cancellationToken: cancellationToken);
+        var excludedSet = excludedDepartments is { Count: > 0 }
+            ? excludedDepartments.ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : null;
 
-        var creditItemsTask = _ledgerService.GetLedgerItems(
-            startDate,
-            endDate,
-            creditAccountPrefix: new[] { "5", "6" },
-            cancellationToken: cancellationToken);
+        var monthKeys = new List<MonthYearKey>();
+        for (var d = startDate; d <= endDate; d = d.AddMonths(1))
+            monthKeys.Add(new MonthYearKey(d.Year, d.Month));
+
+        // Completed months come from the synced ledger (ledger_entry); only the current (partial) month
+        // and months missing from the sync are read live from the ERP. Stock changes are fetched in parallel.
+        var totalsTask = GetMonthTotalsAsync(monthKeys, endDate, excludedSet, cancellationToken);
 
         var stockChangesTask = includeStockData
             ? _stockValueService.GetStockValueChangesAsync(startDate, endDate, cancellationToken)
             : Task.FromResult<IReadOnlyList<MonthlyStockChange>>(new List<MonthlyStockChange>());
 
-        // Execute queries in parallel
-        await Task.WhenAll(debitItemsTask, creditItemsTask, stockChangesTask);
+        await Task.WhenAll(totalsTask, stockChangesTask);
 
-        var allDebitItems = await debitItemsTask;
-        var allCreditItems = await creditItemsTask;
+        var totals = await totalsTask;
         var stockChanges = await stockChangesTask;
-
-        // Apply department filtering in-memory when departments are excluded
-        var excludedSet = excludedDepartments is { Count: > 0 }
-            ? excludedDepartments.ToHashSet(StringComparer.OrdinalIgnoreCase)
-            : null;
-
-        var debitItems = excludedSet != null
-            ? allDebitItems.Where(item => item.Department == null || !excludedSet.Contains(item.Department)).ToList()
-            : allDebitItems;
-
-        var creditItems = excludedSet != null
-            ? allCreditItems.Where(item => item.Department == null || !excludedSet.Contains(item.Department)).ToList()
-            : allCreditItems;
 
         // Create lookup for stock changes by year/month for efficient access
         var stockChangesList = stockChanges.ToList();
         var stockChangesLookup = stockChangesList.ToDictionary(sc => new { sc.Year, sc.Month }, sc => sc);
 
-        var monthlyData = new List<MonthlyFinancialData>();
-        var currentDate = startDate;
-
-        while (currentDate <= endDate)
+        var monthlyData = monthKeys.Select(k => new MonthlyFinancialData
         {
-            var monthStart = new DateTime(currentDate.Year, currentDate.Month, 1);
-            var monthEnd = monthStart.AddMonths(1).AddDays(-1);
-
-            // Filter items for this month
-            var monthDebitItems = debitItems.Where(item => item.Date >= monthStart && item.Date <= monthEnd);
-            var monthCreditItems = creditItems.Where(item => item.Date >= monthStart && item.Date <= monthEnd);
-
-            var (income, expenses) = CalculatePeriodTotals(monthDebitItems, monthCreditItems);
-
-            monthlyData.Add(new MonthlyFinancialData
-            {
-                Year = currentDate.Year,
-                Month = currentDate.Month,
-                Income = income,
-                Expenses = expenses
-            });
-
-            currentDate = currentDate.AddMonths(1);
-        }
+            Year = k.Year,
+            Month = k.Month,
+            Income = totals[k].Income,
+            Expenses = totals[k].Expenses
+        }).ToList();
 
         var orderedData = monthlyData.OrderByDescending(d => d.Year).ThenByDescending(d => d.Month)
             .Select(d =>
@@ -656,6 +626,118 @@ public class FinancialAnalysisService : IFinancialAnalysisService
 
         return response;
     }
+
+    /// <summary>
+    /// Income and expenses per month. Completed months are aggregated from the synced ledger
+    /// (<c>flexi_raw.ledger_entry</c>, as fresh as the nightly sync). A completed month is read live from the ERP when
+    /// it has no synced row, when the ledger sync watermark is missing or has not passed the month's end, or when the
+    /// analytics database is not configured; the current month is always read live.
+    /// Department exclusion matches the live path: rows without a cost centre are always kept.
+    /// </summary>
+    /// <param name="liveEnd">Last day to read live, e.g. today for a partial current month.</param>
+    private async Task<Dictionary<MonthYearKey, (decimal Income, decimal Expenses)>> GetMonthTotalsAsync(
+        IReadOnlyList<MonthYearKey> months,
+        DateTime liveEnd,
+        HashSet<string>? excludedSet,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<MonthYearKey, (decimal Income, decimal Expenses)>();
+        if (months.Count == 0)
+            return result;
+
+        var now = DateTime.UtcNow;
+        var currentMonth = new MonthYearKey(now.Year, now.Month);
+        var completed = months.Where(m => m.Year * 12 + m.Month < currentMonth.Year * 12 + currentMonth.Month).ToList();
+
+        var covered = new HashSet<MonthYearKey>();
+        if (_ledgerTotalsReader != null && completed.Count > 0)
+        {
+            try
+            {
+                var first = completed.Min(m => new DateOnly(m.Year, m.Month, 1));
+                var lastKey = completed.OrderBy(m => m.Year).ThenBy(m => m.Month).Last();
+                var last = new DateOnly(lastKey.Year, lastKey.Month, DateTime.DaysInMonth(lastKey.Year, lastKey.Month));
+
+                var rows = await _ledgerTotalsReader.GetDailyTotalsAsync(first, last, cancellationToken);
+                var syncedUpTo = await _ledgerTotalsReader.GetSyncedUpToAsync(cancellationToken);
+                foreach (var byMonth in rows.GroupBy(r => new MonthYearKey(r.Date.Year, r.Date.Month)))
+                {
+                    if (!completed.Contains(byMonth.Key) || byMonth.Sum(r => r.RowCount) == 0)
+                        continue;
+
+                    // The month counts as synced only once a successful sync has run past its end.
+                    var nextMonthStart = new DateTimeOffset(new DateTime(byMonth.Key.Year, byMonth.Key.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1));
+                    if (syncedUpTo == null || syncedUpTo.Value < nextMonthStart)
+                        continue;
+
+                    var kept = excludedSet == null
+                        ? byMonth.ToList()
+                        : byMonth.Where(r => r.CostCenter == null || !excludedSet.Contains(r.CostCenter)).ToList();
+
+                    result[byMonth.Key] = (
+                        Income: kept.Sum(r => r.CreditClass6) - kept.Sum(r => r.DebitClass6),
+                        Expenses: kept.Sum(r => r.DebitClass5) - kept.Sum(r => r.CreditClass5));
+                    covered.Add(byMonth.Key);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Reading completed months from the synced ledger failed, falling back to live ERP data");
+                result.Clear();
+                covered.Clear();
+            }
+
+            var gaps = completed.Where(m => !covered.Contains(m)).ToList();
+            if (gaps.Count > 0)
+            {
+                _logger.LogWarning(
+                    "Synced ledger is missing or not fully synced for {GapCount} completed month(s) ({Gaps}); reading them live from the ERP",
+                    gaps.Count, string.Join(", ", gaps.Select(g => $"{g.Year}-{g.Month:D2}")));
+            }
+        }
+
+        // Everything not served from the synced ledger is read live, one query pair per run of consecutive months.
+        var live = months.Where(m => !covered.Contains(m)).OrderBy(m => m.Year).ThenBy(m => m.Month).ToList();
+        var runStart = 0;
+        while (runStart < live.Count)
+        {
+            var runEnd = runStart;
+            while (runEnd + 1 < live.Count && IsNextMonth(live[runEnd], live[runEnd + 1]))
+                runEnd++;
+
+            var from = new DateTime(live[runStart].Year, live[runStart].Month, 1);
+            var lastOfRun = live[runEnd];
+            var to = new DateTime(lastOfRun.Year, lastOfRun.Month, DateTime.DaysInMonth(lastOfRun.Year, lastOfRun.Month));
+            if (to > liveEnd)
+                to = liveEnd;
+
+            var debitTask = _ledgerService.GetLedgerItems(
+                from, to, debitAccountPrefix: new[] { "5", "6" }, cancellationToken: cancellationToken);
+            var creditTask = _ledgerService.GetLedgerItems(
+                from, to, creditAccountPrefix: new[] { "5", "6" }, cancellationToken: cancellationToken);
+            await Task.WhenAll(debitTask, creditTask);
+
+            var debitItems = FilterExcludedDepartments(await debitTask, excludedSet).ToList();
+            var creditItems = FilterExcludedDepartments(await creditTask, excludedSet).ToList();
+
+            for (var i = runStart; i <= runEnd; i++)
+            {
+                var m = live[i];
+                var monthStart = new DateTime(m.Year, m.Month, 1);
+                var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+                result[m] = CalculatePeriodTotals(
+                    debitItems.Where(item => item.Date >= monthStart && item.Date <= monthEnd),
+                    creditItems.Where(item => item.Date >= monthStart && item.Date <= monthEnd));
+            }
+
+            runStart = runEnd + 1;
+        }
+
+        return result;
+    }
+
+    private static bool IsNextMonth(MonthYearKey a, MonthYearKey b)
+        => (b.Year * 12 + b.Month) - (a.Year * 12 + a.Month) == 1;
 
     private static FinancialSummaryDto BuildSummary(List<MonthlyFinancialDataDto> data, bool includeStockData)
     {

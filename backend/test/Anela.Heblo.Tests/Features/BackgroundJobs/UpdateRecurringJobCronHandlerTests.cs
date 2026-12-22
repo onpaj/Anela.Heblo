@@ -37,7 +37,8 @@ public class UpdateRecurringJobCronHandlerTests
             _repositoryMock.Object,
             _currentUserServiceMock.Object,
             _schedulerMock.Object,
-            _timeProviderMock.Object);
+            _timeProviderMock.Object,
+            new IRecurringJob[] { new FakeRecurringJob("my-job", RecurringJobCategory.Finance) });
     }
 
     [Fact]
@@ -57,6 +58,25 @@ public class UpdateRecurringJobCronHandlerTests
 
         result.Success.Should().BeFalse();
         result.ErrorCode.Should().Be(ErrorCodes.RecurringJobNotFound);
+        _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<RecurringJobConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+        _schedulerMock.Verify(s => s.UpdateCronSchedule(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenJobNotRegisteredInThisEnvironment_ReturnsNotFoundAndDoesNotWrite()
+    {
+        var job = CreateTestJob("unregistered-job", "0 2 * * *");
+        _repositoryMock
+            .Setup(r => r.GetByJobNameAsync("unregistered-job", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(job);
+
+        var request = new UpdateRecurringJobCronRequest { JobName = "unregistered-job", CronExpression = "0 3 * * *" };
+
+        var result = await _handler.Handle(request, CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        result.ErrorCode.Should().Be(ErrorCodes.RecurringJobNotFound);
+        job.CronExpression.Should().Be("0 2 * * *");
         _repositoryMock.Verify(r => r.UpdateAsync(It.IsAny<RecurringJobConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
         _schedulerMock.Verify(s => s.UpdateCronSchedule(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }

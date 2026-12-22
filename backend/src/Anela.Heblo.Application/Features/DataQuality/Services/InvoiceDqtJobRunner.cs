@@ -44,12 +44,7 @@ public class InvoiceDqtJobRunner : IInvoiceDqtJobRunner, IDqtJobRunner
                 .Select(m => InvoiceDqtResult.Create(run.Id, m.InvoiceCode, m.MismatchType, m.ShoptetValue, m.FlexiValue, m.Details))
                 .ToList();
 
-            foreach (var entity in resultEntities)
-                run.Results.Add(entity);
-
-            // Explicitly register with EF — FindAsync without Include() does not set up
-            // a change-tracking collection, so items added to run.Results are invisible
-            // to the context until explicitly added here.
+            // Register the results with EF explicitly; DqtRun has no navigation collection.
             await _repository.AddResultsAsync(resultEntities, cancellationToken);
 
             run.Complete(result.TotalChecked, result.Mismatches.Count, _timeProvider.GetUtcNow().DateTime);

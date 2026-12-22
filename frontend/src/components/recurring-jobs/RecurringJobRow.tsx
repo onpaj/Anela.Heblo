@@ -2,6 +2,7 @@ import React from 'react';
 import { RefreshCw, ToggleLeft, ToggleRight, Play, Pencil, Check, X } from 'lucide-react';
 import { RecurringJobDto } from '../../api/hooks/useRecurringJobs';
 import { describeCron } from './describeCron';
+import { isJobUnregistered, UNREGISTERED_JOB_HINT } from './recurringJobCategories';
 
 interface RecurringJobRowProps {
   job: RecurringJobDto;
@@ -38,12 +39,21 @@ const RecurringJobRow: React.FC<RecurringJobRowProps> = ({
 }) => {
   const jobLabel = job.displayName || job.jobName;
   const cronDescription = describeCron(job.cronExpression, job.timeZoneId);
+  const isUnregistered = isJobUnregistered(job);
   const draftDescription = isEditingCron ? describeCron(cronDraft, job.timeZoneId) : null;
 
   return (
     <tr data-testid="recurring-job-row" className="hover:bg-gray-50 dark:hover:bg-white/5">
       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-graphite-text">
         {jobLabel}
+        {isUnregistered && (
+          <div
+            data-testid="recurring-job-unregistered-hint"
+            className="mt-0.5 text-xs font-normal text-amber-700 dark:text-amber-400 whitespace-normal max-w-xs"
+          >
+            {UNREGISTERED_JOB_HINT}
+          </div>
+        )}
       </td>
       <td className="px-6 py-4 text-sm text-gray-700 dark:text-graphite-muted max-w-xs">
         {job.description || '-'}
@@ -110,8 +120,9 @@ const RecurringJobRow: React.FC<RecurringJobRowProps> = ({
             {cronDescription && <span className="sr-only">{cronDescription.text}</span>}
             <button
               onClick={() => onStartCronEdit(job)}
+              disabled={isUnregistered}
               aria-label={`Upravit CRON výraz pro ${jobLabel}`}
-              className="opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 dark:text-graphite-faint hover:text-gray-600"
+              className="opacity-0 group-hover:opacity-100 disabled:hidden transition-opacity text-gray-400 dark:text-graphite-faint hover:text-gray-600"
               title="Upravit CRON"
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -135,7 +146,7 @@ const RecurringJobRow: React.FC<RecurringJobRowProps> = ({
       <td className="px-6 py-4 whitespace-nowrap text-center">
         <button
           onClick={() => onToggle(job)}
-          disabled={isUpdatingStatus}
+          disabled={isUpdatingStatus || isUnregistered}
           aria-label={`${job.isEnabled ? 'Vypnout' : 'Zapnout'} úlohu ${jobLabel}`}
           role="switch"
           aria-checked={job.isEnabled}
@@ -145,7 +156,7 @@ const RecurringJobRow: React.FC<RecurringJobRowProps> = ({
               ? 'bg-emerald-100 dark:bg-emerald-400/15 text-emerald-800 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-400/25'
               : 'bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-graphite-muted hover:bg-gray-200'
             }
-            ${isUpdatingStatus ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
+            ${isUpdatingStatus || isUnregistered ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
           `}
           title={job.isEnabled ? 'Klikněte pro vypnutí' : 'Klikněte pro zapnutí'}
         >
@@ -162,12 +173,12 @@ const RecurringJobRow: React.FC<RecurringJobRowProps> = ({
       <td className="px-6 py-4 whitespace-nowrap text-center">
         <button
           onClick={() => onTrigger(job)}
-          disabled={isTriggering}
+          disabled={isTriggering || isUnregistered}
           aria-label={`Spustit úlohu ${jobLabel} nyní`}
           className={`
             inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200
             bg-indigo-100 dark:bg-graphite-accent/10 text-indigo-800 dark:text-graphite-accent hover:bg-indigo-200 dark:hover:bg-graphite-accent/20
-            ${isTriggering ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
+            ${isTriggering || isUnregistered ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
           `}
           title="Spustit úlohu nyní"
         >

@@ -4,7 +4,7 @@ kind: module
 module: background-jobs
 summary: Runs every scheduled task in Heblo (imports, syncs, checks, printing, cleanups) on Hangfire, and lets administrators see, switch off, reschedule and trigger them from the Recurring Jobs page.
 owns: []
-verified_at: "5e993f9e2"
+verified_at: "3e3b06a47"
 related: [job-recurring-job-registration, sync-flexi-analytics]
 ---
 
@@ -29,7 +29,8 @@ BackgroundRefresh tasks, see `module-background-refresh`.
 ## Users & screens
 - **Recurring Jobs** — route `/recurring-jobs`, sidebar *Administrace → Recurring Jobs*. Lists every
   row of `RecurringJobConfigurations` grouped by category (Finance, Marketing, Catalog, Warehouse,
-  DataQuality, Content, Attendance, Integrations, Uncategorized) with search, the cron, its time
+  DataQuality, Content, Attendance, Integrations, Uncategorized) plus a bottom group *Neaktivní v
+  tomto prostředí* for rows whose job is not registered here (toggle, cron and Run now disabled), with search, the cron, its time
   zone, computed next run, last change (who/when). Actions:
   - enable/disable toggle — needs permission `Jobs_Disable` ("Vypínání úloh");
   - **Run now** (with confirmation dialog) — needs `Jobs_Trigger` ("Spouštění úloh");
@@ -145,7 +146,7 @@ BackgroundRefresh tasks, see `module-background-refresh`.
   does not move an already-seeded job; the stored `CronExpression` is used (see
   `job-recurring-job-registration`).
 - **Removed jobs linger.** Nothing deletes a `RecurringJobConfigurations` row or removes the Hangfire
-  recurring definition when a job class is deleted: the row shows under *Uncategorized* and Hangfire
+  recurring definition when a job class is deleted: the row shows under *Neaktivní v tomto prostředí* and Hangfire
   keeps firing a definition whose type no longer loads.
 - **Comment drift:** `PrintPickingListJob`'s comment says "4:00 and 9:00 Prague time" but the cron
   `0 3,8 * * *` with time zone Europe/Prague fires at 03:00 and 08:00 Prague time.

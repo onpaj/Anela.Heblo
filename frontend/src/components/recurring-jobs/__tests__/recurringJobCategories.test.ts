@@ -1,6 +1,7 @@
 import { RecurringJobCategory, RecurringJobDto } from '../../../api/hooks/useRecurringJobs';
 import {
   getCategoryLabel,
+  UNREGISTERED_GROUP,
   groupJobsByCategory,
   matchesJobSearch,
 } from '../recurringJobCategories';
@@ -153,5 +154,32 @@ describe('unknown categories and diacritics', () => {
 
     // Assert
     expect(groups).toEqual([{ category: RecurringJobCategory.Uncategorized, jobs: [job] }]);
+  });
+});
+
+describe('groupJobsByCategory unregistered jobs', () => {
+  it('puts jobs with isRegistered=false in a separate last group, regardless of category', () => {
+    // Arrange
+    const jobs = [
+      makeJob({ jobName: 'meta', isRegistered: false, category: RecurringJobCategory.Uncategorized }),
+      makeJob({ jobName: 'fin', isRegistered: true, category: RecurringJobCategory.Finance }),
+      makeJob({ jobName: 'old', isRegistered: false, category: RecurringJobCategory.Finance }),
+    ];
+
+    // Act
+    const groups = groupJobsByCategory(jobs, '');
+
+    // Assert
+    expect(groups.map((g) => g.category)).toEqual([RecurringJobCategory.Finance, UNREGISTERED_GROUP]);
+    expect(groups[1].jobs.map((j) => j.jobName)).toEqual(['meta', 'old']);
+    expect(getCategoryLabel(UNREGISTERED_GROUP)).toBe('Neaktivní v tomto prostředí');
+  });
+
+  it('treats a missing isRegistered flag as registered', () => {
+    // Arrange & Act
+    const groups = groupJobsByCategory([makeJob({})], '');
+
+    // Assert
+    expect(groups.map((g) => g.category)).toEqual([RecurringJobCategory.Integrations]);
   });
 });

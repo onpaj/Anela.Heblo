@@ -301,7 +301,7 @@ public class JournalEntryTests
         var originalCreatedAt = entry.CreatedAt;
         var originalCreatedByUserId = entry.CreatedByUserId;
         var originalCreatedByUsername = entry.CreatedByUsername;
-        var before = DateTime.UtcNow;
+        var now = new DateTime(2026, 6, 4, 10, 0, 0, DateTimeKind.Utc);
 
         // Act
         entry.Update(
@@ -309,14 +309,14 @@ public class JournalEntryTests
             content: "New content body",
             entryDate: new DateTime(2026, 6, 4, 14, 30, 0, DateTimeKind.Utc),
             userId: "user-42",
-            username: "Alice");
+            username: "Alice",
+            now: now);
 
         // Assert
-        var after = DateTime.UtcNow;
         entry.Title.Should().Be("New Title");
         entry.Content.Should().Be("New content body");
         entry.EntryDate.Should().Be(new DateTime(2026, 6, 4));
-        entry.ModifiedAt.Should().BeOnOrAfter(before).And.BeOnOrBefore(after);
+        entry.ModifiedAt.Should().Be(now);
         entry.ModifiedByUserId.Should().Be("user-42");
         entry.ModifiedByUsername.Should().Be("Alice");
 
@@ -336,7 +336,8 @@ public class JournalEntryTests
             content: "  spaced content  ",
             entryDate: DateTime.UtcNow,
             userId: "u",
-            username: "n");
+            username: "n",
+            now: new DateTime(2026, 6, 4, 10, 0, 0, DateTimeKind.Utc));
 
         entry.Title.Should().Be("spaced title");
         entry.Content.Should().Be("spaced content");
@@ -353,7 +354,8 @@ public class JournalEntryTests
             content: "c",
             entryDate: input,
             userId: "u",
-            username: "n");
+            username: "n",
+            now: new DateTime(2026, 6, 4, 10, 0, 0, DateTimeKind.Utc));
 
         entry.EntryDate.Should().Be(new DateTime(2026, 6, 4));
         entry.EntryDate.TimeOfDay.Should().Be(TimeSpan.Zero);
@@ -374,7 +376,8 @@ public class JournalEntryTests
             content: "c",
             entryDate: DateTime.UtcNow,
             userId: "u",
-            username: "n");
+            username: "n",
+            now: new DateTime(2026, 6, 4, 10, 0, 0, DateTimeKind.Utc));
 
         entry.IsDeleted.Should().BeFalse();
         entry.DeletedAt.Should().BeNull();
@@ -394,7 +397,8 @@ public class JournalEntryTests
             content: "c",
             entryDate: DateTime.UtcNow,
             userId: "u",
-            username: "n");
+            username: "n",
+            now: new DateTime(2026, 6, 4, 10, 0, 0, DateTimeKind.Utc));
 
         entry.ProductAssociations.Should().ContainSingle()
             .Which.ProductCodePrefix.Should().Be("AB-1");

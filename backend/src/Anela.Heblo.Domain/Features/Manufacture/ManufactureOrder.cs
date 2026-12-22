@@ -98,4 +98,61 @@ public class ManufactureOrder
         StateChangedAt = changedAtUtc;
         StateChangedByUser = changedByUser;
     }
+
+    /// <summary>
+    /// Stamps ERP order numbers and ABRA Flexi stock-document codes. Each non-null code is stored
+    /// together with <paramref name="stampedAtUtc"/> as its date; null codes leave the code and its date untouched.
+    /// </summary>
+    public void ApplyErpDocuments(
+        DateTime stampedAtUtc,
+        string? erpOrderNumberSemiproduct = null,
+        string? erpOrderNumberProduct = null,
+        string? docMaterialIssueForSemiProduct = null,
+        string? docSemiProductReceipt = null,
+        string? docSemiProductIssueForProduct = null,
+        string? docMaterialIssueForProduct = null,
+        string? docProductReceipt = null)
+    {
+        if (erpOrderNumberSemiproduct != null)
+        {
+            ErpOrderNumberSemiproduct = erpOrderNumberSemiproduct;
+            ErpOrderNumberSemiproductDate = stampedAtUtc;
+        }
+
+        if (erpOrderNumberProduct != null)
+        {
+            ErpOrderNumberProduct = erpOrderNumberProduct;
+            ErpOrderNumberProductDate = stampedAtUtc;
+        }
+
+        if (docMaterialIssueForSemiProduct != null)
+        {
+            DocMaterialIssueForSemiProduct = docMaterialIssueForSemiProduct;
+            DocMaterialIssueForSemiProductDate = stampedAtUtc;
+        }
+
+        if (docSemiProductReceipt != null)
+        {
+            DocSemiProductReceipt = docSemiProductReceipt;
+            DocSemiProductReceiptDate = stampedAtUtc;
+        }
+
+        if (docSemiProductIssueForProduct != null)
+        {
+            DocSemiProductIssueForProduct = docSemiProductIssueForProduct;
+            DocSemiProductIssueForProductDate = stampedAtUtc;
+        }
+
+        if (docMaterialIssueForProduct != null)
+        {
+            DocMaterialIssueForProduct = docMaterialIssueForProduct;
+            DocMaterialIssueForProductDate = stampedAtUtc;
+        }
+
+        if (docProductReceipt != null)
+        {
+            DocProductReceipt = docProductReceipt;
+            DocProductReceiptDate = stampedAtUtc;
+        }
+    }
 }
