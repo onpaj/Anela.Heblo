@@ -209,7 +209,7 @@ def split_fk_into_copy(edges, plan, classification):
 
     Returns ({personal_table: sorted parent copy tables}, [(child, parent)] that must fail).
     A `personal` table is truncated with its parents (never copied); staging_owned, ignore and
-    unclassified tables must fail the run because truncating them would destroy staging's own data."""
+    unclassified tables, or any non-copy table referencing a truncated personal table, must fail the run because truncating them would destroy staging's own data."""
     personal, blockers = defaultdict(set), []
     for child, parent in edges:
         if parent in plan and child not in plan and classify(child, classification) != "copy":
@@ -217,6 +217,10 @@ def split_fk_into_copy(edges, plan, classification):
                 personal[child].add(parent)
             else:
                 blockers.append((child, parent))
+    # A table that references a truncated personal table would block the TRUNCATE (no CASCADE).
+    for child, parent in edges:
+        if parent in personal and child not in plan and child not in personal:
+            blockers.append((child, parent))
     return {t: sorted(p) for t, p in personal.items()}, blockers
 
 

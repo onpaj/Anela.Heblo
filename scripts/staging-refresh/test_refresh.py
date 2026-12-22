@@ -175,6 +175,12 @@ class FkIntoCopyTests(unittest.TestCase):
             self.assertEqual(personal, {})
             self.assertEqual(blockers, [(child, "Rules")])
 
+    def test_table_referencing_truncated_personal_table_fails(self):
+        for child in ("Own", "Ign", "Unknown"):
+            personal, blockers = self.split([("Hist", "Rules"), (child, "Hist")])
+            self.assertEqual(personal, {"Hist": ["Rules"]})
+            self.assertEqual(blockers, [(child, "Hist")])
+
     def test_copy_child_and_unplanned_parent_ignored(self):
         self.assertEqual(self.split([("Other", "Rules"), ("Own", "Elsewhere")]), ({}, []))
 
