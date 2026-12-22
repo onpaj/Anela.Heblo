@@ -21,7 +21,8 @@
 #
 # A `personal` table with a foreign key into a copy table is truncated in staging together with that
 # copy table (never copied from production); the same FK from staging_owned, ignore or an
-# unclassified table fails the run.
+# unclassified table fails the run, as does any non-copy table that references such a truncated
+# personal table.
 #
 # A table that is not listed in this file -> the run fails before any write (forces a decision for
 # every new table). Entries ending in `*` are prefix patterns (use sparingly, for tables that

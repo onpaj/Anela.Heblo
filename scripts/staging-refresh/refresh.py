@@ -224,6 +224,16 @@ def split_fk_into_copy(edges, plan, classification):
     return {t: sorted(p) for t, p in personal.items()}, blockers
 
 
+def describe_blockers(blockers, truncate_only):
+    """One line per blocker; the wording depends on whether the parent is a copy table or a
+    `personal` table that is only being truncated."""
+    lines = []
+    for child, parent in blockers:
+        kind = "truncated personal table" if parent in truncate_only else "copy table"
+        lines.append(f"table {child} references {kind} {parent}; classify or resolve before running")
+    return "; ".join(lines)
+
+
 def q(ident):
     return '"' + ident.replace('"', '""') + '"'
 
@@ -358,8 +368,7 @@ def run(classification, src, dst, dry_run, log=print):
     # truncated together with their parent (never copied); anything else fails the run.
     truncate_only, blockers = split_fk_into_copy(edges, plan, classification)
     if blockers:
-        child, parent = blockers[0]
-        raise RefreshError(f"table {child} references copy table {parent}; classify or resolve before running")
+        raise RefreshError(describe_blockers(blockers, truncate_only))
     for t, parents in sorted(truncate_only.items()):
         log(f"PLAN {t}: truncated, not copied (FK to copy table {', '.join(parents)})")
     for child, parent in edges:
