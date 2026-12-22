@@ -15,3 +15,7 @@ Steps (TDD, fake client, no network)
 1. Tests: store guard, dry run writes nothing, only marked orders deleted, delete before create, exact count, fictitious data and marker, back-dated times, code intersection and skipped list, status mix, token never printed, launcher wiring.
 2. Implement `shoptet_orders.py`, launcher step.
 3. Docs: `docs/development/staging-data-refresh.md`; CI runs the new tests (`staging-data-refresh.yml` `checks`).
+
+## Fix after IT-Tester FAIL (ANE-556)
+
+`find_previous_batch` read the marker from the list item's `remark` (customer remark), but the batch writes it to `notes.eshopRemark`, which the order list never returns. Fix: pick candidates by `mock+<digits>@example.com` in the list, then confirm the marker in `notes.eshopRemark` via `GET /api/orders/{code}?include=notes`. Test fakes now mirror the real shape (list without marker, detail with it).

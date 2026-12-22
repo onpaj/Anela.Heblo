@@ -8,7 +8,7 @@ Safety rules (enforced before any write):
   * dry run is the default; a real run needs --write (and Ondra's approval, see docs/development/staging-data-refresh.md);
   * the store is checked with GET /api/eshop: eshopId must be exactly 780175, otherwise the run stops
     (production anela.cz is projectId 269953 and is never touched). The API host is fixed in this file;
-  * only orders created by an earlier batch are deleted: e-mail mock+<n>@example.com AND the marker in the e-shop remark;
+  * only orders created by an earlier batch are deleted: e-mail mock+<n>@example.com AND the marker in notes.eshopRemark (read from the order detail, the list does not return it);
   * the token is read from SHOPTET_TEST_API_TOKEN, never printed, logged or passed as an argument;
   * output is counts and codes of products only; no customer data (all customers are invented anyway).
 
@@ -231,12 +231,19 @@ def build_plan(per_day, days, now, rng, statuses, weighted, usable, payments, sh
 
 
 def find_previous_batch(client):
-    """Codes of orders from an earlier batch: invented e-mail AND the marker in the e-shop remark."""
+    """Codes of orders from an earlier batch: invented e-mail (list) AND the marker in notes.eshopRemark (detail).
+
+    The order list returns only the customer remark, never notes.eshopRemark, so candidates picked by e-mail
+    are confirmed with GET /api/orders/{code}?include=notes.
+    """
     codes, page = [], 1
     while True:
         data = client.get("/api/orders", {"itemsPerPage": 100, "page": page})["data"]
         for o in data.get("orders", []):
-            if EMAIL_RE.match(o.get("email") or "") and MARKER in (o.get("remark") or ""):
+            if not EMAIL_RE.match(o.get("email") or ""):
+                continue
+            detail = client.get(f"/api/orders/{o['code']}", {"include": "notes"})["data"]["order"]
+            if MARKER in ((detail.get("notes") or {}).get("eshopRemark") or ""):
                 codes.append(o["code"])
         if page >= int(data.get("paginator", {}).get("pageCount", 1)):
             return codes

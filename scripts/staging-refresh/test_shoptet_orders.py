@@ -32,8 +32,9 @@ def eshop(store_id=780175):
 
 
 class FakeClient:
-    def __init__(self, store_id=780175, old_orders=()):
+    def __init__(self, store_id=780175, old_orders=(), details=None):
         self.store_id, self.old_orders, self.calls = store_id, list(old_orders), []
+        self.details = DETAILS if details is None else details
 
     def get(self, path, params=None):
         return self.request("GET", path, params)
@@ -53,15 +54,24 @@ class FakeClient:
                 {"code": "DRIFT", "name": "Drift", "price": "10.00", "vatRate": "21.00"}]}}
         if path == "/api/orders" and method == "GET":
             return {"data": {"orders": self.old_orders, "paginator": {"pageCount": 1}}}
+        if method == "GET" and path.startswith("/api/orders/"):
+            # real API shape: notes only with include=notes
+            note = self.details.get(path.rsplit("/", 1)[1])
+            order = {"code": path.rsplit("/", 1)[1]}
+            if note is not None and (params or {}).get("include") == "notes":
+                order["notes"] = {"eshopRemark": note}
+            return {"data": {"order": order}}
         return {}
 
     def writes(self):
         return [c for c in self.calls if c[0] in ("POST", "DELETE")]
 
 
-OLD = [{"code": "1", "email": "mock+000001@example.com", "remark": "MOCK-STAGING-REFRESH"},
+# Real API shape: the list has e-mail and customer remark only; the marker is only in the detail (include=notes).
+OLD = [{"code": "1", "email": "mock+000001@example.com", "remark": ""},
        {"code": "2", "email": "real@customer.cz", "remark": "MOCK-STAGING-REFRESH"},
-       {"code": "3", "email": "mock+000003@example.com", "remark": "something else"}]
+       {"code": "3", "email": "mock+000003@example.com", "remark": "MOCK-STAGING-REFRESH"}]
+DETAILS = {"1": "MOCK-STAGING-REFRESH", "2": "MOCK-STAGING-REFRESH", "3": "something else"}
 WEIGHTS = {"A1": 90, "B1": 10, "DRIFT": 5, "NOT_IN_STORE": 7}
 ABRA = ["A1", "B1", "NOT_IN_STORE"]
 
@@ -102,6 +112,16 @@ class BatchTests(unittest.TestCase):
         c = FakeClient(old_orders=OLD)
         go(c, dry_run=False)
         self.assertEqual(["/api/orders/1"], [p for m, p, _ in c.writes() if m == "DELETE"])
+
+    def test_marker_is_read_from_detail_notes_not_list_remark(self):
+        c = FakeClient(old_orders=OLD)
+        self.assertEqual(["1"], so.find_previous_batch(c))
+        gets = [(p, bool(x)) for m, p, x in c.calls if m == "GET" and p.startswith("/api/orders/")]
+        self.assertEqual(["/api/orders/1", "/api/orders/3"], [p for p, _ in gets])  # real-email order never fetched
+
+    def test_detail_without_notes_is_not_a_match(self):
+        c = FakeClient(old_orders=OLD[:1], details={})
+        self.assertEqual([], so.find_previous_batch(c))
 
     def test_delete_comes_before_create_and_count_is_exact(self):
         c = FakeClient(old_orders=OLD)
