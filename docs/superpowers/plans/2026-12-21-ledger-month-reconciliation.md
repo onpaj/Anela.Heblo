@@ -26,8 +26,9 @@
 5. **Options** in a new `FlexiLedgerReconcile` section (`Enabled`, `CronExpression` `30 3 * * *`, `TimeZone`,
    `MonthsBack` 3, `FullPassDay` Sunday, `MaxDeleteShare` 0.10, `IdPageSize` 5000, `RequestTimeoutSeconds`,
    `ThrottleMilliseconds`); `InitialBackfillFrom` is reused from `FlexiAnalyticsSync`.
-6. Views refreshed after any month that changed rows (`REPAIRED`), once at the end of the run, by a new
-   `IAnalyticsReadModelRefresher` extracted from `FlexiAnalyticsSyncService` (behaviour unchanged).
+6. Views refreshed after any month that changed rows (`REPAIRED`), once at the end of the run, by the existing
+   `FlexiAnalyticsSyncService.RefreshReadModelsAsync`, made public and exposed on `IFlexiAnalyticsSyncService` (behaviour
+   unchanged; no separate refresher type).
 7. Job fails (rethrows) when any month ended `FAILED` / `FAILED_GUARD` or the run budget expired, so Hangfire shows it.
 8. Migration `AddLedgerMonthCheck` in `AnalyticsDbContext`; applied manually like all migrations (project fact).
 
