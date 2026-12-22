@@ -68,53 +68,21 @@ public class UpdateManufactureOrderStatusHandler : IRequestHandler<UpdateManufac
 
             if (request.ManualActionRequired.HasValue)
                 order.ManualActionRequired = request.ManualActionRequired.Value;
-            if (request.SemiProductOrderCode != null)
-            {
-                order.ErpOrderNumberSemiproduct = request.SemiProductOrderCode;
-                order.ErpOrderNumberSemiproductDate = _timeProvider.GetUtcNow().DateTime;
-            }
-
-            if (request.ProductOrderCode != null)
-            {
-                order.ErpOrderNumberProduct = request.ProductOrderCode;
-                order.ErpOrderNumberProductDate = _timeProvider.GetUtcNow().DateTime;
-            }
-
             if (request.WeightWithinTolerance.HasValue)
                 order.WeightWithinTolerance = request.WeightWithinTolerance.Value;
 
             if (request.WeightDifference.HasValue)
                 order.WeightDifference = request.WeightDifference.Value;
 
-            if (request.FlexiDocMaterialIssueForSemiProduct != null)
-            {
-                order.DocMaterialIssueForSemiProduct = request.FlexiDocMaterialIssueForSemiProduct;
-                order.DocMaterialIssueForSemiProductDate = _timeProvider.GetUtcNow().DateTime;
-            }
-
-            if (request.FlexiDocSemiProductReceipt != null)
-            {
-                order.DocSemiProductReceipt = request.FlexiDocSemiProductReceipt;
-                order.DocSemiProductReceiptDate = _timeProvider.GetUtcNow().DateTime;
-            }
-
-            if (request.FlexiDocSemiProductIssueForProduct != null)
-            {
-                order.DocSemiProductIssueForProduct = request.FlexiDocSemiProductIssueForProduct;
-                order.DocSemiProductIssueForProductDate = _timeProvider.GetUtcNow().DateTime;
-            }
-
-            if (request.FlexiDocMaterialIssueForProduct != null)
-            {
-                order.DocMaterialIssueForProduct = request.FlexiDocMaterialIssueForProduct;
-                order.DocMaterialIssueForProductDate = _timeProvider.GetUtcNow().DateTime;
-            }
-
-            if (request.FlexiDocProductReceipt != null)
-            {
-                order.DocProductReceipt = request.FlexiDocProductReceipt;
-                order.DocProductReceiptDate = _timeProvider.GetUtcNow().DateTime;
-            }
+            order.ApplyErpDocuments(
+                _timeProvider.GetUtcNow().DateTime,
+                request.SemiProductOrderCode,
+                request.ProductOrderCode,
+                request.FlexiDocMaterialIssueForSemiProduct,
+                request.FlexiDocSemiProductReceipt,
+                request.FlexiDocSemiProductIssueForProduct,
+                request.FlexiDocMaterialIssueForProduct,
+                request.FlexiDocProductReceipt);
 
             if (request.Note != null)
             {
