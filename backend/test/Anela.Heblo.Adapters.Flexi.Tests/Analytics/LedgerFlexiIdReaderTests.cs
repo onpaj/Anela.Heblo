@@ -53,9 +53,10 @@ public class LedgerFlexiIdReaderTests
         result.Ids.Should().Equal(10L, 11L, 12L);
         result.RowCount.Should().Be(3);
         handler.Requests.Should().HaveCount(2);
-        handler.Requests[0].AbsolutePath.Should().Be("/c/acme/ucetni-denik.json");
+        handler.Requests[0].AbsolutePath.Should().Be("/c/acme/ucetni-denik/(datUcto between '2026-11-01' '2026-11-30').json".Replace(" ", "%20").Replace("(", "%28").Replace(")", "%29").Replace("'", "%27"));
+        Uri.UnescapeDataString(handler.Requests[0].AbsolutePath).Should().Be("/c/acme/ucetni-denik/(datUcto between '2026-11-01' '2026-11-30').json");
         var query = Uri.UnescapeDataString(handler.Requests[0].Query);
-        query.Should().Contain("datUcto between \"2026-11-01\" \"2026-11-30\"");
+        query.Should().NotContain("filter=");
         query.Should().Contain("detail=custom:idUcetniDenik").And.Contain("add-row-count=true").And.Contain("limit=2");
         handler.Requests[1].Query.Should().Contain("start=2");
     }
@@ -103,6 +104,19 @@ public class LedgerFlexiIdReaderTests
         var ex = (await act.Should().ThrowAsync<LedgerMonthTooLargeException>()).Which;
         ex.RowCount.Should().Be(1_000_000);
         ex.MaxRows.Should().Be(100);
+        handler.Requests.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task Unfiltered_total_row_count_is_stopped_by_the_default_cap_after_the_first_page()
+    {
+        // Staging ignores a query-string filter and answers with the whole ledger (601281 rows).
+        var (reader, handler) = Create(_ => Json(Page(601_281, "1", "2")));
+
+        var act = () => reader.ListIdsAsync(new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30), maxRows: 200_000);
+
+        var ex = (await act.Should().ThrowAsync<LedgerMonthTooLargeException>()).Which;
+        ex.RowCount.Should().Be(601_281);
         handler.Requests.Should().HaveCount(1);
     }
 

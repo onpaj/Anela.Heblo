@@ -102,7 +102,7 @@ stay too); (2) lines with an **empty `lastUpdate`** (asset depreciation, `idDokl
 account 551) never match `lastUpdate gte …`, so they are never synced after the initial backfill.
 Per month (`datUcto` within the month), `ReconcileMonthAsync`:
 1. `LedgerFlexiIdReader` lists FlexiBee's `idUcetniDenik` values (raw HTTP:
-   `ucetni-denik.json?filter=(datUcto between …)&detail=custom:idUcetniDenik&add-row-count=true&limit=5000&start=…`,
+   `ucetni-denik/(datUcto between '…' '…').json?detail=custom:idUcetniDenik&add-row-count=true&limit=5000&start=…` — the filter is in the URL path; the `?filter=` query form is ignored on the staging company file,
    3–6 calls/month) and `@rowCount`. It throws on any HTTP/parse failure — the SDK would return an
    empty list instead. Filtering by an `idUcetniDenik` value does not work (IDs exceed int32).
 2. Loads the local `flexi_id` set for `entry_date` in the month and diffs the sets (`LedgerMonthDiff`).

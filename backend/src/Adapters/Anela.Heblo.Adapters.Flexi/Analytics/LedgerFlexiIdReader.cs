@@ -38,7 +38,7 @@ public sealed class LedgerMonthTooLargeException(int rowCount, int maxRows)
 /// Raw-HTTP reader for <c>ucetni-denik</c> IDs. The SDK (0.1.144) has no ID-only or row-count call, and
 /// its <c>ILedgerClient</c> swallows errors into an empty list, which is exactly what a reconciliation
 /// must not be exposed to. Facts verified live against the company file (issue #4770): the filter
-/// <c>(datUcto between "YYYY-MM-DD" "YYYY-MM-DD")</c> works, <c>add-row-count=true</c> returns
+/// <c>(datUcto between 'YYYY-MM-DD' 'YYYY-MM-DD')</c> works <b>in the URL path</b> (the query-string form is ignored on staging), <c>add-row-count=true</c> returns
 /// <c>@rowCount</c>, <c>detail=custom:idUcetniDenik</c> returns only the ID, and a month needs 3-6 calls
 /// at <c>limit=5000</c>. Filtering BY an <c>idUcetniDenik</c> value does not work (the IDs exceed int32).
 /// </summary>
@@ -63,9 +63,12 @@ public sealed class LedgerFlexiIdReader : ILedgerFlexiIdReader
     public async Task<LedgerFlexiIdList> ListIdsAsync(DateOnly from, DateOnly to, int? maxRows = null, CancellationToken ct = default)
     {
         var pageSize = Math.Max(1, _options.IdPageSize);
-        var filter = $"(datUcto between \"{from:yyyy-MM-dd}\" \"{to:yyyy-MM-dd}\")";
-        var baseUrl = $"{_connection.Server.TrimEnd('/')}/c/{_connection.Company}/ucetni-denik.json"
-                      + $"?filter={Uri.EscapeDataString(filter)}&detail=custom:idUcetniDenik&add-row-count=true&limit={pageSize}";
+        // The filter goes in the URL PATH, like the SDK does (`ucetni-denik/(filter).json`). The query-string form
+        // `?filter=...` is silently ignored on the staging company file (it returns the unfiltered @rowCount,
+        // 601281 rows) and a first-page @rowCount above the cap then ends the month as FAILED_GUARD.
+        var filter = $"(datUcto between '{from:yyyy-MM-dd}' '{to:yyyy-MM-dd}')";
+        var baseUrl = $"{_connection.Server.TrimEnd('/')}/c/{_connection.Company}/ucetni-denik/{Uri.EscapeDataString(filter)}.json"
+                      + $"?detail=custom:idUcetniDenik&add-row-count=true&limit={pageSize}";
 
         using var client = _httpClientFactory.CreateClient(nameof(LedgerFlexiIdReader));
         client.Timeout = TimeSpan.FromMinutes(2);
