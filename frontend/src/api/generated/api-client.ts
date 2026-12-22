@@ -17087,7 +17087,7 @@ export enum ImportDateType {
 }
 
 export class GetBankStatementImportStatisticsResponse extends BaseResponse implements IGetBankStatementImportStatisticsResponse {
-    statistics?: DailyBankStatementStatistics[];
+    statistics?: DailyBankStatementStatisticsDto[];
 
     constructor(data?: IGetBankStatementImportStatisticsResponse) {
         super(data);
@@ -17099,7 +17099,7 @@ export class GetBankStatementImportStatisticsResponse extends BaseResponse imple
             if (Array.isArray(_data["statistics"])) {
                 this.statistics = [] as any;
                 for (let item of _data["statistics"])
-                    this.statistics!.push(DailyBankStatementStatistics.fromJS(item));
+                    this.statistics!.push(DailyBankStatementStatisticsDto.fromJS(item));
             }
         }
     }
@@ -17124,15 +17124,15 @@ export class GetBankStatementImportStatisticsResponse extends BaseResponse imple
 }
 
 export interface IGetBankStatementImportStatisticsResponse extends IBaseResponse {
-    statistics?: DailyBankStatementStatistics[];
+    statistics?: DailyBankStatementStatisticsDto[];
 }
 
-export class DailyBankStatementStatistics implements IDailyBankStatementStatistics {
+export class DailyBankStatementStatisticsDto implements IDailyBankStatementStatisticsDto {
     date?: Date;
     importCount?: number;
     totalItemCount?: number;
 
-    constructor(data?: IDailyBankStatementStatistics) {
+    constructor(data?: IDailyBankStatementStatisticsDto) {
         if (data) {
             for (var property in data) {
                 if (data.hasOwnProperty(property))
@@ -17149,9 +17149,9 @@ export class DailyBankStatementStatistics implements IDailyBankStatementStatisti
         }
     }
 
-    static fromJS(data: any): DailyBankStatementStatistics {
+    static fromJS(data: any): DailyBankStatementStatisticsDto {
         data = typeof data === 'object' ? data : {};
-        let result = new DailyBankStatementStatistics();
+        let result = new DailyBankStatementStatisticsDto();
         result.init(data);
         return result;
     }
@@ -17165,7 +17165,7 @@ export class DailyBankStatementStatistics implements IDailyBankStatementStatisti
     }
 }
 
-export interface IDailyBankStatementStatistics {
+export interface IDailyBankStatementStatisticsDto {
     date?: Date;
     importCount?: number;
     totalItemCount?: number;

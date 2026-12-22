@@ -22,7 +22,7 @@ move a normal number of invoices?". The page **Import vydaných faktur**
 (`/automation/invoice-import-statistics`, not in the sidebar; reached from the tile) shows a bar per day for the last 30 days (by default) and
 highlights days below a threshold. The dashboard tile **Faktury importované včera** ("invoices
 imported yesterday", Finance category, shown by default) shows yesterday's count and links to that
-page. There is a matching bank-statement statistics endpoint, but no page uses it.
+page. A matching bank-statement statistics endpoint feeds the Statistics tab of the bank statements overview page (`BankStatementImportChart`).
 
 The invoices counted are the issued invoices that the Shoptet → Flexi invoice import (jobs
 `daily-invoice-import-czk` and `-eur`, owned by the Invoices module) stores in Heblo's
@@ -35,7 +35,7 @@ On demand:
 - `GET /api/analytics/invoice-import-statistics?dateType=InvoiceDate|LastSyncTime&daysBack=` —
   the page. It sends no `daysBack`, so the configured default applies.
 - `GET /api/analytics/bank-statement-import-statistics?startDate=&endDate=&dateType=StatementDate|ImportDate`
-  — no frontend caller.
+  — used by the Statistics tab of the bank statements overview page (`StatisticsTab.tsx` → `BankStatementImportChart`).
 - Dashboard tile id `invoiceimportstatistics`, loaded with the dashboard.
 
 ## Data flow
@@ -82,7 +82,7 @@ None.
 - **The tile's "yesterday" is a UTC day.** Between 00:00 and 01:00/02:00 Prague time it still
   reports the day before yesterday. The frontend dashboard does not appear to send a `date`
   parameter.
-- **The bank-statement endpoint is unused.** It has no UI and is reachable only through the API.
+- **The bank-statement endpoint has a UI, but not on the invoice statistics page.** It is consumed by the Statistics tab of the bank statements overview page, via `BankStatementImportChart`.
 - **The permission is borrowed.** The page is gated by the margin-analysis permission, not an
   invoices permission.
 
