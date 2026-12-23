@@ -4,6 +4,7 @@ import AuthGuard from "../AuthGuard";
 import { useAuth } from "../../../auth/useAuth";
 import { useMockAuth, shouldUseMockAuth } from "../../../auth/mockAuth";
 import { useE2EAuth, isE2ETestMode } from "../../../auth/e2eAuth";
+import { fireEvent, screen } from "@testing-library/react";
 
 const mockNavigate = jest.fn();
 
@@ -186,3 +187,38 @@ describe("AuthGuard - returnUrl navigation", () => {
 // Suppress unused variable warnings for mock typed variables
 void mockUseMockAuth;
 void mockUseE2EAuth;
+
+describe("AuthGuard - auth recovery halted", () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    jest.resetModules();
+  });
+
+  test("shows the sign-in screen, does not auto-login, and signs in on click (stale account)", async () => {
+    sessionStorage.setItem("auth.recovery.halted", "1");
+    const login = jest.fn().mockResolvedValue(undefined);
+    mockUseAuth.mockReturnValue({ isAuthenticated: true, inProgress: "none", login } as any);
+
+    render(<AuthGuard><div>protected</div></AuthGuard>);
+
+    expect(screen.getByTestId("auth-recovery-halted")).toBeInTheDocument();
+    expect(screen.queryByText("protected")).not.toBeInTheDocument();
+    expect(login).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button"));
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem("auth.recovery.halted")).toBeNull();
+  });
+
+  test("unauthenticated user: no auto-login while halted, auto-login after clicking sign in", async () => {
+    sessionStorage.setItem("auth.recovery.halted", "1");
+    const login = jest.fn().mockResolvedValue(undefined);
+    mockUseAuth.mockReturnValue({ isAuthenticated: false, inProgress: "none", login } as any);
+
+    render(<AuthGuard><div>protected</div></AuthGuard>);
+    expect(login).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(1));
+  });
+});

@@ -278,15 +278,15 @@ export const getAuthenticatedApiClient = (
         credentials: isE2ETestMode() ? "include" : "same-origin",
       });
 
-      // A successful authenticated response means the token was accepted; reset the
-      // sessionStorage counter so a future token expiry recovers from the silent path.
-      // Only responses to requests that actually carried an Authorization header count:
-      // [AllowAnonymous] endpoints (e.g. feature flags) return 200 even with a dead
-      // session, and resetting on those pins the recovery ladder at the silent rung —
-      // the exact infinite login loop the ladder exists to break.
+      // Reset the recovery counter only when /api/auth/me itself succeeds: that is the
+      // call that proves the token is accepted for an authenticated identity. Resetting on
+      // any other 200 (e.g. an endpoint that tolerates a dead session) lets the counter be
+      // pinned at the silent rung while /api/auth/me keeps returning 401, which is the
+      // redirect loop the ladder exists to break (the reload-rate guard in authRecovery.ts
+      // is a second, independent line of defence).
       // Uses resetAuthRecoveryCounter (not clearAuthRecoveryState) to avoid resetting
       // redirectInFlight, which must stay true until the page reloads after a redirect.
-      if (response.ok && headers["Authorization"]) {
+      if (response.ok && headers["Authorization"] && isAuthMeRequest(url)) {
         resetAuthRecoveryCounter();
       }
 
@@ -404,6 +404,15 @@ export function getAuthenticatedFetch(): (
  * Make a single GET request with the same authentication headers as the API client.
  * Use this for resources that must be fetched via JS (e.g. images behind auth).
  */
+const isAuthMeRequest = (url: RequestInfo): boolean => {
+  const raw = typeof url === "string" ? url : "url" in url ? url.url : String(url);
+  try {
+    return new URL(raw, window.location.origin).pathname.toLowerCase() === "/api/auth/me";
+  } catch {
+    return false;
+  }
+};
+
 export const authenticatedFetch = async (url: string): Promise<Response> => {
   const authHeader = await getAuthHeader();
   const headers: Record<string, string> = {};

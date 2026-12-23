@@ -248,4 +248,89 @@ describe("authRecovery", () => {
       expect(sessionStorage.getItem(RECOVERY_KEY)).not.toBeNull();
     });
   });
+
+  describe("reload-rate guard", () => {
+    it("stops recovering after the threshold when an unrelated 200 keeps resetting the counter", () => {
+      const { instance, loginRedirect, logoutRedirect } = makeInstance();
+
+      // Each lap is a fresh page load (fresh module, persisted sessionStorage): the
+      // unrelated endpoint returns 200 and resets the counter, /api/auth/me returns 401.
+      const MAX = loadModule().MAX_RECOVERIES_IN_WINDOW;
+      for (let lap = 0; lap < MAX + 3; lap++) {
+        jest.resetModules();
+        const mod = loadModule();
+        mod.resetAuthRecoveryCounter();
+        mod.recoverAuth(instance);
+      }
+
+      // Counter was pinned at the silent rung, but the guard cut the loop off.
+      expect(loginRedirect).toHaveBeenCalledTimes(MAX);
+      expect(loginRedirect).toHaveBeenCalledWith(expect.objectContaining({ prompt: "none" }));
+      expect(logoutRedirect).not.toHaveBeenCalled();
+      expect(loadModule().isAuthRecoveryHalted()).toBe(true);
+    });
+
+    it("notifies subscribers when it trips, so the sign-in screen can be shown", () => {
+      const { subscribeAuthRecoveryHalted, MAX_RECOVERIES_IN_WINDOW } = loadModule();
+      const { instance } = makeInstance();
+      const listener = jest.fn();
+      subscribeAuthRecoveryHalted(listener);
+
+      for (let lap = 0; lap <= MAX_RECOVERIES_IN_WINDOW; lap++) {
+        jest.resetModules();
+        const mod = loadModule();
+        mod.subscribeAuthRecoveryHalted(listener);
+        mod.resetAuthRecoveryCounter();
+        mod.recoverAuth(instance);
+      }
+
+      expect(listener).toHaveBeenCalled();
+    });
+
+    it("also blocks MSAL login-failure escalation once halted", () => {
+      sessionStorage.setItem("auth.recovery.halted", "1");
+      const { handleMsalAuthEvent } = loadModule();
+      const { instance, loginRedirect, logoutRedirect } = makeInstance();
+
+      handleMsalAuthEvent(instance, {
+        eventType: EventType.LOGIN_FAILURE,
+        interactionType: InteractionType.Redirect,
+        error: new (jest.requireActual("@azure/msal-browser").InteractionRequiredAuthError)("login_required"),
+      } as unknown as EventMessage);
+
+      expect(loginRedirect).not.toHaveBeenCalled();
+      expect(logoutRedirect).not.toHaveBeenCalled();
+    });
+
+    it("normal recovery (a single expired token) still works", () => {
+      const { recoverAuth, isAuthRecoveryHalted } = loadModule();
+      const { instance, loginRedirect } = makeInstance();
+
+      recoverAuth(instance);
+
+      expect(loginRedirect).toHaveBeenCalledWith(expect.objectContaining({ prompt: "none" }));
+      expect(isAuthRecoveryHalted()).toBe(false);
+    });
+
+    it("does not count recoveries older than the window", () => {
+      const { recordRecoveryAndCheckRate, RECOVERY_WINDOW_MS, MAX_RECOVERIES_IN_WINDOW } = loadModule();
+      for (let i = 0; i < MAX_RECOVERIES_IN_WINDOW; i++) {
+        expect(recordRecoveryAndCheckRate(1_000 + i)).toBe(false);
+      }
+      expect(recordRecoveryAndCheckRate(1_000 + RECOVERY_WINDOW_MS + 10)).toBe(false);
+    });
+
+    it("resetAuthRecoveryHalt re-arms recovery", () => {
+      sessionStorage.setItem("auth.recovery.halted", "1");
+      const { resetAuthRecoveryHalt, isAuthRecoveryHalted, recoverAuth } = loadModule();
+      const { instance, loginRedirect } = makeInstance();
+      expect(isAuthRecoveryHalted()).toBe(true);
+
+      resetAuthRecoveryHalt();
+      recoverAuth(instance);
+
+      expect(isAuthRecoveryHalted()).toBe(false);
+      expect(loginRedirect).toHaveBeenCalledTimes(1);
+    });
+  });
 });

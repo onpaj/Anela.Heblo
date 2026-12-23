@@ -1,8 +1,13 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { useMockAuth, shouldUseMockAuth } from "../../auth/mockAuth";
 import { useE2EAuth, isE2ETestMode } from "../../auth/e2eAuth";
+import {
+  isAuthRecoveryHalted,
+  resetAuthRecoveryHalt,
+  subscribeAuthRecoveryHalted,
+} from "../../auth/authRecovery";
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -24,8 +29,16 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
       : realAuth;
   const { isAuthenticated, inProgress, login } = auth;
 
+  // The auth-recovery reload-rate guard tripped: stop all automatic redirects and wait
+  // for the user to sign in explicitly.
+  const [recoveryHalted, setRecoveryHalted] = useState(isAuthRecoveryHalted());
   useEffect(() => {
-    if (!isAuthenticated && inProgress === "none") {
+    setRecoveryHalted(isAuthRecoveryHalted());
+    return subscribeAuthRecoveryHalted(() => setRecoveryHalted(isAuthRecoveryHalted()));
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated && inProgress === "none" && !recoveryHalted) {
       // Preserve the current path so the user lands back here after the login redirect.
       // App.tsx clears auth.returnUrl on non-redirect page loads, so this runs after
       // that cleanup and is preserved through the Azure AD redirect cycle.
@@ -37,7 +50,7 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
         console.error("Authentication failed:", error);
       });
     }
-  }, [isAuthenticated, inProgress, login]);
+  }, [isAuthenticated, inProgress, login, recoveryHalted]);
 
   useEffect(() => {
     if (isAuthenticated && inProgress === "none") {
@@ -54,6 +67,40 @@ const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
       }
     }
   }, [isAuthenticated, inProgress, navigate]);
+
+  if (recoveryHalted) {
+    const handleSignIn = () => {
+      resetAuthRecoveryHalt();
+      // Unauthenticated users are signed in by the auto-login effect once the halt is
+      // cleared; a user with a stale (rejected) account needs an explicit login.
+      if (isAuthenticated) {
+        login().catch((error) => {
+          console.error("Authentication failed:", error);
+        });
+      }
+    };
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-graphite-surface-2"
+        data-testid="auth-recovery-halted"
+      >
+        <div className="text-center max-w-sm mx-4">
+          <h1 className="text-xl font-semibold text-gray-900 dark:text-graphite-text mb-2">
+            Přihlášení vypršelo
+          </h1>
+          <p className="text-gray-600 dark:text-graphite-muted mb-6">
+            Automatické obnovení přihlášení se nezdařilo. Přihlaste se prosím znovu.
+          </p>
+          <button
+            onClick={handleSignIn}
+            className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors"
+          >
+            Přihlásit se
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // Show loading while authentication is in progress
   if (inProgress !== "none") {
