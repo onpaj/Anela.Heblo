@@ -60,14 +60,18 @@ recognition.
    match the vocabulary (ordinal, case-sensitive); de-duplicate; take the first
    `MaxTagsPerPhoto` (5); skip pairs the photo already has (any source).
 5. **Write**: insert `public."PhotoTags"` rows with `Source = AI`, save, then stamp
-   `LastAutoTaggedAt = now (UTC)` on **every photo of the batch** (also those the model returned
-   nothing for), and invalidate the tag-count cache `Photobank:Tags:WithCounts`.
+   `LastAutoTaggedAt = now (UTC)` only on the photos the model **answered for** (an entry with an
+   empty `tags` list counts as answered), and invalidate the tag-count cache `Photobank:Tags:WithCounts`.
 
 ## Logic & formulas
 - The model can only reuse existing tags; it never creates a tag. An empty vocabulary means every
   photo is stamped with no tags.
 - A photo counts as done once stamped, whether it got 0 or 5 tags; it is not retried until its
-  path changes or someone re-tags it.
+  path changes or someone re-tags it. A photo the model did not answer for (missing from a
+  parsed response) and every photo of a batch whose reply could not be parsed (e.g. truncated)
+  stay unstamped and are retried on the next run. A photo the model keeps omitting is therefore
+  retried every night (bounded cost: one batch slot).
+- Every LLM reply logs its finish reason; a reply cut at the output limit logs a warning.
 - AI tags are never removed automatically (not by the index, not by rule re-apply). Rule
   re-apply does not add a Rule tag where the same tag already exists as AI.
 - An LLM call that throws (timeout, HTTP error) skips the batch **without** stamping it, so those
@@ -80,7 +84,7 @@ recognition.
 | `Photobank:AutoTag:MaxPhotosPerRun` | 5000 | Upper bound of photos fetched per nightly run |
 | `Photobank:AutoTag:Model` | `claude-haiku-5-5` | Anthropic model id sent per request |
 | `Photobank:AutoTag:MaxTagsPerPhoto` | 5 | Cap of AI tags kept per photo |
-| `KnowledgeBase:ChatMaxTokens` | 4096 | Output-token limit of the shared Anthropic chat client (the job sets no own limit) |
+| `Photobank:AutoTag:MaxOutputTokens` | 8192 | Output-token cap per LLM call (sent as `ChatOptions.MaxOutputTokens`); must fit about 50 tokens per photo of a batch |
 | `Anthropic:ApiKey` | secret | Anthropic API key |
 | `Anthropic:HttpTimeoutSeconds` | 180 | HTTP timeout of the Anthropic client |
 | `RecurringJobConfiguration` `photobank-auto-tag` | cron `0 4 * * *`, **disabled** | Schedule and on/off switch |
@@ -98,11 +102,6 @@ recognition.
   With 200 pending photos and batch 50 it tags ids 1–50 and 101–150 and stops. The skipped ones
   are picked up in later runs, so a backlog drains over several nights. Unit tests mock the
   repository and do not catch it. (Read from code, not observed.)
-- **A truncated LLM reply loses the whole batch silently.** The job sets no `MaxOutputTokens`,
-  so the shared client's limit (`KnowledgeBase:ChatMaxTokens`, 4096) applies; 50 results with up
-  to 5 tags each rarely approach it (it was 1024 before 2026-11-23). Unparseable JSON falls back to "no results" and the batch is
-  still stamped as done, so those photos never get AI tags unless re-tagged. (Read from code,
-  not observed.)
 - **A reply listing the same photo id twice fails the run.** The "already has this tag" check reads the DB and cannot see the batch's unsaved inserts, so a repeated id with the same tag inserts a duplicate (`PhotoId`, `TagId`) and `SaveChanges` throws; unlike an LLM error this is not caught. (Read from code, not observed.)
 - **Tags are matched case-sensitively** against the lowercase vocabulary; a model answer like
   `"Krém"` for tag `krém` is dropped.
