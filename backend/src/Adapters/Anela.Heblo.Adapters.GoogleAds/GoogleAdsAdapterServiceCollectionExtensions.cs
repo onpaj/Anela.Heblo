@@ -1,5 +1,6 @@
 using Anela.Heblo.Application.Features.MarketingInvoices.Contracts;
 using Anela.Heblo.Domain.Features.BackgroundJobs;
+using Anela.Heblo.Xcc.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,8 +16,9 @@ public static class GoogleAdsAdapterServiceCollectionExtensions
         var settings = section.Get<GoogleAdsSettings>() ?? new GoogleAdsSettings();
         if (!settings.IsConfigured())
         {
-            Console.Error.WriteLine(
-                "[GoogleAds] Google Ads invoice adapter not configured (GoogleAds:DeveloperToken / GoogleAds:CustomerId missing or placeholder); " +
+            services.AddStartupWarning(
+                "GoogleAds",
+                "Google Ads invoice adapter not configured (GoogleAds:DeveloperToken / GoogleAds:CustomerId missing or placeholder); " +
                 "the invoice transaction source and import job are not registered.");
             return services;
         }
