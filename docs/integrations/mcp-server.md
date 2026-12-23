@@ -119,7 +119,7 @@ public class CatalogTools
 | Staging | `https://heblo.stg.anela.cz/mcp` |
 | Local | `https://localhost:5001/mcp` |
 
-Transport: SSE (Server-Sent Events)  
+Transport: stateless streamable HTTP (POST only, no `Mcp-Session-Id`; the `GET /mcp` SSE stream is not available). See [Stateless HTTP transport](#stateless-http-transport-decision-4591).  
 SDK: [modelcontextprotocol/csharp-sdk](https://github.com/modelcontextprotocol/csharp-sdk)
 
 ## Client Setup
@@ -131,7 +131,7 @@ Add to `claude_desktop_config.json` (or equivalent MCP client config):
   "mcpServers": {
     "anela-heblo": {
       "url": "https://heblo.anela.cz/mcp",
-      "transport": "sse",
+      "transport": "http",
       "authentication": {
         "type": "bearer",
         "token": "YOUR_ENTRA_ID_TOKEN"
@@ -168,9 +168,10 @@ For local development use `https://localhost:5001/mcp`.
 | `McpSessionIdPresent` | bool | `false` if header absent or empty |
 | `McpSessionIdPrefix` | string | First 8 chars of `Mcp-Session-Id`, or `"(missing)"` |
 | `RemoteIp` | string | `Connection.RemoteIpAddress`, or `"(unknown)"`. May be the Azure Front Door IP until `ForwardedHeaders` middleware is wired — tracked separately. |
+| `JsonRpcMethod` | string | JSON-RPC `method` of the rejected request (name only, cut at 100 characters), or `"(unknown)"` when it cannot be read. Emitted on GET and POST bad-request events. |
 | `ElapsedMs` | double | Request duration |
 
-**Not logged** (PII / secret hygiene): request body content, full `Mcp-Session-Id`, `Authorization`, `Cookie`, `X-Api-Key`.
+**Not logged** (PII / secret hygiene): request body content (except the JSON-RPC method name; the body is read up to 64 KB), full `Mcp-Session-Id`, `Authorization`, `Cookie`, `X-Api-Key`.
 
 **Canonical Kusto query**
 
