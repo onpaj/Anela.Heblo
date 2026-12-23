@@ -323,6 +323,25 @@ describe("authRecovery", () => {
       expect(recordRecoveryAndCheckRate(1_000 + RECOVERY_WINDOW_MS + 10)).toBe(false);
     });
 
+    it("pins the window boundary: an entry exactly one window old is dropped, one ms younger still counts", () => {
+      const RECOVERY_WINDOW_MS = 2 * 60 * 1000;
+      const MAX_RECOVERIES_IN_WINDOW = 5;
+      const fill = () => {
+        const { recordRecoveryAndCheckRate } = loadModule();
+        for (let i = 0; i < MAX_RECOVERIES_IN_WINDOW; i++) {
+          expect(recordRecoveryAndCheckRate(1_000)).toBe(false);
+        }
+        return recordRecoveryAndCheckRate;
+      };
+
+      // 1 ms inside the window: the five old entries still count, so the sixth recovery trips.
+      expect(fill()(1_000 + RECOVERY_WINDOW_MS - 1)).toBe(true);
+
+      // Exactly one window old: the old entries are dropped, so this is recovery #1.
+      sessionStorage.clear();
+      expect(fill()(1_000 + RECOVERY_WINDOW_MS)).toBe(false);
+    });
+
     it("fails open and logs errors when sessionStorage throws: the guard cannot trip, recovery still proceeds", () => {
       const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
       const denied = () => {
