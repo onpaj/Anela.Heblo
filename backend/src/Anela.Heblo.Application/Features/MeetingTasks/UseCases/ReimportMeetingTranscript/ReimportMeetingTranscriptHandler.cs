@@ -102,6 +102,11 @@ public sealed class ReimportMeetingTranscriptHandler
             return new ReimportMeetingTranscriptResponse(ErrorCodes.Exception);
         }
 
+        // A successful (manual) extraction clears any ExtractionFailed marker
+        if (transcript.Status == MeetingTranscriptStatus.ExtractionFailed)
+            transcript.Status = MeetingTranscriptStatus.PendingReview;
+        transcript.ExtractionFailureCount = 0;
+
         transcript.Participants = extraction.Participants;
         var newTasks = extraction.Tasks
             .Select(t => new ProposedTask

@@ -9,6 +9,8 @@ public class MeetingTranscript
     public string Summary { get; set; } = null!;
     public string RawTranscript { get; set; } = null!;
     public MeetingTranscriptStatus Status { get; set; }
+    /// <summary>Number of failed automatic extraction runs (content/parse failures only). Reset on successful extraction.</summary>
+    public int ExtractionFailureCount { get; set; }
     public DateTime ReceivedAt { get; set; }
     public DateTime? ReviewedAt { get; set; }
     public string? ReviewedByUser { get; set; }
