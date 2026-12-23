@@ -60,9 +60,8 @@ None.
 - Read by: the two stock-analysis pages (Manufacture and Purchase modules' frontends).
 
 ## Known quirks
-- `GridLayoutsController` has no `[Authorize]` attribute and there is no global fallback policy;
-  an unauthenticated call has no id/e-mail claim and the handler throws
-  `InvalidOperationException` (HTTP 500) rather than returning 401. No data is exposed.
+- `GridLayoutsController` requires authentication (`[Authorize]`, default policy: authenticated user with the
+  Base role); anonymous calls get 401. There is still no global fallback policy.
 - The `gridKey` path segment is not validated; a key longer than 100 characters fails at the
   database and returns 500.
 - A `LayoutJson` that cannot be parsed is logged as a warning and treated as "no saved layout"
