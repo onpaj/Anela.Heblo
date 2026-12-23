@@ -328,13 +328,9 @@ describe("authRecovery", () => {
       const denied = () => {
         throw new Error("denied");
       };
-      const blockedStorage = { getItem: denied, setItem: denied, removeItem: denied };
-      // Replace sessionStorage on every global object it may be resolved from (window and
-      // globalThis can differ between jest-environment-jsdom versions).
-      const targets = [window, globalThis] as object[];
-      const originals = targets.map((t) => Object.getOwnPropertyDescriptor(t, "sessionStorage"));
-      targets.forEach((t) =>
-        Object.defineProperty(t, "sessionStorage", { configurable: true, value: blockedStorage })
+      // setupTests.ts installs a plain (non-configurable) sessionStorage mock, so spy on its methods.
+      const spies = ["getItem", "setItem", "removeItem"].map((method) =>
+        jest.spyOn(window.sessionStorage, method as "getItem").mockImplementation(denied)
       );
       try {
         const { recordRecoveryAndCheckRate, recoverAuth, isAuthRecoveryHalted } = loadModule();
@@ -349,11 +345,7 @@ describe("authRecovery", () => {
         expect(loginRedirect).toHaveBeenCalledTimes(1);
         expect(isAuthRecoveryHalted()).toBe(false);
       } finally {
-        targets.forEach((t, i) => {
-          const original = originals[i];
-          if (original) Object.defineProperty(t, "sessionStorage", original);
-          else delete (t as Record<string, unknown>).sessionStorage;
-        });
+        spies.forEach((spy) => spy.mockRestore());
         errorSpy.mockRestore();
       }
     });
