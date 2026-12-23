@@ -115,7 +115,7 @@ public class PhotobankAutoTagJobTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_StampsAllPhotosInBatch_EvenWhenLlmReturnsEmptyTags()
+    public async Task ExecuteAsync_StampsPhotosReturnedWithEmptyTags()
     {
         // Arrange
         var candidates = new List<PhotoAutoTagCandidate>
@@ -138,7 +138,7 @@ public class PhotobankAutoTagJobTests
             .ReturnsAsync(candidates)
             .ReturnsAsync(new List<PhotoAutoTagCandidate>());
 
-        SetupChatResponse("""{"results":[]}""");
+        SetupChatResponse("""{"results":[{"id":1,"tags":[]},{"id":2,"tags":[]}]}""");
 
         IReadOnlyList<int>? stampedIds = null;
         _autoTagRepo
@@ -341,14 +341,13 @@ public class PhotobankAutoTagJobTests
             r => r.AddPhotoTagAsync(It.IsAny<PhotoTag>(), It.IsAny<CancellationToken>()),
             Times.Never);
 
-        // The batch (id 42) is still stamped as processed, regardless of the rejected result —
-        // stamping behavior for ids actually sent must be unchanged (spec FR-1).
+        // Id 42 was never answered by the model, so it stays pending and is retried on the next run.
         _autoTagRepo.Verify(
             r => r.StampAutoTaggedAtAsync(
-                It.Is<IReadOnlyList<int>>(ids => ids.Count == 1 && ids[0] == 42),
+                It.IsAny<IReadOnlyList<int>>(),
                 It.IsAny<DateTime>(),
                 It.IsAny<CancellationToken>()),
-            Times.Once);
+            Times.Never);
     }
 
     [Fact]
@@ -512,5 +511,99 @@ public class PhotobankAutoTagJobTests
                 It.IsAny<DateTime>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Theory]
+    [InlineData("""{"results":[{"id":1,"tags":["kosmetika"]},{"id":2,"tags":["kos""")]
+    [InlineData("not json at all")]
+    [InlineData("")]
+    public async Task ExecuteAsync_WhenResponseCannotBeParsed_StampsNothing(string raw)
+    {
+        var candidates = new List<PhotoAutoTagCandidate>
+        {
+            new(Id: 1, FolderPath: "/photos", FileName: "a.jpg"),
+            new(Id: 2, FolderPath: "/photos", FileName: "b.jpg"),
+        };
+        _tagRepo
+            .Setup(r => r.GetTagsWithCountsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<TagCount> { new(10, "kosmetika", 5) });
+        _autoTagRepo
+            .SetupSequence(r => r.GetPhotosPendingAutoTagAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(candidates)
+            .ReturnsAsync(new List<PhotoAutoTagCandidate>());
+        SetupChatResponse(raw);
+
+        await CreateJob().ExecuteAsync(CancellationToken.None);
+
+        _autoTagRepo.Verify(
+            r => r.StampAutoTaggedAtAsync(
+                It.IsAny<IReadOnlyList<int>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _photoTagRepo.Verify(
+            r => r.AddPhotoTagAsync(It.IsAny<PhotoTag>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WhenResponseIsPartial_StampsOnlyIdsPresentInResults()
+    {
+        var candidates = new List<PhotoAutoTagCandidate>
+        {
+            new(Id: 1, FolderPath: "/photos", FileName: "a.jpg"),
+            new(Id: 2, FolderPath: "/photos", FileName: "b.jpg"),
+            new(Id: 3, FolderPath: "/photos", FileName: "c.jpg"),
+        };
+        _tagRepo
+            .Setup(r => r.GetTagsWithCountsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<TagCount> { new(10, "kosmetika", 5) });
+        _autoTagRepo
+            .SetupSequence(r => r.GetPhotosPendingAutoTagAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(candidates)
+            .ReturnsAsync(new List<PhotoAutoTagCandidate>());
+        // Id 1 tagged, id 2 answered with empty tags, id 3 missing, id 999 not in the batch.
+        SetupChatResponse("""{"results":[{"id":1,"tags":["kosmetika"]},{"id":2,"tags":[]},{"id":999,"tags":["kosmetika"]}]}""");
+        _photoTagRepo
+            .Setup(r => r.PhotoTagExistsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        IReadOnlyList<int>? stampedIds = null;
+        _autoTagRepo
+            .Setup(r => r.StampAutoTaggedAtAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyList<int>, DateTime, CancellationToken>((ids, _, _) => stampedIds = ids)
+            .Returns(Task.CompletedTask);
+
+        await CreateJob().ExecuteAsync(CancellationToken.None);
+
+        stampedIds.Should().BeEquivalentTo(new[] { 1, 2 });
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_PassesConfiguredMaxOutputTokensInChatOptions()
+    {
+        SetupEmptyTags();
+        _autoTagRepo
+            .SetupSequence(r => r.GetPhotosPendingAutoTagAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<PhotoAutoTagCandidate> { new(Id: 1, FolderPath: "/p", FileName: "a.jpg") })
+            .ReturnsAsync(new List<PhotoAutoTagCandidate>());
+        ChatOptions? captured = null;
+        _chat
+            .Setup(c => c.GetResponseAsync(
+                It.IsAny<IEnumerable<ChatMessage>>(),
+                It.IsAny<ChatOptions?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<IEnumerable<ChatMessage>, ChatOptions?, CancellationToken>((_, o, _) => captured = o)
+            .ReturnsAsync(new ChatResponse([new ChatMessage(ChatRole.Assistant, """{"results":[{"id":1,"tags":[]}]}""")]));
+
+        await CreateJob(new AutoTagOptions { BatchSize = 50, MaxOutputTokens = 4321 })
+            .ExecuteAsync(CancellationToken.None);
+
+        captured.Should().NotBeNull();
+        captured!.MaxOutputTokens.Should().Be(4321);
+    }
+
+    [Fact]
+    public void AutoTagOptions_DefaultMaxOutputTokens_IsWellAboveProviderDefault()
+    {
+        new AutoTagOptions().MaxOutputTokens.Should().BeGreaterThanOrEqualTo(4096);
     }
 }
