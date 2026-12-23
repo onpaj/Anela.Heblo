@@ -44,8 +44,7 @@ public class MeetingTranscriptConfiguration : IEntityTypeConfiguration<MeetingTr
             .HasConversion<string>();
 
         builder.Property(x => x.ExtractionFailureCount)
-            .IsRequired()
-            .HasDefaultValue(0);
+            .IsRequired();
 
         builder.Property(x => x.ReceivedAt)
             .IsRequired()

@@ -7,10 +7,11 @@ DELETE FROM "MeetingAccessGrants";
 DELETE FROM "MeetingTranscripts";
 
 INSERT INTO "MeetingTranscripts"
-  ("Id", "AccessLevel", "Participants", "PlaudCreatedAt", "PlaudRecordingId", "RawTranscript", "ReceivedAt",
+  ("Id", "AccessLevel", "ExtractionFailureCount", "Participants", "PlaudCreatedAt", "PlaudRecordingId", "RawTranscript", "ReceivedAt",
    "ReviewedAt", "ReviewedByUser", "Status", "Subject", "Summary")
 SELECT ('aaaaaaaa-0000-4000-8000-0000000000' || to_char(n, 'FM00'))::uuid,
        (ARRAY['Public','Private','Restricted','Public','Private'])[n],
+       0,
        ('["Test Participant ' || to_char(n, 'FM00') || '","Test Participant ' || to_char(n + 1, 'FM00') || '"]')::jsonb,
        CURRENT_DATE::timestamp - make_interval(days => n * 10),
        'fixture-recording-' || to_char(n, 'FM00'),

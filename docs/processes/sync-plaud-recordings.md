@@ -56,7 +56,7 @@ Polling run (`PlaudPollingJob` → MediatR `IngestPlaudRecordingRequest` per rec
 2. For each recording (`IngestPlaudRecordingHandler`):
    1. Skip if `public."MeetingTranscripts"` already has that recording — matched by the 32-hex
       part, so bare and prefixed stored ids are the same recording. An `ExtractionFailed` marker
-      (see step 5 failure handling) below `MeetingTasks:MaxExtractionAttempts` is not skipped; at/above the cap it is skipped
+      (see the Retries bullet under Logic & formulas) below `MeetingTasks:MaxExtractionAttempts` is not skipped; at/above the cap it is skipped
       with no Plaud or Claude call.
    2. Skip if `public."DeletedPlaudRecordings"` has it (same hex matching; a user deleted the meeting — never re-import).
    3. `plaud file <cli-id>` (`<cli-id>` = prefixed id as is; legacy bare id gets `of_`) — skip ("not yet generated") unless both `transcript` and `summary`
@@ -76,8 +76,9 @@ Manual re-import (`ReimportMeetingTranscriptHandler`) on an existing meeting:
 `plaud recent --days N` (N = days since the recording, 1–365) to re-read the recording name →
 overwrite `RawTranscript`, `Summary`, `Subject` (name, else headline, else unchanged) and
 `Participants` → re-run extraction → **delete all `Pending` tasks** and insert the new ones.
-`Approved` and `Rejected` tasks (incl. their Planner link) are kept. Status and access are
-not changed.
+`Approved` and `Rejected` tasks (incl. their Planner link) are kept. Access is not changed;
+status is not changed either, except that a successful re-import moves an `ExtractionFailed`
+marker to `PendingReview` and resets its failure count.
 
 ## Logic & formulas
 - **Subject** = recording name set in Plaud; if empty, the summary headline.

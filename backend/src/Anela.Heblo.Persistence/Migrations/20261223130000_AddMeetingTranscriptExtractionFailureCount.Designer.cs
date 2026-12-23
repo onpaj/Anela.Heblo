@@ -3913,9 +3913,7 @@ namespace Anela.Heblo.Persistence.Migrations
                         .HasDefaultValue("Private");
 
                     b.Property<int>("ExtractionFailureCount")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0);
+                        .HasColumnType("integer");
 
                     b.Property<string>("Participants")
                         .IsRequired()
