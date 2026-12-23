@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Anela.Heblo.API.Controllers;
 
 [ApiController]
-[Authorize(Policy = "AuthenticatedUser")]
+[Authorize]
 [Route("api/[controller]")]
 public class DashboardController : BaseApiController
 {

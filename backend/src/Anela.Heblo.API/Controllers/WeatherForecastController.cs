@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Anela.Heblo.API.Controllers;
 
 [ApiController]
-[Authorize(Policy = "AuthenticatedUser")]
+[Authorize]
 [Route("api/weather-forecast")]
 public class WeatherForecastController : BaseApiController
 {

@@ -50,11 +50,11 @@ public class ControllerAuthorizationPresenceTests
     [InlineData("DashboardController")]
     [InlineData("GridLayoutsController")]
     [InlineData("WeatherForecastController")]
-    public void PreviouslyAnonymousControllers_RequireAuthenticatedUser(string name)
+    public void PreviouslyAnonymousControllers_RequireDefaultPolicy(string name)
     {
         var controller = AllControllers().Single(c => c.Name == name);
 
         controller.GetCustomAttributes<AuthorizeAttribute>(inherit: true)
-            .Should().Contain(a => a.Policy == "AuthenticatedUser");
+            .Should().Contain(a => string.IsNullOrEmpty(a.Policy) && string.IsNullOrEmpty(a.Roles));
     }
 }

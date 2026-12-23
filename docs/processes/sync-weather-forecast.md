@@ -8,7 +8,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/WeatherForecast/**
   - backend/src/Anela.Heblo.Domain/Features/Logistics/Weather/**
   - backend/src/Anela.Heblo.API/Controllers/WeatherForecastController.cs
-verified_at: "5e993f9e2"
+verified_at: "bf036528"
 related:
   - module-weather-forecast
   - calc-dashboard-tiles
