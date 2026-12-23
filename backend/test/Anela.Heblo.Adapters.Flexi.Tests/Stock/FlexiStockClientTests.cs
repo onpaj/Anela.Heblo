@@ -5,6 +5,8 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Rem.FlexiBeeSDK.Client.Clients.Products.StockToDate;
+using Rem.FlexiBeeSDK.Model.Products;
+using Rem.FlexiBeeSDK.Model.Products.StockToDate;
 using Xunit;
 
 namespace Anela.Heblo.Adapters.Flexi.Tests.Stock;
@@ -74,6 +76,48 @@ public class FlexiStockClientTests
                 exception,
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public async Task ListAsync_WhenSdkReturnsNullFor500_ThrowsHttpRequestExceptionWithStatusCode()
+    {
+        // Arrange: SDK swallows the FlexiBee 500 and yields null
+        _mockStockClient
+            .Setup(x => x.GetAsync(It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<StockToDateSummary>)null!);
+
+        // Act
+        var act = async () => await _client.ListAsync(CancellationToken.None);
+
+        // Assert: not converted into an empty list (would wipe cached ERP stock)
+        var ex = await act.Should().ThrowAsync<HttpRequestException>();
+        ex.Which.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+    }
+
+    [Fact]
+    public async Task ListAsync_WhenSdkThrowsArgumentNullForSource_ThrowsHttpRequestException()
+    {
+        _mockStockClient
+            .Setup(x => x.GetAsync(It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArgumentNullException("source"));
+
+        var act = async () => await _client.ListAsync(CancellationToken.None);
+
+        var ex = await act.Should().ThrowAsync<HttpRequestException>();
+        ex.Which.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        ex.Which.InnerException.Should().BeOfType<ArgumentNullException>();
+    }
+
+    [Fact]
+    public async Task StockToDateAsync_WhenSdkReturnsNull_ThrowsHttpRequestException()
+    {
+        _mockStockClient
+            .Setup(x => x.GetAsync(It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<StockToDateSummary>)null!);
+
+        var act = async () => await _client.StockToDateAsync(DateTime.UtcNow, warehouseId: 5, CancellationToken.None);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
     }
 
     [Fact]
