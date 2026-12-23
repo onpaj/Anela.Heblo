@@ -117,7 +117,22 @@ public class FlexiStockClientTests
 
         var act = async () => await _client.StockToDateAsync(DateTime.UtcNow, warehouseId: 5, CancellationToken.None);
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        var ex = await act.Should().ThrowAsync<HttpRequestException>();
+        ex.Which.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+    }
+
+    [Fact]
+    public async Task StockToDateAsync_WhenSdkThrowsArgumentNullForSource_ThrowsHttpRequestException()
+    {
+        _mockStockClient
+            .Setup(x => x.GetAsync(It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArgumentNullException("source"));
+
+        var act = async () => await _client.StockToDateAsync(DateTime.UtcNow, warehouseId: 5, CancellationToken.None);
+
+        var ex = await act.Should().ThrowAsync<HttpRequestException>();
+        ex.Which.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        ex.Which.InnerException.Should().BeOfType<ArgumentNullException>();
     }
 
     [Fact]
