@@ -24,13 +24,14 @@ sys.path.insert(0, str(HERE))
 import refresh  # noqa: E402
 import fixtures  # noqa: E402
 import shoptet_orders  # noqa: E402
+import verify  # noqa: E402
 
 # Environment variable -> default Key Vault secret name (names only).
 KEY_VAULT_SECRETS = {
     refresh.ENV_SOURCE: "PROD-DB-READONLY-CONNECTION-STRING",
     refresh.ENV_TARGET: "STAGING-DB-CONNECTION-STRING",
 }
-STEPS = ("all", "db", "fixtures", "shoptet")
+STEPS = ("all", "db", "fixtures", "shoptet", "verify")
 SHOPTET_TOKEN_SECRET = "SHOPTET-TEST-API-TOKEN"
 
 
@@ -41,7 +42,8 @@ def build_parser():
                f"{refresh.ENV_SOURCE} and {refresh.ENV_TARGET} (never from arguments).")
     ap.add_argument("--steps", choices=STEPS, default="all",
                     help="db: copy production tables; fixtures: seed fictitious data for personal-data modules (needs only the "
-                         "staging connection string); all (default): db, then fixtures (shoptet/verify are separate issues)")
+                         "staging connection string); all (default): db, then fixtures; shoptet: mock orders in test store 780175 (never part of all); "
+                         "verify: read-only checks of a finished refresh (never writes, never part of all)")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="plan only, write nothing (default)")
     mode.add_argument("--write", action="store_true",
@@ -116,7 +118,7 @@ def shoptet_argv(args):
 
 
 def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_secret,
-         fixtures_main=fixtures.main, shoptet_main=shoptet_orders.main):
+         fixtures_main=fixtures.main, shoptet_main=shoptet_orders.main, verify_main=verify.main):
     args = build_parser().parse_args(argv)
     env = os.environ if env is None else env
     try:
@@ -133,11 +135,16 @@ def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_s
     except refresh.RefreshError as e:
         print(f"ERROR: {e}")
         return 1
-    mode = "WRITE" if args.write else "dry run"
+    if args.steps == "verify" and args.write:
+        print("ERROR: step verify is read-only; --write cannot be combined with it")
+        return 1
+    mode = "WRITE" if args.write else ("read-only" if args.steps == "verify" else "dry run")
     print(f"Staging refresh: steps={args.steps}, mode={mode}")
     # refresh.main reads os.environ; set only these two names, in this process only.
     for var in needed_variables(args.steps):
         os.environ[var] = resolved[var]
+    if args.steps == "verify":  # read-only checks; never part of --steps all
+        return verify_main(["--sslrootcert", args.sslrootcert] if args.sslrootcert else [])
     if args.steps == "shoptet":  # external write (Shoptet test store 780175 only); the token stays in os.environ
         return shoptet_main(shoptet_argv(args))
     if args.steps in ("all", "db"):

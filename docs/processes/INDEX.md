@@ -330,6 +330,12 @@ Agent-facing catalog of what Heblo does, grouped by module. Each module has an o
 - [job-smartsupp-webhook-audit-cleanup](job-smartsupp-webhook-audit-cleanup.md) (job) — Nightly purge of Smartsupp webhook audit rows older than 7 days and of chat-presence rows not refreshed for a day. Related: sync-smartsupp-webhooks, flow-smartsupp-reply
 - [flow-smartsupp-reply](flow-smartsupp-reply.md) (workflow) — Support operator answers an e-shop chat from Heblo — optional AI draft from the knowledge base, send to the customer and close the conversation through the Smartsupp API, with live presence, customer/visitor lookups and draft quality feedback. Related: sync-smartsupp-webhooks
 
+## staging-refresh
+
+_No module overview doc yet._
+
+- [flow-staging-data-refresh](flow-staging-data-refresh.md) (workflow) — Monthly (and on-demand) refresh of the Heblo staging environment — announce, manual Abra Flexi test-company restore by a human, approved database copy + fixtures + Shoptet mock orders run locally, read-only verification, nightly E2E comparison.
+
 ## user-management
 
 [module-user-management](module-user-management.md) — Who is signed in (identity from the Microsoft 365 token), live look-ups of Anela's Entra directory through Microsoft Graph, and the list of Flexi cost centres (departments) used as filters.
