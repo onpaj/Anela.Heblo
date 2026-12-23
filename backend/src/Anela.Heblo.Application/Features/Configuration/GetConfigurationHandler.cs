@@ -55,7 +55,8 @@ public class GetConfigurationHandler : IRequestHandler<GetConfigurationRequest, 
         }
 
         // 2. Try assembly informational version
-        var assembly = Assembly.GetExecutingAssembly();
+        // Prefer the API entry-point assembly; fall back to the executing assembly when there is no entry assembly
+        var assembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
         version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (!string.IsNullOrEmpty(version))
         {
