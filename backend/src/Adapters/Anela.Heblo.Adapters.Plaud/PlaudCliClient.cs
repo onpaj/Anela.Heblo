@@ -189,6 +189,7 @@ public sealed class PlaudCliClient : IPlaudClient
                     _logger.LogWarning("Plaud CLI upstream error {Status}: {Error}", upstreamStatus, trimmed);
                     throw new PlaudUpstreamUnavailableException(upstreamStatus, message);
                 }
+                // Reached only for a non-zero exit code; the marker text is matched (not the exit code itself) on purpose.
                 if (IsUnreachable(trimmed))
                 {
                     _logger.LogWarning("Plaud CLI could not reach Plaud (exit code {ExitCode}): {Error}", process.ExitCode, trimmed);
