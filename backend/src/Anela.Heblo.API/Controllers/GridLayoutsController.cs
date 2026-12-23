@@ -9,8 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Anela.Heblo.API.Controllers;
 
 [ApiController]
-[Authorize]
 [Route("api/[controller]")]
+[Authorize]
 public class GridLayoutsController : BaseApiController
 {
     private readonly IMediator _mediator;

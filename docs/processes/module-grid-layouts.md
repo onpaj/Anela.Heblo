@@ -60,8 +60,8 @@ None.
 - Read by: the two stock-analysis pages (Manufacture and Purchase modules' frontends).
 
 ## Known quirks
-- `GridLayoutsController` requires an authenticated user with the base role (plain `[Authorize]`, default policy);
-  unauthenticated calls get HTTP 401.
+- `GridLayoutsController` requires authentication (`[Authorize]`, default policy: authenticated user with the
+  Base role); anonymous calls get 401. There is still no global fallback policy.
 - The `gridKey` path segment is not validated; a key longer than 100 characters fails at the
   database and returns 500.
 - A `LayoutJson` that cannot be parsed is logged as a warning and treated as "no saved layout"
