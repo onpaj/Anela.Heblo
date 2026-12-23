@@ -49,8 +49,8 @@ const STALE_ATTEMPT_MS = 2 * 60 * 1000;
  */
 const RECOVERY_LOG_KEY = "auth.recovery.log";
 const RECOVERY_HALTED_KEY = "auth.recovery.halted";
-export const RECOVERY_WINDOW_MS = 2 * 60 * 1000;
-export const MAX_RECOVERIES_IN_WINDOW = 5;
+const RECOVERY_WINDOW_MS = 2 * 60 * 1000;
+const MAX_RECOVERIES_IN_WINDOW = 5;
 const MAX_SILENT_ATTEMPT = 1;
 const MAX_INTERACTIVE_ATTEMPT = 2;
 

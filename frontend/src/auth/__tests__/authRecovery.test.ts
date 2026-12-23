@@ -255,7 +255,7 @@ describe("authRecovery", () => {
 
       // Each lap is a fresh page load (fresh module, persisted sessionStorage): the
       // unrelated endpoint returns 200 and resets the counter, /api/auth/me returns 401.
-      const MAX = loadModule().MAX_RECOVERIES_IN_WINDOW;
+      const MAX = 5;
       for (let lap = 0; lap < MAX + 3; lap++) {
         jest.resetModules();
         const mod = loadModule();
@@ -271,7 +271,8 @@ describe("authRecovery", () => {
     });
 
     it("notifies subscribers when it trips, so the sign-in screen can be shown", () => {
-      const { subscribeAuthRecoveryHalted, MAX_RECOVERIES_IN_WINDOW } = loadModule();
+      const { subscribeAuthRecoveryHalted } = loadModule();
+      const MAX_RECOVERIES_IN_WINDOW = 5;
       const { instance } = makeInstance();
       const listener = jest.fn();
       subscribeAuthRecoveryHalted(listener);
@@ -313,7 +314,9 @@ describe("authRecovery", () => {
     });
 
     it("does not count recoveries older than the window", () => {
-      const { recordRecoveryAndCheckRate, RECOVERY_WINDOW_MS, MAX_RECOVERIES_IN_WINDOW } = loadModule();
+      const { recordRecoveryAndCheckRate } = loadModule();
+      const RECOVERY_WINDOW_MS = 2 * 60 * 1000;
+      const MAX_RECOVERIES_IN_WINDOW = 5;
       for (let i = 0; i < MAX_RECOVERIES_IN_WINDOW; i++) {
         expect(recordRecoveryAndCheckRate(1_000 + i)).toBe(false);
       }
