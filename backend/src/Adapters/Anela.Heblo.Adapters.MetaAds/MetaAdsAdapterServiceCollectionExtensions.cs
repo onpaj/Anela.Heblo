@@ -1,5 +1,6 @@
 using Anela.Heblo.Application.Features.MarketingInvoices.Contracts;
 using Anela.Heblo.Domain.Features.BackgroundJobs;
+using Anela.Heblo.Xcc.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,8 +16,9 @@ public static class MetaAdsAdapterServiceCollectionExtensions
         var settings = section.Get<MetaAdsSettings>() ?? new MetaAdsSettings();
         if (!settings.IsConfigured())
         {
-            Console.Error.WriteLine(
-                "[MetaAds] Meta Ads adapter not configured (MetaAds:AccountId / MetaAds:AccessToken missing or placeholder); " +
+            services.AddStartupWarning(
+                "MetaAds",
+                "Meta Ads adapter not configured (MetaAds:AccountId / MetaAds:AccessToken missing or placeholder); " +
                 "the invoice transaction source and import job are not registered.");
             return services;
         }

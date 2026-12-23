@@ -1,4 +1,5 @@
 using Anela.Heblo.Adapters.GoogleAds;
+using Anela.Heblo.Adapters.MetaAds;
 using Anela.Heblo.Adapters.ShoptetApi.Analytics;
 using Anela.Heblo.Application.Features.MarketingAds;
 using Anela.Heblo.Xcc.Telemetry;
@@ -141,6 +142,54 @@ public class StartupWarningsTests
         var warning = Assert.Single(provider.GetRequiredService<IStartupWarnings>().GetAll());
         Assert.Equal("GoogleAds", warning.Source);
         Assert.Contains("partly configured", warning.Message);
+    }
+
+    [Fact]
+    public void GoogleAdsAdapter_WhenNotConfigured_RaisesStartupWarningAndKeepsConsoleLine()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        var services = new ServiceCollection();
+        var originalError = Console.Error;
+        var writer = new StringWriter();
+        Console.SetError(writer);
+        try
+        {
+            services.AddGoogleAdsAdapter(configuration);
+        }
+        finally
+        {
+            Console.SetError(originalError);
+        }
+
+        using var provider = services.BuildServiceProvider();
+        var warning = Assert.Single(provider.GetRequiredService<IStartupWarnings>().GetAll());
+        Assert.Equal("GoogleAds", warning.Source);
+        Assert.Contains("not configured", warning.Message);
+        Assert.Equal($"[GoogleAds] {warning.Message}{Environment.NewLine}", writer.ToString());
+    }
+
+    [Fact]
+    public void MetaAdsAdapter_WhenNotConfigured_RaisesStartupWarningAndKeepsConsoleLine()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        var services = new ServiceCollection();
+        var originalError = Console.Error;
+        var writer = new StringWriter();
+        Console.SetError(writer);
+        try
+        {
+            services.AddMetaAdsAdapter(configuration);
+        }
+        finally
+        {
+            Console.SetError(originalError);
+        }
+
+        using var provider = services.BuildServiceProvider();
+        var warning = Assert.Single(provider.GetRequiredService<IStartupWarnings>().GetAll());
+        Assert.Equal("MetaAds", warning.Source);
+        Assert.Contains("not configured", warning.Message);
+        Assert.Equal($"[MetaAds] {warning.Message}{Environment.NewLine}", writer.ToString());
     }
 
     [Theory]

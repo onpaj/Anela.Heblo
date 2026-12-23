@@ -45,7 +45,8 @@ Europe/Prague, `DefaultIsEnabled = true` (only seeds the first DB row — the ad
 - Config gate: `AddMetaAdsAdapter` / `AddGoogleAdsAdapter` (called from `Program.cs`) register the
   source and job only when `MetaAdsSettings.IsConfigured()` (AccountId + AccessToken) /
   `GoogleAdsSettings.IsConfigured()` (DeveloperToken + CustomerId) is true; blanks and placeholders
-  count as not configured (`AdSettingsGuard`). Otherwise a startup warning is written and nothing is registered.
+  count as not configured (`AdSettingsGuard`). Otherwise a startup warning is written to `Console.Error` and reported via the startup warning collector
+  (`AddStartupWarning`, logged at startup under category `Anela.Heblo.Startup`), and nothing is registered.
 - Exceptions are rethrown, and the job classes have no `[AutomaticRetry]` override, so Hangfire's
   default retry policy (10 attempts with back-off) applies to a failed run.
 - Can be triggered by hand from the Recurring Jobs admin page. There is no other entry point.
