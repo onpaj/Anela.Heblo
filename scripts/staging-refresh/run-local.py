@@ -24,13 +24,14 @@ sys.path.insert(0, str(HERE))
 import refresh  # noqa: E402
 import fixtures  # noqa: E402
 import shoptet_orders  # noqa: E402
+import verify  # noqa: E402
 
 # Environment variable -> default Key Vault secret name (names only).
 KEY_VAULT_SECRETS = {
     refresh.ENV_SOURCE: "PROD-DB-READONLY-CONNECTION-STRING",
     refresh.ENV_TARGET: "STAGING-DB-CONNECTION-STRING",
 }
-STEPS = ("all", "db", "fixtures", "shoptet")
+STEPS = ("all", "db", "fixtures", "shoptet", "verify")
 SHOPTET_TOKEN_SECRET = "SHOPTET-TEST-API-TOKEN"
 
 
@@ -41,7 +42,8 @@ def build_parser():
                f"{refresh.ENV_SOURCE} and {refresh.ENV_TARGET} (never from arguments).")
     ap.add_argument("--steps", choices=STEPS, default="all",
                     help="db: copy production tables; fixtures: seed fictitious data for personal-data modules (needs only the "
-                         "staging connection string); all (default): db, then fixtures (shoptet/verify are separate issues)")
+                         "staging connection string); all (default): db, then fixtures; shoptet: mock orders in test store 780175 (never part of all); "
+                         "verify: read-only checks of a finished refresh (never writes, never part of all)")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="plan only, write nothing (default)")
     mode.add_argument("--write", action="store_true",
@@ -59,6 +61,10 @@ def build_parser():
     ap.add_argument("--days", type=int, default=shoptet_orders.DEFAULT_DAYS, help="step shoptet: days to spread orders over")
     ap.add_argument("--per-day", type=int, default=shoptet_orders.DEFAULT_PER_DAY, help="step shoptet: orders per day")
     ap.add_argument("--seed", default=None, help="step shoptet: random seed")
+    ap.add_argument("--summary-file", metavar="PATH", help="step verify: also write the Markdown summary to this file")
+    ap.add_argument("--api-url", metavar="URL", help="step verify: staging API base URL (default: the verify.py default)")
+    ap.add_argument("--tolerance-percent", type=float, default=None, help="step verify: allowed row count drift in percent of production")
+    ap.add_argument("--tolerance-min-rows", type=int, default=None, help="step verify: allowed row count drift is at least this many rows")
     ap.add_argument("--sslrootcert", metavar="PATH", default=os.environ.get(refresh.ENV_SSLROOTCERT),
                     help="CA bundle (PEM) to verify the servers; default: PGSSLROOTCERT or the OS trust store")
     return ap
@@ -85,6 +91,11 @@ def needed_variables(steps):
     return (refresh.ENV_TARGET,) if steps == "fixtures" else (refresh.ENV_SOURCE, refresh.ENV_TARGET)
 
 
+def optional_variables(steps):
+    """Variables a step uses when available; a missing one is not an error (verify marks that check SKIPPED)."""
+    return (shoptet_orders.ENV_TOKEN,) if steps == "verify" else ()
+
+
 def resolve_environment(env, args, reader=read_key_vault_secret):
     """Environment with the needed connection strings set: existing variables win, the rest comes from
     Key Vault when --key-vault is given. Returns a new dict."""
@@ -97,7 +108,24 @@ def resolve_environment(env, args, reader=read_key_vault_secret):
             continue
         if args.key_vault:
             out[var] = reader(args.key_vault, secret_name)
+    if args.key_vault:
+        for var in optional_variables(args.steps):
+            if not (out.get(var) or "").strip():
+                try:
+                    out[var] = reader(args.key_vault, names[var])
+                except refresh.RefreshError:
+                    pass  # optional: the dependent check is reported as SKIPPED
     return out
+
+
+def verify_argv(args):
+    argv = ["--sslrootcert", args.sslrootcert] if args.sslrootcert else []
+    for flag, value in (("--summary-file", args.summary_file), ("--api-url", args.api_url),
+                        ("--tolerance-percent", args.tolerance_percent),
+                        ("--tolerance-min-rows", args.tolerance_min_rows)):
+        if value is not None:
+            argv += [flag, str(value)]
+    return argv
 
 
 def refresh_argv(args):
@@ -116,7 +144,7 @@ def shoptet_argv(args):
 
 
 def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_secret,
-         fixtures_main=fixtures.main, shoptet_main=shoptet_orders.main):
+         fixtures_main=fixtures.main, shoptet_main=shoptet_orders.main, verify_main=verify.main):
     args = build_parser().parse_args(argv)
     env = os.environ if env is None else env
     try:
@@ -133,11 +161,19 @@ def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_s
     except refresh.RefreshError as e:
         print(f"ERROR: {e}")
         return 1
-    mode = "WRITE" if args.write else "dry run"
+    if args.steps == "verify" and args.write:
+        print("ERROR: step verify is read-only; --write cannot be combined with it")
+        return 1
+    mode = "WRITE" if args.write else ("read-only" if args.steps == "verify" else "dry run")
     print(f"Staging refresh: steps={args.steps}, mode={mode}")
     # refresh.main reads os.environ; set only these two names, in this process only.
     for var in needed_variables(args.steps):
         os.environ[var] = resolved[var]
+    for var in optional_variables(args.steps):
+        if (resolved.get(var) or "").strip():
+            os.environ[var] = resolved[var]
+    if args.steps == "verify":  # read-only checks; never part of --steps all
+        return verify_main(verify_argv(args))
     if args.steps == "shoptet":  # external write (Shoptet test store 780175 only); the token stays in os.environ
         return shoptet_main(shoptet_argv(args))
     if args.steps in ("all", "db"):

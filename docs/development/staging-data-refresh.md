@@ -1,6 +1,6 @@
 # Staging data refresh (DB copy)
 
-The refresh runs **only as a local script** (`scripts/staging-refresh/run-local.py`) on a company host whose public IP is allowed in the production PostgreSQL firewall. It is **not** a GitHub Action: GitHub-hosted runners cannot reach production. The workflow `.github/workflows/staging-data-refresh.yml` has only the `checks` job (pull requests touching the tool or the EF snapshot; classification, copy and fixture tests against a throw-away Postgres) and holds no secrets. This page covers the **db** step (issue #4738, local run #4756) and the **fixtures** step (issue #4739); the **shoptet** step (mock orders, issue #4740) is described below; the verification runbook is a separate issue (#4741).
+The refresh runs **only as a local script** (`scripts/staging-refresh/run-local.py`) on a company host whose public IP is allowed in the production PostgreSQL firewall. It is **not** a GitHub Action: GitHub-hosted runners cannot reach production. The workflow `.github/workflows/staging-data-refresh.yml` has only the `checks` job (pull requests touching the tool or the EF snapshot; classification, copy and fixture tests against a throw-away Postgres) and holds no secrets. This page covers the **db** step (issue #4738, local run #4756) and the **fixtures** step (issue #4739); the **shoptet** step (mock orders, issue #4740) is described below; the **verify** step and the monthly runbook (issue #4741) are described below and in `docs/processes/flow-staging-data-refresh.md`.
 
 ## Execution gate (mandatory)
 A real or dry run touches production (read) and staging (write). **IT-InfraAdmin runs the script only after Ondra's explicit approval for that run, which states the environment** (production source, staging `Heblo_TST` target). One approval covers one run; ask again for the next. Nobody automates around this gate (no cron, no routine, no CI trigger).
@@ -57,6 +57,22 @@ python3 scripts/staging-refresh/run-local.py --steps shoptet --weights-file weig
 python3 scripts/staging-refresh/run-local.py --steps shoptet --weights-file weights.csv --abra-codes-file abra.csv --key-vault <vault-name> --write  # only after approval
 ```
 
+## Verify step (`--steps verify`)
+Read-only check of a finished refresh (issue #4741). It **never writes**: both database sessions are opened read-only (`assert_safety` with the dry-run rule: `Heblo_V3` source read-only, `Heblo_TST` target read-only), the Shoptet calls are GET only, and `--write` is rejected. It is never part of `--steps all`. It is a local step like the others (the workflow has no secrets and GitHub runners cannot reach production), so it needs no write approval; as it reads production and staging, the person running it uses the same connection strings as the db step. It prints a Markdown summary (a per-check table with counts and status only; no row data, no secrets) and exits 1 when any check is `FAILED`; `--summary-file PATH` also writes it to a file.
+
+| Check | Fails when |
+|---|---|
+| `rows <table>` for every `copy` table | `abs(production - staging)` is larger than the allowance: `max(--tolerance-min-rows (25), --tolerance-percent (0.5) % of production)`. This is the stand-in for "rows created during the run" (production and the live staging app keep writing while the copy runs). Staging rows of the fixture transport boxes (id >= 900000, code `FXTnnn`, with their items and state logs) are not counted. A table missing on either side fails. |
+| `fixture <table>` for every non-`copy` table a `fixtures/*.sql` file inserts into | the table has no rows in staging |
+| `fixture transport box states` | one of `New`, `Opened`, `InTransit`, `Received`, `Stocked` is missing in `TransportBoxes` |
+| `Shoptet mock orders` | the token (`SHOPTET_TEST_API_TOKEN`) is set and the test store 780175 holds no mock order (same marker and e-mail rule as the shoptet step; the store id is checked first). Without the token the row is `SKIPPED`, shown in the summary. |
+| `API /health`, `API catalog list`, `API manufacture orders`, `API transport boxes`, `API purchase orders` | HTTP status is not 200, or (read endpoints) the answer carries no non-empty list or positive `totalCount`. The staging API URL is `--api-url` (default `https://heblo.stg.anela.cz`). Credentials, by name: `STAGING_API_BEARER_TOKEN`, or `E2E_CLIENT_ID` + `E2E_CLIENT_SECRET` + `AZURE_TENANT_ID` (client-credentials token, the same service principal the nightly E2E uses). Without credentials the four read calls fail. |
+
+```bash
+python3 scripts/staging-refresh/run-local.py --steps verify --key-vault <vault-name> --summary-file verify.md
+```
+Mock-order count: `find_previous_batch` reads one order detail per order whose e-mail looks like `mock+<digits>@example.com` (a few hundred GETs at 3 requests/s).
+
 ## Local run
 Requirements: `python3` (3.10+), `pip install "psycopg[binary]==3.2.*" "pyyaml==6.*"`, network access to both PostgreSQL servers on TCP 5432 from an allowed IP. `psql` is not needed by the script. For Key Vault lookups: Azure CLI (`az login`, read access to the secrets).
 
@@ -93,4 +109,4 @@ Both servers are verified with `sslmode=verify-full`; this is never relaxed (no 
 A configured file that does not exist stops the run with a clear error before any connection is opened. The path is not a secret; connection strings still never go on the command line.
 
 ## Local test
-`python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py scripts/staging-refresh/test_fixtures.py scripts/staging-refresh/test_shoptet_orders.py` (needs `psycopg[binary]`, `pyyaml`). DB tests run when `PG_TEST_HOST/PORT/USER/PASSWORD` point to a throw-away Postgres with databases `Heblo_V3` and `Heblo_TST`. The fixture DB tests build the fixture tables from the EF model snapshot, so a renamed column or a new NOT NULL column without default breaks them.
+`python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py scripts/staging-refresh/test_fixtures.py scripts/staging-refresh/test_shoptet_orders.py scripts/staging-refresh/test_verify.py` (needs `psycopg[binary]`, `pyyaml`). DB tests run when `PG_TEST_HOST/PORT/USER/PASSWORD` point to a throw-away Postgres with databases `Heblo_V3` and `Heblo_TST`. The fixture DB tests build the fixture tables from the EF model snapshot, so a renamed column or a new NOT NULL column without default breaks them.

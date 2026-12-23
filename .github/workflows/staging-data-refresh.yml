@@ -63,4 +63,4 @@ jobs:
               for db in ("Heblo_V3", "Heblo_TST"):
                   c.execute(f'CREATE DATABASE "{db}"')
           PY
-          python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py scripts/staging-refresh/test_fixtures.py scripts/staging-refresh/test_shoptet_orders.py
+          python -m unittest scripts/staging-refresh/test_refresh.py scripts/staging-refresh/test_launcher.py scripts/staging-refresh/test_fixtures.py scripts/staging-refresh/test_shoptet_orders.py scripts/staging-refresh/test_verify.py
