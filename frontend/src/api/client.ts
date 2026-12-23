@@ -400,10 +400,7 @@ export function getAuthenticatedFetch(): (
   };
 }
 
-/**
- * Make a single GET request with the same authentication headers as the API client.
- * Use this for resources that must be fetched via JS (e.g. images behind auth).
- */
+// True when the request targets /api/auth/me (path match only; query string ignored).
 const isAuthMeRequest = (url: RequestInfo): boolean => {
   const raw = typeof url === "string" ? url : "url" in url ? url.url : String(url);
   try {
@@ -413,6 +410,10 @@ const isAuthMeRequest = (url: RequestInfo): boolean => {
   }
 };
 
+/**
+ * Make a single GET request with the same authentication headers as the API client.
+ * Use this for resources that must be fetched via JS (e.g. images behind auth).
+ */
 export const authenticatedFetch = async (url: string): Promise<Response> => {
   const authHeader = await getAuthHeader();
   const headers: Record<string, string> = {};

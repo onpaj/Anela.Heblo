@@ -92,8 +92,11 @@ const clearRecoveryCounter = (): void => {
   }
 };
 
-// In-memory mirror of the halted flag, so the guard still holds if sessionStorage is
-// unavailable, and so the UI can subscribe to changes.
+// In-memory mirror of the halted flag, so that once the guard has tripped it stays halted for
+// this page load even if sessionStorage is unavailable, and so the UI can subscribe to changes.
+// NOTE: tripping the guard itself needs a working sessionStorage — the rate log is persisted
+// there across reloads. If it cannot be read or written, the guard cannot detect a reload loop
+// (fail-open: recovery proceeds as before the guard existed) and an error is logged.
 let recoveryHalted = false;
 const haltListeners = new Set<() => void>();
 
@@ -136,7 +139,8 @@ const readRecoveryLog = (): number[] => {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((t) => typeof t === "number") : [];
-  } catch {
+  } catch (error) {
+    console.error("🔐 Auth recovery rate log could not be read; reload-rate guard is inactive", error);
     return [];
   }
 };
@@ -151,8 +155,8 @@ export const recordRecoveryAndCheckRate = (now: number): boolean => {
   recent.push(now);
   try {
     sessionStorage.setItem(RECOVERY_LOG_KEY, JSON.stringify(recent));
-  } catch {
-    // ignore
+  } catch (error) {
+    console.error("🔐 Auth recovery rate log could not be written; reload-rate guard is inactive", error);
   }
   return recent.length > MAX_RECOVERIES_IN_WINDOW;
 };

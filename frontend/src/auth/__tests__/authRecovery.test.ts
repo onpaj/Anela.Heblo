@@ -323,6 +323,33 @@ describe("authRecovery", () => {
       expect(recordRecoveryAndCheckRate(1_000 + RECOVERY_WINDOW_MS + 10)).toBe(false);
     });
 
+    it("fails open and logs errors when sessionStorage throws: the guard cannot trip, recovery still proceeds", () => {
+      const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      const original = Object.getOwnPropertyDescriptor(window, "sessionStorage")!;
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        get: () => {
+          throw new Error("denied");
+        },
+      });
+      try {
+        const { recordRecoveryAndCheckRate, recoverAuth, isAuthRecoveryHalted } = loadModule();
+        for (let i = 0; i < 10; i++) {
+          expect(recordRecoveryAndCheckRate(1_000 + i)).toBe(false);
+        }
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("rate log could not be read"), expect.anything());
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("rate log could not be written"), expect.anything());
+
+        const { instance, loginRedirect } = makeInstance();
+        recoverAuth(instance);
+        expect(loginRedirect).toHaveBeenCalledTimes(1);
+        expect(isAuthRecoveryHalted()).toBe(false);
+      } finally {
+        Object.defineProperty(window, "sessionStorage", original);
+        errorSpy.mockRestore();
+      }
+    });
+
     it("resetAuthRecoveryHalt re-arms recovery", () => {
       sessionStorage.setItem("auth.recovery.halted", "1");
       const { resetAuthRecoveryHalt, isAuthRecoveryHalted, recoverAuth } = loadModule();
