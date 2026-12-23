@@ -69,6 +69,7 @@ Nothing is written to the database.
 |---|---|---|
 | `WeatherForecast:Cities` | Praha, Brno, Ostrava, Plzeň, Olomouc, Liberec, České Budějovice, Hradec Králové, Ústí nad Labem (with lat/lon) | Cities queried. Required, at least one — validated at startup. |
 | `WeatherForecast:CacheDurationMinutes` | 180 | Cache lifetime of the Open-Meteo result. |
+| `WeatherForecast:StaleCacheDurationMinutes` | 1440 | How long the last successful forecast is kept as a fallback when Open-Meteo fails. |
 | `WeatherForecast:RequestTimeoutSeconds` | 5 | HTTP timeout for the Open-Meteo call. |
 
 No environment-specific overrides exist in the repo.
@@ -79,8 +80,9 @@ None.
 ## Known quirks
 - **Title says 5 days, data has 7.** The tile description is "5denní předpověď počasí" but the
   request uses `forecast_days=7` and both screens show all 7 days.
-- **Failures are not cached.** While Open-Meteo is down, every Dashboard refresh (every 30 s
-  per open page with the tile) retries the call and waits up to 5 s. The tile then shows
+- **Failures are not cached.** While Open-Meteo is down and there is no last-known-good, every
+  Dashboard refresh (every 30 s per open page with the tile) retries the call (the circuit
+  breaker makes this fail fast once open). The tile then shows
   "Předpověď počasí není dostupná."; the endpoint returns error code 2901
   `WeatherForecastUnavailable` and the cooling tab shows "Nepodařilo se načíst předpověď počasí."
 - **Startup dependency.** `Cities` is validated on start (`ValidateOnStart`, `MinLength(1)`):
@@ -90,8 +92,14 @@ None.
   leaves the remaining repo cities in place.
 - The domain interface lives under `Domain/Features/Logistics/Weather` although the feature
   module is `WeatherForecast`.
-- No retry/back-off (Polly) on the HTTP client; a single failed call means no data until the
-  next request.
+- **Resilience.** The HTTP client has a resilience handler (per-attempt timeout =
+  `RequestTimeoutSeconds`, 2 retries with exponential back-off, circuit breaker that opens after
+  repeated failures and then fails fast for 30 s).
+- **Last-known-good fallback.** Every successful fetch is also stored under
+  `OpenMeteo_Forecast_LastKnownGood` for `WeatherForecast:StaleCacheDurationMinutes` (1440 = 24 h).
+  When the fresh entry has expired and the fetch fails, that stale forecast is returned and a
+  warning is logged. Only with no last-known-good (e.g. after an app restart) does the endpoint
+  return `WeatherForecastUnavailable`.
 
 ## Code entry points
 - `backend/src/Adapters/Anela.Heblo.Adapters.OpenMeteo/OpenMeteoWeatherForecastClient.cs` — request URL, response mapping, cache.

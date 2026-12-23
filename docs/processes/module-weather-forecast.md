@@ -49,8 +49,8 @@ None in the database. One in-memory cache entry, `OpenMeteo_Forecast` (180 min).
 
 ## Known quirks
 - Tile description says "5denní" (5-day) but 7 days are fetched and shown.
-- A failed Open-Meteo call is not cached, so an outage is retried on every refresh (5 s
-  timeout each).
+- A failed Open-Meteo call is not cached, but the last successful forecast is served for up to
+  24 h (`StaleCacheDurationMinutes`); the HTTP client retries and has a circuit breaker.
 - An empty `WeatherForecast:Cities` stops the app from starting (options validated on start).
 - The domain interface `IWeatherForecastClient` sits in `Domain/Features/Logistics/Weather`,
   not under a WeatherForecast namespace.
