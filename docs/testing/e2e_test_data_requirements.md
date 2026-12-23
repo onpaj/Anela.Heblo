@@ -56,16 +56,16 @@ Many E2E tests are **skipping silently** on staging because required test data d
 
 ## Status: what the staging refresh covers (issues #4738-#4741)
 
-The monthly staging refresh (runbook `docs/processes/flow-staging-data-refresh.md`, tool `docs/development/staging-data-refresh.md`) now covers these requirements. "Verified by" is the row of the read-only `--steps verify` summary.
+The monthly staging refresh (runbook `docs/processes/flow-staging-data-refresh.md`, tool `docs/development/staging-data-refresh.md`) now covers these requirements. "Related verify rows" are the rows of the read-only `--steps verify` summary that touch the requirement; a green row is a partial check, not proof that the whole requirement is met. Manual checks stay in Steps 1 and 3 of the runbook.
 
-| Requirement (section above) | Covered by | Verified by |
+| Requirement (section above) | Covered by | Related verify rows |
 |---|---|---|
 | 1. Catalog / product data (5+ products, EAN, prices, margins, types, expiration dates) | Production copy of the catalog tables (`copy` group) plus the Abra Flexi test company restored from production (manual, runbook Step 1) | `rows <table>` checks, `API catalog list` |
 | 2. Manufacturing data (3+ semi-products incl. `MAS001001M`, BOM, MMQ) | Production copy of the manufacture tables; `MAS001001M` comes from the restored Abra catalog, not from the database | `rows <table>` checks, `API manufacture orders`. `MAS001001M` itself is **not** verified: check it by hand after Step 1 |
 | 3. Transport / inventory data (5+ boxes in various states) | Production copy of the transport box tables; fixtures add a box for each state that is missing (`New`, `Opened`, `InTransit`, `Received`, `Stocked`; this document's Created/Packed/Sent are stored as `New`, `Opened`, `InTransit`) | `fixture transport box states`, `API transport boxes` |
 | 4. Invoice data (3+ invoices with classification history) | Fixtures (issued invoices, sync data, classification history), `docs/testing/test-data-fixtures.md` | `fixture IssuedInvoices`, `fixture ClassificationHistory` |
 | Meetings, Smartsupp, packages, overtime (personal-data modules, never copied) | Fixtures (fictitious data) | `fixture <table>` rows |
-| Sales / consumption history (100 days) | Mock orders in the Shoptet test store 780175 (`--steps shoptet`) | `Shoptet mock orders` |
+| Sales / consumption history (100 days) | Mock orders in the Shoptet test store 780175 (`--steps shoptet`) | `Shoptet mock orders` (only confirms that mock orders exist; the 100-day span and the Heblo sync are checked by hand in runbook Step 3; SKIPPED without a token) |
 | Purchase orders list | Production copy of the purchase order tables | `API purchase orders` |
 
 **Not covered by the refresh:** analytics mirrors (`flexi_raw`, `shoptet_raw`, `ga4_agg`), the catalog feed (still `www.anela.cz/heureka/export/products.xml`), blob storage, and users / permissions (staging-owned). Tests that need these still skip or must create their own data. After a refresh, compare the skipped-test count of a manual nightly E2E run with the previous run (runbook Step 5); the expected effect is fewer skips for the specs listed in sections 1-4.

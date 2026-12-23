@@ -65,7 +65,7 @@ Per-table allowance of the row-count check: `max(25, 0.5 % of production rows)`;
 |---|---|---|
 | `PROD_DB_READONLY_CONNECTION_STRING` | Key Vault `PROD-DB-READONLY-CONNECTION-STRING` | production read-only role (db, verify) |
 | `STAGING_DB_CONNECTION_STRING` | Key Vault `STAGING-DB-CONNECTION-STRING` | staging `Heblo_TST` (db, fixtures, verify) |
-| `SHOPTET_TEST_API_TOKEN` | Key Vault `SHOPTET-TEST-API-TOKEN` | token of test store 780175 (shoptet; optional for verify: if the secret is missing the mock-order row is SKIPPED) | |
+| `SHOPTET_TEST_API_TOKEN` | Key Vault `SHOPTET-TEST-API-TOKEN` | token of test store 780175 (shoptet; optional for verify: if the secret is missing the mock-order row is SKIPPED) |
 | `STAGING_API_BEARER_TOKEN` or `E2E_CLIENT_ID` + `E2E_CLIENT_SECRET` + `AZURE_TENANT_ID` | none | staging API smoke calls in verify |
 
 ## Runtime facts
