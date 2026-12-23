@@ -61,6 +61,10 @@ def build_parser():
     ap.add_argument("--days", type=int, default=shoptet_orders.DEFAULT_DAYS, help="step shoptet: days to spread orders over")
     ap.add_argument("--per-day", type=int, default=shoptet_orders.DEFAULT_PER_DAY, help="step shoptet: orders per day")
     ap.add_argument("--seed", default=None, help="step shoptet: random seed")
+    ap.add_argument("--summary-file", metavar="PATH", help="step verify: also write the Markdown summary to this file")
+    ap.add_argument("--api-url", metavar="URL", help="step verify: staging API base URL (default: the verify.py default)")
+    ap.add_argument("--tolerance-percent", type=float, default=None, help="step verify: allowed row count drift in percent of production")
+    ap.add_argument("--tolerance-min-rows", type=int, default=None, help="step verify: allowed row count drift is at least this many rows")
     ap.add_argument("--sslrootcert", metavar="PATH", default=os.environ.get(refresh.ENV_SSLROOTCERT),
                     help="CA bundle (PEM) to verify the servers; default: PGSSLROOTCERT or the OS trust store")
     return ap
@@ -87,6 +91,11 @@ def needed_variables(steps):
     return (refresh.ENV_TARGET,) if steps == "fixtures" else (refresh.ENV_SOURCE, refresh.ENV_TARGET)
 
 
+def optional_variables(steps):
+    """Variables a step uses when available; a missing one is not an error (verify marks that check SKIPPED)."""
+    return (shoptet_orders.ENV_TOKEN,) if steps == "verify" else ()
+
+
 def resolve_environment(env, args, reader=read_key_vault_secret):
     """Environment with the needed connection strings set: existing variables win, the rest comes from
     Key Vault when --key-vault is given. Returns a new dict."""
@@ -99,7 +108,24 @@ def resolve_environment(env, args, reader=read_key_vault_secret):
             continue
         if args.key_vault:
             out[var] = reader(args.key_vault, secret_name)
+    if args.key_vault:
+        for var in optional_variables(args.steps):
+            if not (out.get(var) or "").strip():
+                try:
+                    out[var] = reader(args.key_vault, names[var])
+                except refresh.RefreshError:
+                    pass  # optional: the dependent check is reported as SKIPPED
     return out
+
+
+def verify_argv(args):
+    argv = ["--sslrootcert", args.sslrootcert] if args.sslrootcert else []
+    for flag, value in (("--summary-file", args.summary_file), ("--api-url", args.api_url),
+                        ("--tolerance-percent", args.tolerance_percent),
+                        ("--tolerance-min-rows", args.tolerance_min_rows)):
+        if value is not None:
+            argv += [flag, str(value)]
+    return argv
 
 
 def refresh_argv(args):
@@ -143,8 +169,11 @@ def main(argv=None, env=None, refresh_main=refresh.main, reader=read_key_vault_s
     # refresh.main reads os.environ; set only these two names, in this process only.
     for var in needed_variables(args.steps):
         os.environ[var] = resolved[var]
+    for var in optional_variables(args.steps):
+        if (resolved.get(var) or "").strip():
+            os.environ[var] = resolved[var]
     if args.steps == "verify":  # read-only checks; never part of --steps all
-        return verify_main(["--sslrootcert", args.sslrootcert] if args.sslrootcert else [])
+        return verify_main(verify_argv(args))
     if args.steps == "shoptet":  # external write (Shoptet test store 780175 only); the token stays in os.environ
         return shoptet_main(shoptet_argv(args))
     if args.steps in ("all", "db"):
