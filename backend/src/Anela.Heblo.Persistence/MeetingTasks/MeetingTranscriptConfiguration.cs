@@ -43,6 +43,10 @@ public class MeetingTranscriptConfiguration : IEntityTypeConfiguration<MeetingTr
             .HasMaxLength(50)
             .HasConversion<string>();
 
+        builder.Property(x => x.ExtractionFailureCount)
+            .IsRequired()
+            .HasDefaultValue(0);
+
         builder.Property(x => x.ReceivedAt)
             .IsRequired()
             .AsUtcTimestamp();

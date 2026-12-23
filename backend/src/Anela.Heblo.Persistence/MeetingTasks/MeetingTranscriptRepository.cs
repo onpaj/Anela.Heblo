@@ -79,6 +79,15 @@ public class MeetingTranscriptRepository : IMeetingTranscriptRepository
         return (items, totalCount);
     }
 
+    public Task<MeetingTranscript?> GetByPlaudIdAsync(string plaudRecordingId, CancellationToken ct = default)
+    {
+        var hex = PlaudRecordingId.HexPart(plaudRecordingId);
+        var prefixedSuffix = "_" + hex;
+        return _context.MeetingTranscripts
+            .Include(x => x.Tasks)
+            .FirstOrDefaultAsync(x => x.PlaudRecordingId == hex || x.PlaudRecordingId.EndsWith(prefixedSuffix), ct);
+    }
+
     public Task<bool> ExistsByPlaudIdAsync(string plaudRecordingId, CancellationToken ct = default)
     {
         // Match by hex part: stored ids are bare hex ("of_" era) or prefixed ("f_<hex>").

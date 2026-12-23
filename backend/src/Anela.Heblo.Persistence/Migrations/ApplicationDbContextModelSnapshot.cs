@@ -3909,6 +3909,11 @@ namespace Anela.Heblo.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("Private");
 
+                    b.Property<int>("ExtractionFailureCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("Participants")
                         .IsRequired()
                         .HasColumnType("jsonb");

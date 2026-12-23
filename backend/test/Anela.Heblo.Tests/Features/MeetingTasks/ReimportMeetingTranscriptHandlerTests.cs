@@ -97,6 +97,40 @@ public sealed class ReimportMeetingTranscriptHandlerTests
     }
 
     [Fact]
+    public async Task Handle_OnExtractionFailedMarker_SucceedsAndClearsMarker()
+    {
+        var id = Guid.NewGuid();
+        var entity = new MeetingTranscript
+        {
+            Id = id,
+            PlaudRecordingId = "rec_failed",
+            Subject = "S",
+            Summary = "s",
+            RawTranscript = "t",
+            Status = MeetingTranscriptStatus.ExtractionFailed,
+            ExtractionFailureCount = 1,
+            ReceivedAt = DateTime.UtcNow
+        };
+        _mockRepository.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(entity);
+        _mockPlaudClient.Setup(c => c.GetFileDetailAsync("rec_failed", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaudFileDetail { TranscriptAvailable = true, SummaryAvailable = true, AudioAvailable = true });
+        _mockPlaudClient.Setup(c => c.GetTranscriptAsync("rec_failed", It.IsAny<CancellationToken>())).ReturnsAsync("new t");
+        _mockPlaudClient.Setup(c => c.GetSummaryAsync("rec_failed", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlaudSummaryResult("H", "new s"));
+        _mockExtractor.Setup(e => e.ExtractAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MeetingExtractionResult(new List<ExtractedTask>(), new List<string>()));
+        _mockRepository.Setup(r => r.ReplacePendingTasksAsync(It.IsAny<MeetingTranscript>(), It.IsAny<IReadOnlyList<ProposedTask>>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _mockRepository.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var response = await _handler.Handle(new ReimportMeetingTranscriptRequest { Id = id }, CancellationToken.None);
+
+        response.Success.Should().BeTrue();
+        entity.Status.Should().Be(MeetingTranscriptStatus.PendingReview);
+        entity.ExtractionFailureCount.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Handle_WhenGenerated_RefreshesSummaryTranscriptAndSubject()
     {
         // Arrange

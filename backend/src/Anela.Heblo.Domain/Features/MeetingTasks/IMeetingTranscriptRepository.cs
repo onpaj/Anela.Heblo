@@ -14,6 +14,9 @@ public interface IMeetingTranscriptRepository
         int pageSize,
         CancellationToken ct = default);
 
+    /// <summary>Finds a transcript by Plaud recording id (hex-part match, tracked). Null when absent.</summary>
+    Task<MeetingTranscript?> GetByPlaudIdAsync(string plaudRecordingId, CancellationToken ct = default);
+
     Task<bool> ExistsByPlaudIdAsync(string plaudRecordingId, CancellationToken ct = default);
 
     Task AddAsync(MeetingTranscript transcript, CancellationToken ct = default);
