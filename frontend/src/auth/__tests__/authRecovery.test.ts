@@ -325,13 +325,17 @@ describe("authRecovery", () => {
 
     it("fails open and logs errors when sessionStorage throws: the guard cannot trip, recovery still proceeds", () => {
       const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-      const original = Object.getOwnPropertyDescriptor(window, "sessionStorage")!;
-      Object.defineProperty(window, "sessionStorage", {
-        configurable: true,
-        get: () => {
-          throw new Error("denied");
-        },
-      });
+      const denied = () => {
+        throw new Error("denied");
+      };
+      const blockedStorage = { getItem: denied, setItem: denied, removeItem: denied };
+      // Replace sessionStorage on every global object it may be resolved from (window and
+      // globalThis can differ between jest-environment-jsdom versions).
+      const targets = [window, globalThis] as object[];
+      const originals = targets.map((t) => Object.getOwnPropertyDescriptor(t, "sessionStorage"));
+      targets.forEach((t) =>
+        Object.defineProperty(t, "sessionStorage", { configurable: true, value: blockedStorage })
+      );
       try {
         const { recordRecoveryAndCheckRate, recoverAuth, isAuthRecoveryHalted } = loadModule();
         for (let i = 0; i < 10; i++) {
@@ -345,7 +349,11 @@ describe("authRecovery", () => {
         expect(loginRedirect).toHaveBeenCalledTimes(1);
         expect(isAuthRecoveryHalted()).toBe(false);
       } finally {
-        Object.defineProperty(window, "sessionStorage", original);
+        targets.forEach((t, i) => {
+          const original = originals[i];
+          if (original) Object.defineProperty(t, "sessionStorage", original);
+          else delete (t as Record<string, unknown>).sessionStorage;
+        });
         errorSpy.mockRestore();
       }
     });

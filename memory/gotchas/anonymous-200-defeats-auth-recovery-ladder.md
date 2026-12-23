@@ -22,14 +22,24 @@ renders the app (and fires the anonymous fetch).
 
 ## Fix (Aug 2026)
 
-1. `client.ts`: reset the counter only when `response.ok && headers["Authorization"]` —
-   an anonymous 200 proves nothing about authentication.
+1. `client.ts`: reset the counter only when `response.ok && headers["Authorization"]`
+   **and the request was `/api/auth/me`** (`isAuthMeRequest(url)`) — an anonymous 200, or a
+   200 from any other endpoint, proves nothing about the session being valid. Do not relax
+   the `/api/auth/me` condition: it is what stops other 200s from pinning the ladder.
 2. Defense in depth: `handleMsalAuthEvent` in `authRecovery.ts` (wired into the MSAL
    `addEventCallback` in `App.tsx`) reacts to a redirect-type `LOGIN_FAILURE` carrying
    `InteractionRequiredAuthError` by escalating straight to interactive
    `select_account` (floored via `nextRecoveryAttempt(now, MAX_INTERACTIVE_ATTEMPT)`),
    never retrying `prompt: "none"` — breaks the loop at Entra's own answer regardless
    of counter state.
+
+3. Reload-rate guard (Dec 2026, #4812): `authRecovery.ts` also counts recoveries
+   independently of the ladder counter. More than 5 recoveries within 2 minutes
+   (rate log in `sessionStorage`) halts recovery: no redirect is started by `recoverAuth` or
+   `handleMsalAuthEvent`, and `AuthGuard` shows a "Přihlášení vypršelo" sign-in screen
+   instead of the app. The button re-arms recovery (`resetAuthRecoveryHalt`) and signs in.
+   The guard needs a working `sessionStorage`; if it cannot be read or written the guard
+   fails open (logs a console error, recovery proceeds as before the guard).
 
 ## Lessons
 
