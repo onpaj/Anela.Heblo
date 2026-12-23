@@ -316,6 +316,27 @@ public sealed class PlaudPollingJobTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_WhenUpstreamUnreachable_CountsTowardThresholdAndDoesNotThrow()
+    {
+        var job = CreateJob(2);
+        _mockPlaudClient
+            .Setup(c => c.ListRecentAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PlaudUpstreamUnavailableException(
+                "Plaud CLI exited with code 3: ✗ [UNREACHABLE] Cannot reach Plaud servers. Check your network."));
+
+        var act = async () => await job.ExecuteAsync(CancellationToken.None);
+
+        await act.Should().NotThrowAsync();
+        _tracker.ConsecutiveFailures.Should().Be(1);
+        VerifyLog(LogLevel.Warning, Times.Once());
+        VerifyLog(LogLevel.Error, Times.Never());
+
+        await act.Should().NotThrowAsync();
+        _tracker.ConsecutiveFailures.Should().Be(2);
+        VerifyLog(LogLevel.Error, Times.Once());
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WhenThresholdIsZero_NeverLogsError()
     {
         var job = CreateJob(0);
