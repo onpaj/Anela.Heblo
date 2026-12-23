@@ -721,4 +721,58 @@ public class McpBadRequestMiddlewareTests
         // no Accept header set at all
         McpBadRequestMiddleware.HasValidMcpAcceptHeader(context).Should().BeFalse();
     }
+
+    [Fact]
+    public async Task Post_400_LogsJsonRpcMethodOnly_AndRewindsBody()
+    {
+        const string body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{\"secret\":\"TOPSECRET\"}}}";
+        var loggerMock = new Mock<ILogger<McpBadRequestMiddleware>>();
+        string? bodySeenByNext = null;
+        var next = new RequestDelegate(async ctx =>
+        {
+            using var reader = new StreamReader(ctx.Request.Body, leaveOpen: true);
+            bodySeenByNext = await reader.ReadToEndAsync();
+            ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+        });
+        var middleware = new McpBadRequestMiddleware(next, loggerMock.Object);
+        var context = CreateContext("POST", "/mcp");
+        context.Request.Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body));
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(body, bodySeenByNext);
+        loggerMock.Verify(l => l.Log(
+            LogLevel.Warning,
+            It.Is<EventId>(e => e.Id == 5932),
+            It.Is<It.IsAnyType>((state, _) =>
+                state.ToString()!.Contains("JsonRpcMethod=tools/call") &&
+                !state.ToString()!.Contains("TOPSECRET")),
+            It.IsAny<Exception>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Post_400_WithUnparsableBody_LogsUnknownMethod()
+    {
+        var loggerMock = new Mock<ILogger<McpBadRequestMiddleware>>();
+        var next = new RequestDelegate(ctx =>
+        {
+            ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return Task.CompletedTask;
+        });
+        var middleware = new McpBadRequestMiddleware(next, loggerMock.Object);
+        var context = CreateContext("POST", "/mcp");
+        context.Request.Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("not json"));
+
+        await middleware.InvokeAsync(context);
+
+        loggerMock.Verify(l => l.Log(
+            LogLevel.Warning,
+            It.Is<EventId>(e => e.Id == 5932),
+            It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("JsonRpcMethod=(unknown)")),
+            It.IsAny<Exception>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
 }

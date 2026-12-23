@@ -226,6 +226,30 @@ traces
 | summarize count() by tostring(customDimensions.UserAgent), tostring(customDimensions.McpSessionIdPresent)
 ```
 
+## Stateless HTTP transport (decision, #4591)
+
+`McpModule` configures `.WithHttpTransport(o => o.Stateless = true)`.
+
+**Why:** in the default stateful mode the SDK rejects every non-`initialize` POST that has no
+`Mcp-Session-Id` with 400. ~49 % of `POST /mcp` were such requests (clients like the Claude
+agent SDK do not keep a session between calls). In stateless mode every POST is self-contained.
+
+**Trade-offs:**
+- No server-to-client features: sampling, elicitation, unsolicited notifications and the
+  `GET /mcp` SSE stream are unavailable. None of the current MCP tool classes use them (verified
+  when the decision was made); a tool needing them requires revisiting this decision.
+- No `Mcp-Session-Id` is issued, and `DELETE /mcp` session termination is not applicable.
+- Rate limiting is unaffected: the `mcp-agent` policy on `MapMcp` is an ASP.NET Core middleware
+  partitioned by the authenticated principal (service-principal object id), not by MCP session.
+  In stateless mode each POST is one request and counts as one permit (stateful mode counted the
+  same way per HTTP request), so the per-principal limit (`Ads:AgentRateLimitPerMinute`) still applies.
+  Clients that now succeed instead of failing with 400 will count toward the limit.
+
+**Diagnostics:** the bad-request log (EventId 5932) now includes `JsonRpcMethod` (method name only,
+never params/arguments; `(unknown)` if the body is missing or unparsable).
+
+Test: `McpStatelessTransportTests` (session-less POST returns 200).
+
 ## Tests
 
 - Location: `backend/test/Anela.Heblo.Tests/MCP/Tools/`

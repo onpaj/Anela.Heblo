@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 
 namespace Anela.Heblo.API.MCP;
 
@@ -121,7 +122,7 @@ public class McpBadRequestMiddleware
             elapsedMs);
     }
 
-    private void LogBadMcpRequest(HttpContext ctx, EventId eventId, double elapsedMs)
+    private void LogBadMcpRequest(HttpContext ctx, EventId eventId, double elapsedMs, string? rpcMethod = null)
     {
         var req = ctx.Request;
         var sessionIdRaw = req.Headers["Mcp-Session-Id"].ToString();
@@ -131,7 +132,7 @@ public class McpBadRequestMiddleware
         _logger.Log(
             LogLevel.Warning,
             eventId,
-            "MCP bad request: HTTPMethod={HTTPMethod} Path={Path} StatusCode={StatusCode} UserAgent={UserAgent} Origin={Origin} Accept={Accept} ContentType={ContentType} McpSessionIdPresent={McpSessionIdPresent} McpSessionIdPrefix={McpSessionIdPrefix} RemoteIp={RemoteIp} ElapsedMs={ElapsedMs}",
+            "MCP bad request: HTTPMethod={HTTPMethod} Path={Path} StatusCode={StatusCode} UserAgent={UserAgent} Origin={Origin} Accept={Accept} ContentType={ContentType} McpSessionIdPresent={McpSessionIdPresent} McpSessionIdPrefix={McpSessionIdPrefix} RemoteIp={RemoteIp} ElapsedMs={ElapsedMs} JsonRpcMethod={JsonRpcMethod}",
             req.Method,
             path,
             ctx.Response.StatusCode,
@@ -142,7 +143,8 @@ public class McpBadRequestMiddleware
             sessionIdPresent,
             McpTelemetryHelpers.TruncateSessionId(sessionIdRaw),
             ctx.Connection.RemoteIpAddress?.ToString() ?? "(unknown)",
-            elapsedMs);
+            elapsedMs,
+            rpcMethod ?? "(unknown)");
     }
 
     private static bool IsMcpGetRequest(HttpContext context)
@@ -156,13 +158,114 @@ public class McpBadRequestMiddleware
     private async Task HandlePostAsync(HttpContext context)
     {
         var start = Stopwatch.GetTimestamp();
+
+        // Buffer the body so the JSON-RPC method can be read for diagnostics after a 400
+        // while still letting the MCP SDK read the request normally.
+        context.Request.EnableBuffering();
+
         await InvokeNextLoggingExceptionsAsync(context, start);
 
         // Log structured diagnostics for POST requests that get 400, without
         // touching the response — the MCP SDK's own validation stands as-is.
         if (context.Response.StatusCode == StatusCodes.Status400BadRequest)
         {
-            LogBadMcpRequest(context, PostBadRequestEvent, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            var rpcMethod = await TryReadJsonRpcMethodAsync(context.Request);
+            LogBadMcpRequest(context, PostBadRequestEvent, Stopwatch.GetElapsedTime(start).TotalMilliseconds, rpcMethod);
+        }
+    }
+
+    private const int MaxBodyBytesForMethodSniff = 64 * 1024;
+    private const int MaxLoggedMethodLength = 100;
+
+    /// <summary>
+    /// Reads only the JSON-RPC "method" name from the (buffered) request body.
+    /// Never logs params/arguments. Returns null if unavailable or unparsable.
+    /// </summary>
+    internal static async Task<string?> TryReadJsonRpcMethodAsync(HttpRequest request)
+    {
+        try
+        {
+            if (!request.Body.CanSeek)
+                return null;
+
+            request.Body.Position = 0;
+            using var doc = await JsonDocument.ParseAsync(
+                new LimitedStream(request.Body, MaxBodyBytesForMethodSniff));
+
+            string? method = null;
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                method = ReadMethod(doc.RootElement);
+            }
+            else if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                // Batch: use the first element that has a method.
+                foreach (var item in doc.RootElement.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Object && ReadMethod(item) is { } m)
+                    {
+                        method = m;
+                        break;
+                    }
+                }
+            }
+
+            return method is null
+                ? null
+                : (method.Length > MaxLoggedMethodLength ? method[..MaxLoggedMethodLength] : method);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            if (request.Body.CanSeek)
+                request.Body.Position = 0;
+        }
+    }
+
+    private static string? ReadMethod(JsonElement obj)
+        => obj.TryGetProperty("method", out var m) && m.ValueKind == JsonValueKind.String
+            ? m.GetString()
+            : null;
+
+    /// <summary>Read-only wrapper that returns EOF after a maximum number of bytes.</summary>
+    private sealed class LimitedStream : Stream
+    {
+        private readonly Stream _inner;
+        private long _remaining;
+
+        public LimitedStream(Stream inner, long limit)
+        {
+            _inner = inner;
+            _remaining = limit;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_remaining <= 0) return 0;
+            var n = _inner.Read(buffer, offset, (int)Math.Min(count, _remaining));
+            _remaining -= n;
+            return n;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_remaining <= 0) return 0;
+            var n = await _inner.ReadAsync(buffer[..(int)Math.Min(buffer.Length, _remaining)], cancellationToken);
+            _remaining -= n;
+            return n;
         }
     }
 
