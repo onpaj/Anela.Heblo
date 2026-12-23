@@ -7,11 +7,13 @@ using Anela.Heblo.Application.Features.Invoices.UseCases.GetIssuedInvoiceSyncSta
 using Anela.Heblo.Application.Features.Invoices.UseCases.GetRunningInvoiceImportJobs;
 using Anela.Heblo.Xcc.Services;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Anela.Heblo.API.Controllers;
 
 [ApiController]
+[Authorize(Policy = "AuthenticatedUser")]
 [Route("api/invoices")]
 public class InvoicesController : ControllerBase
 {

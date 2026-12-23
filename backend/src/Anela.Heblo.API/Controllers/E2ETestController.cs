@@ -38,6 +38,7 @@ public class E2ETestController : ControllerBase
     /// Environment Info Endpoint - For debugging deployment environment
     /// </summary>
     [HttpGet("env-info")]
+    [AllowAnonymous] // anonymous by design: unauthenticated deployment probe, returns 404 outside Staging/Development
     public ActionResult<object> GetEnvironmentInfo()
     {
         // CRITICAL SECURITY: Only allow in Staging or Development environment

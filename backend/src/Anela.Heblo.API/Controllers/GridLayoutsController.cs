@@ -3,11 +3,13 @@ using Anela.Heblo.Application.Features.GridLayouts.UseCases.GetGridLayout;
 using Anela.Heblo.Application.Features.GridLayouts.UseCases.ResetGridLayout;
 using Anela.Heblo.Application.Features.GridLayouts.UseCases.SaveGridLayout;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Anela.Heblo.API.Controllers;
 
 [ApiController]
+[Authorize(Policy = "AuthenticatedUser")]
 [Route("api/[controller]")]
 public class GridLayoutsController : BaseApiController
 {
