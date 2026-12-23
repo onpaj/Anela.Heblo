@@ -1,4 +1,6 @@
+using System.ClientModel;
 using Anela.Heblo.Application.Features.KnowledgeBase.Services;
+using Anela.Heblo.Application.Shared;
 using Anela.Heblo.Application.Shared.Rag;
 using Anela.Heblo.Domain.Features.KnowledgeBase;
 using Anela.Heblo.Domain.Features.Rag;
@@ -56,6 +58,18 @@ public class SearchDocumentsHandler : IRequestHandler<SearchDocumentsRequest, Se
                 _options.ToEmbeddingOptions(),
                 cancellationToken);
             queryEmbedding = embeddings[0].Vector.ToArray();
+        }
+        catch (ClientResultException ex) when (ex.Status == 429 || ex.Status >= 500)
+        {
+            // OpenAI quota exhausted (insufficient_quota), rate limited or server error. Retrying cannot help.
+            _logger.LogWarning(ex,
+                "Embedding provider unavailable (HTTP {Status}) for KnowledgeBase search",
+                ex.Status);
+            return new SearchDocumentsResponse
+            {
+                Success = false,
+                ErrorCode = ErrorCodes.KnowledgeBaseAiUnavailable
+            };
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or TimeoutException or TaskCanceledException)
         {

@@ -1,3 +1,5 @@
+using System.ClientModel;
+using System.ClientModel.Primitives;
 using Anela.Heblo.Application.Features.KnowledgeBase;
 using Anela.Heblo.Application.Features.KnowledgeBase.Contracts;
 using Anela.Heblo.Application.Features.KnowledgeBase.Services;
@@ -283,6 +285,49 @@ public class AskQuestionHandlerTests
 
         Assert.False(result.Success);
         Assert.Equal(ErrorCodes.KnowledgeBaseAiUnavailable, result.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(429)]
+    [InlineData(503)]
+    public async Task Handle_ChatClientThrowsClientResultException_ReturnsAiUnavailableError(int status)
+    {
+        SetupEmptyCache();
+        SetupSearchWithChunk();
+
+        var pipelineResponse = new Mock<PipelineResponse>();
+        pipelineResponse.SetupGet(r => r.Status).Returns(status);
+        _chatClient
+            .Setup(c => c.GetResponseAsync(
+                It.IsAny<IEnumerable<ChatMessage>>(),
+                It.IsAny<ChatOptions?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ClientResultException(pipelineResponse.Object));
+
+        var result = await CreateHandler().Handle(
+            new AskQuestionRequest { Question = "Dotaz?", TopK = 5 },
+            default);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorCodes.KnowledgeBaseAiUnavailable, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Handle_SearchFailsWithAiUnavailable_PropagatesErrorWithoutCallingChat()
+    {
+        _mediator
+            .Setup(m => m.Send(It.IsAny<SearchDocumentsRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SearchDocumentsResponse { Success = false, ErrorCode = ErrorCodes.KnowledgeBaseAiUnavailable });
+
+        var result = await CreateHandler().Handle(
+            new AskQuestionRequest { Question = "Dotaz?", TopK = 5 },
+            default);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorCodes.KnowledgeBaseAiUnavailable, result.ErrorCode);
+        _chatClient.Verify(
+            c => c.GetResponseAsync(It.IsAny<IEnumerable<ChatMessage>>(), It.IsAny<ChatOptions?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

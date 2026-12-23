@@ -1,3 +1,4 @@
+using System.ClientModel;
 using Anela.Heblo.Application.Features.KnowledgeBase.Contracts;
 using Anela.Heblo.Application.Features.KnowledgeBase.Pipeline;
 using Anela.Heblo.Application.Features.KnowledgeBase.Services;
@@ -57,6 +58,16 @@ public class AskQuestionHandler : IRequestHandler<AskQuestionRequest, AskQuestio
             new SearchDocumentsRequest { Query = request.Question, TopK = request.TopK },
             cancellationToken);
 
+        if (!searchResult.Success)
+        {
+            return new AskQuestionResponse
+            {
+                Success = false,
+                ErrorCode = searchResult.ErrorCode,
+                Params = searchResult.Params
+            };
+        }
+
         var recommendations = await FindRecommendationsAsync(cancellationToken);
 
         if (!searchResult.Chunks.Any() && recommendations.Count == 0)
@@ -99,7 +110,8 @@ public class AskQuestionHandler : IRequestHandler<AskQuestionRequest, AskQuestio
             var chatOptions = new ChatOptions { MaxOutputTokens = _options.ChatMaxTokens };
             response = await _chatClient.GetResponseAsync(messages, chatOptions, cancellationToken);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or TaskCanceledException or ObjectDisposedException)
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or TaskCanceledException or ObjectDisposedException
+            || ex is ClientResultException { Status: 429 or >= 500 })
         {
             _logger.LogWarning(ex, "AI service unavailable while processing KnowledgeBase/Ask");
             return new AskQuestionResponse
