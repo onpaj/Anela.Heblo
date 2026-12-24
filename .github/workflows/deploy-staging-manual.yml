@@ -86,6 +86,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: 🐳 Verify image exists on Docker Hub
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          IMAGE="${{ env.REGISTRY }}/${DOCKER_USERNAME}/${{ env.IMAGE_NAME }}:${VERSION}"
+          echo "$DOCKER_PASSWORD" | docker login "${{ env.REGISTRY }}" -u "$DOCKER_USERNAME" --password-stdin
+          if ! OUT=$(timeout 60 docker manifest inspect "$IMAGE" 2>&1); then
+            echo "$OUT"
+            echo "::error::Could not inspect image tag '${VERSION}' on Docker Hub (output above). Nothing was deployed."
+            echo "::error::If the output says the manifest is unknown, the 'Build & Push Docker Image' job in ci-feature-branch.yml did not publish it for this commit (CI never ran on this head SHA, failed, or was skipped). Push a commit or re-run CI, wait for the job to be green, then deploy again."
+            exit 1
+          fi
+          echo "✅ Image exists: ${IMAGE}"
+
       - name: 🔐 Azure Login
         uses: azure/login@v2
         with:
@@ -146,17 +162,24 @@ jobs:
               ApplicationInsights__ConnectionString="${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING_STAGING }}"
 
       - name: ⏳ Wait for deployment to be ready
+        env:
+          HOSTNAME: ${{ steps.deploy.outputs.hostname }}
+          EXPECTED_VERSION: ${{ steps.resolve.outputs.version }}
         run: |
-          echo "⏳ Waiting for deployment to be ready..."
+          echo "⏳ Waiting for ${EXPECTED_VERSION} to be ready (up to ~10 min)..."
           sleep 30
-          for i in {1..10}; do
-            if curl -s -o /dev/null -w "%{http_code}" https://${{ steps.deploy.outputs.hostname }}/health | grep -q "200"; then
-              echo "✅ Deployment is ready!"
-              break
+          for i in $(seq 1 40); do
+            READY=$(curl -s -o /dev/null -w "%{http_code}" "https://${HOSTNAME}/health/ready" || true)
+            RUNNING=$(curl -s "https://${HOSTNAME}/api/configuration" | grep -o '"version":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+            if [ "$READY" = "200" ] && [ "$RUNNING" = "$EXPECTED_VERSION" ]; then
+              echo "✅ Deployment is ready (version ${RUNNING})"
+              exit 0
             fi
-            echo "⏳ Waiting... ($i/10)"
-            sleep 10
+            echo "⏳ Waiting... ($i/40) /health/ready=${READY} version='${RUNNING}'"
+            sleep 15
           done
+          echo "::error::Deployment did not become ready: expected version ${EXPECTED_VERSION}, last /health/ready=${READY}, running version='${RUNNING}'."
+          exit 1
 
       - name: 💬 Comment on PR
         if: steps.resolve.outputs.pr_number != ''
