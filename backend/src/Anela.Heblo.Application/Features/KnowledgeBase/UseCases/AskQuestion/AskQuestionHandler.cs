@@ -1,4 +1,3 @@
-using System.ClientModel;
 using Anela.Heblo.Application.Features.KnowledgeBase.Contracts;
 using Anela.Heblo.Application.Features.KnowledgeBase.Pipeline;
 using Anela.Heblo.Application.Features.KnowledgeBase.Services;
@@ -110,8 +109,7 @@ public class AskQuestionHandler : IRequestHandler<AskQuestionRequest, AskQuestio
             var chatOptions = new ChatOptions { MaxOutputTokens = _options.ChatMaxTokens };
             response = await _chatClient.GetResponseAsync(messages, chatOptions, cancellationToken);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or TaskCanceledException or ObjectDisposedException
-            || ex is ClientResultException { Status: 429 or >= 500 })
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or TaskCanceledException or ObjectDisposedException)
         {
             _logger.LogWarning(ex, "AI service unavailable while processing KnowledgeBase/Ask");
             return new AskQuestionResponse

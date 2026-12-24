@@ -238,6 +238,31 @@ public class SearchDocumentsHandlerTests
     }
 
     [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(499)]
+    public async Task Handle_EmbeddingGeneratorThrowsClientResultExceptionOther4xx_IsNotMappedToAiUnavailable(int status)
+    {
+        _expander
+            .Setup(e => e.ExpandAsync(It.IsAny<string>(), It.IsAny<RagQueryExpansionConfig>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string q, RagQueryExpansionConfig _, CancellationToken _) => RagExpansionResult.Untagged(q));
+
+        var pipelineResponse = new Mock<PipelineResponse>();
+        pipelineResponse.SetupGet(r => r.Status).Returns(status);
+        _embeddingGenerator
+            .Setup(s => s.GenerateAsync(
+                It.IsAny<IEnumerable<string>>(),
+                It.IsAny<EmbeddingGenerationOptions?>(),
+                default))
+            .ThrowsAsync(new ClientResultException(pipelineResponse.Object));
+
+        // Config errors (bad API key etc.) are not an outage: they must stay visible, not be mapped to 2004.
+        await Assert.ThrowsAsync<ClientResultException>(() => CreateHandler().Handle(
+            new SearchDocumentsRequest { Query = "test query", TopK = 5 },
+            default));
+    }
+
+    [Theory]
     [InlineData(typeof(IOException))]
     [InlineData(typeof(HttpRequestException))]
     [InlineData(typeof(TimeoutException))]

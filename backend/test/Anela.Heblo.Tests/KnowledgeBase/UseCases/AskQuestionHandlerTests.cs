@@ -287,31 +287,6 @@ public class AskQuestionHandlerTests
         Assert.Equal(ErrorCodes.KnowledgeBaseAiUnavailable, result.ErrorCode);
     }
 
-    [Theory]
-    [InlineData(429)]
-    [InlineData(503)]
-    public async Task Handle_ChatClientThrowsClientResultException_ReturnsAiUnavailableError(int status)
-    {
-        SetupEmptyCache();
-        SetupSearchWithChunk();
-
-        var pipelineResponse = new Mock<PipelineResponse>();
-        pipelineResponse.SetupGet(r => r.Status).Returns(status);
-        _chatClient
-            .Setup(c => c.GetResponseAsync(
-                It.IsAny<IEnumerable<ChatMessage>>(),
-                It.IsAny<ChatOptions?>(),
-                It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new ClientResultException(pipelineResponse.Object));
-
-        var result = await CreateHandler().Handle(
-            new AskQuestionRequest { Question = "Dotaz?", TopK = 5 },
-            default);
-
-        Assert.False(result.Success);
-        Assert.Equal(ErrorCodes.KnowledgeBaseAiUnavailable, result.ErrorCode);
-    }
-
     [Fact]
     public async Task Handle_SearchFailsWithAiUnavailable_PropagatesErrorWithoutCallingChat()
     {

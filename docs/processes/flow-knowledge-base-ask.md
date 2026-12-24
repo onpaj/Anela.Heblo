@@ -161,7 +161,8 @@ On demand, no schedule:
   Prague-day range, grouped in memory over the three projected arrays.
 - Errors: Claude network/timeout/cancel/disposed → `Success = false`,
   `KnowledgeBaseAiUnavailable` (503); such answers are not logged. The same code (2004) is
-  returned when OpenAI (embedding or chat) answers 429 or 5xx.
+  returned when the OpenAI embedding call answers 429 or 5xx. Other OpenAI 4xx (e.g. 401/403 from
+  a bad API key) are configuration errors and still surface as 500.
 
 ## Configuration
 | Key | Repo default | Meaning |
