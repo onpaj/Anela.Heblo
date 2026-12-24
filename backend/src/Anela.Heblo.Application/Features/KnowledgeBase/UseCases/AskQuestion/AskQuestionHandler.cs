@@ -57,6 +57,16 @@ public class AskQuestionHandler : IRequestHandler<AskQuestionRequest, AskQuestio
             new SearchDocumentsRequest { Query = request.Question, TopK = request.TopK },
             cancellationToken);
 
+        if (!searchResult.Success)
+        {
+            return new AskQuestionResponse
+            {
+                Success = false,
+                ErrorCode = searchResult.ErrorCode,
+                Params = searchResult.Params
+            };
+        }
+
         var recommendations = await FindRecommendationsAsync(cancellationToken);
 
         if (!searchResult.Chunks.Any() && recommendations.Count == 0)
