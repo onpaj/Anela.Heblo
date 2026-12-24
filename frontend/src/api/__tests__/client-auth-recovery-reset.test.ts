@@ -73,7 +73,9 @@ describe("API Client - auth recovery counter reset", () => {
     expect(JSON.parse(state!).count).toBe(1);
   });
 
-  it("resets the recovery counter on a 2xx response sent with an Authorization header", async () => {
+  it("does not reset the recovery counter on an unrelated authenticated 2xx response", async () => {
+    // An endpoint that answers 200 while /api/auth/me keeps returning 401 must not pin
+    // the recovery ladder at the silent rung.
     mockTokenProvider.mockResolvedValue({
       token: "valid-access-token",
       expiresOn: null,
@@ -86,6 +88,25 @@ describe("API Client - auth recovery counter reset", () => {
 
     const apiClient = getAuthenticatedApiClient();
     await (apiClient as any).http.fetch("http://localhost:5001/api/catalog", {
+      method: "GET",
+    });
+
+    expect(sessionStorage.getItem(RECOVERY_KEY)).not.toBeNull();
+  });
+
+  it("resets the recovery counter when /api/auth/me itself succeeds with an Authorization header", async () => {
+    mockTokenProvider.mockResolvedValue({
+      token: "valid-access-token",
+      expiresOn: null,
+    });
+    global.fetch = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: "ok" }), { status: 200 }),
+    );
+
+    seedRecoveryState(1);
+
+    const apiClient = getAuthenticatedApiClient();
+    await (apiClient as any).http.fetch("http://localhost:5001/api/auth/me", {
       method: "GET",
     });
 

@@ -39,6 +39,18 @@ const RETURN_URL_KEY = "auth.returnUrl";
  * being mistaken for the next step of an active loop.
  */
 const STALE_ATTEMPT_MS = 2 * 60 * 1000;
+
+/**
+ * Reload-rate guard. The attempt counter above can be pinned at 1 by anything that
+ * resets it (e.g. an unrelated 200 response), so it alone cannot stop a loop. This guard
+ * is independent: it logs every recovery start and, when more than
+ * MAX_RECOVERIES_IN_WINDOW happen within RECOVERY_WINDOW_MS, halts recovery entirely
+ * and leaves the user on a sign-in screen (manual action required).
+ */
+const RECOVERY_LOG_KEY = "auth.recovery.log";
+const RECOVERY_HALTED_KEY = "auth.recovery.halted";
+const RECOVERY_WINDOW_MS = 2 * 60 * 1000;
+const MAX_RECOVERIES_IN_WINDOW = 5;
 const MAX_SILENT_ATTEMPT = 1;
 const MAX_INTERACTIVE_ATTEMPT = 2;
 
@@ -80,6 +92,75 @@ const clearRecoveryCounter = (): void => {
   }
 };
 
+// In-memory mirror of the halted flag, so that once the guard has tripped it stays halted for
+// this page load even if sessionStorage is unavailable, and so the UI can subscribe to changes.
+// NOTE: tripping the guard itself needs a working sessionStorage — the rate log is persisted
+// there across reloads. If it cannot be read or written, the guard cannot detect a reload loop
+// (fail-open: recovery proceeds as before the guard existed) and an error is logged.
+let recoveryHalted = false;
+const haltListeners = new Set<() => void>();
+
+const notifyHaltListeners = (): void => {
+  haltListeners.forEach((listener) => listener());
+};
+
+/** True once the reload-rate guard has tripped; recovery is disabled until the user acts. */
+export const isAuthRecoveryHalted = (): boolean => {
+  if (recoveryHalted) return true;
+  try {
+    return sessionStorage.getItem(RECOVERY_HALTED_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+/** Subscribe to halted-state changes (for the sign-in screen). Returns an unsubscribe. */
+export const subscribeAuthRecoveryHalted = (listener: () => void): (() => void) => {
+  haltListeners.add(listener);
+  return () => {
+    haltListeners.delete(listener);
+  };
+};
+
+const haltRecovery = (): void => {
+  recoveryHalted = true;
+  try {
+    sessionStorage.setItem(RECOVERY_HALTED_KEY, "1");
+  } catch {
+    // ignore — in-memory flag still applies for this page load
+  }
+  console.error("🔐 Auth recovery halted: too many recoveries in a short time");
+  notifyHaltListeners();
+};
+
+const readRecoveryLog = (): number[] => {
+  try {
+    const raw = sessionStorage.getItem(RECOVERY_LOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((t) => typeof t === "number") : [];
+  } catch (error) {
+    console.error("🔐 Auth recovery rate log could not be read; reload-rate guard is inactive", error);
+    return [];
+  }
+};
+
+/**
+ * Record a recovery start and report whether the rate limit has been exceeded.
+ * Exported for unit testing.
+ * @public Consumed by tests via dynamic require (invisible to knip).
+ */
+export const recordRecoveryAndCheckRate = (now: number): boolean => {
+  const recent = readRecoveryLog().filter((t) => now - t < RECOVERY_WINDOW_MS);
+  recent.push(now);
+  try {
+    sessionStorage.setItem(RECOVERY_LOG_KEY, JSON.stringify(recent));
+  } catch (error) {
+    console.error("🔐 Auth recovery rate log could not be written; reload-rate guard is inactive", error);
+  }
+  return recent.length > MAX_RECOVERIES_IN_WINDOW;
+};
+
 /**
  * Reset the recovery counter. Call this on a successful authenticated response so the
  * next token expiry restarts recovery from the silent path.
@@ -99,6 +180,22 @@ export const resetAuthRecoveryCounter = (): void => {
 export const clearAuthRecoveryState = (): void => {
   redirectInFlight = false;
   clearRecoveryCounter();
+};
+
+/**
+ * Re-arm recovery after the reload-rate guard halted it. Call when the user explicitly
+ * chooses to sign in again: clears the halted flag and the rate log as well.
+ */
+export const resetAuthRecoveryHalt = (): void => {
+  recoveryHalted = false;
+  try {
+    sessionStorage.removeItem(RECOVERY_HALTED_KEY);
+    sessionStorage.removeItem(RECOVERY_LOG_KEY);
+  } catch {
+    // ignore
+  }
+  clearAuthRecoveryState();
+  notifyHaltListeners();
 };
 
 const saveReturnUrl = (): void => {
@@ -132,7 +229,12 @@ export const nextRecoveryAttempt = (now: number, minAttempt: number = 1): number
  * in-flight auth code exchange.
  */
 const beginRecoveryRedirect = (): boolean => {
-  if (redirectInFlight) return false;
+  if (redirectInFlight || isAuthRecoveryHalted()) return false;
+  // Reload-rate guard: independent of the attempt counter, which unrelated 200s can reset.
+  if (recordRecoveryAndCheckRate(Date.now())) {
+    haltRecovery();
+    return false;
+  }
   redirectInFlight = true;
 
   UserStorage.clearUserInfo();
