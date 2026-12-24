@@ -16,6 +16,15 @@ public class PhotobankGraphService : IPhotobankGraphService
     private const string GraphScope = "https://graph.microsoft.com/.default";
     private const string GraphBaseUrl = "https://graph.microsoft.com/v1.0";
 
+    internal const int MaxConcurrentThumbnailRequests = 6;
+    internal const int MaxThumbnailRetries = 2;
+    internal static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromSeconds(1);
+
+    private static readonly SemaphoreSlim ThumbnailGate = new(MaxConcurrentThumbnailRequests, MaxConcurrentThumbnailRequests);
+
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".jpg",
@@ -35,10 +44,20 @@ public class PhotobankGraphService : IPhotobankGraphService
         ITokenAcquisition tokenAcquisition,
         IHttpClientFactory httpClientFactory,
         ILogger<PhotobankGraphService> logger)
+        : this(tokenAcquisition, httpClientFactory, logger, Task.Delay)
+    {
+    }
+
+    internal PhotobankGraphService(
+        ITokenAcquisition tokenAcquisition,
+        IHttpClientFactory httpClientFactory,
+        ILogger<PhotobankGraphService> logger,
+        Func<TimeSpan, CancellationToken, Task> delay)
     {
         _tokenAcquisition = tokenAcquisition;
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+        _delay = delay;
     }
 
     public async Task<GraphDeltaResult> GetDeltaAsync(
@@ -139,56 +158,102 @@ public class PhotobankGraphService : IPhotobankGraphService
         };
         var url = $"{GraphBaseUrl}/drives/{Uri.EscapeDataString(driveId)}/items/{Uri.EscapeDataString(fileId)}/thumbnails/0/{sizeSegment}/content";
 
-        HttpResponseMessage response;
-        try
-        {
-            var client = _httpClientFactory.CreateClient("MicrosoftGraph");
-            var request = CreateRequest(HttpMethod.Get, url, token);
-            response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        }
-        catch (HttpRequestException ex)
-        {
-            _logger.LogWarning(ex, "Upstream HTTP error fetching thumbnail for drive {DriveId} item {FileId}", driveId, fileId);
-            return new GetThumbnailResult.UpstreamError(ex);
-        }
+        var client = _httpClientFactory.CreateClient("MicrosoftGraph");
 
-        using (response)
+        for (var attempt = 0; ; attempt++)
         {
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-                return new GetThumbnailResult.NotFound();
+            TimeSpan? retryAfter;
+            string rawRetryAfter;
 
-            if (response.StatusCode == System.Net.HttpStatusCode.NotAcceptable)
-                return new GetThumbnailResult.NotFound();
-
-            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            // The gate is process-wide (static): the service is scoped, so each gallery request gets its own instance.
+            await ThumbnailGate.WaitAsync(cancellationToken);
+            try
             {
-                TimeSpan? retryAfter = null;
-                if (response.Headers.TryGetValues("Retry-After", out var values))
+                HttpResponseMessage response;
+                try
                 {
-                    var headerValue = values.FirstOrDefault();
-                    if (headerValue != null && int.TryParse(headerValue, out var seconds))
-                        retryAfter = TimeSpan.FromSeconds(seconds);
+                    var request = CreateRequest(HttpMethod.Get, url, token);
+                    response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
                 }
-                _logger.LogWarning("Graph thumbnail request throttled for drive {DriveId} item {FileId}. RetryAfter: {RetryAfter}", driveId, fileId, retryAfter);
+                catch (HttpRequestException ex)
+                {
+                    _logger.LogWarning(ex, "Upstream HTTP error fetching thumbnail for drive {DriveId} item {FileId}", driveId, fileId);
+                    return new GetThumbnailResult.UpstreamError(ex);
+                }
+
+                using (response)
+                {
+                    if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                        return new GetThumbnailResult.NotFound();
+
+                    if (response.StatusCode == System.Net.HttpStatusCode.NotAcceptable)
+                        return new GetThumbnailResult.NotFound();
+
+                    if (response.StatusCode != System.Net.HttpStatusCode.TooManyRequests)
+                    {
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            var ex = new HttpRequestException($"Graph returned {(int)response.StatusCode} for thumbnail");
+                            _logger.LogWarning(ex, "Graph thumbnail request returned {StatusCode} for drive {DriveId} item {FileId}", (int)response.StatusCode, driveId, fileId);
+                            return new GetThumbnailResult.UpstreamError(ex);
+                        }
+
+                        var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+                        var contentLength = response.Content.Headers.ContentLength;
+
+                        var ms = new MemoryStream();
+                        await response.Content.CopyToAsync(ms, cancellationToken);
+                        ms.Position = 0;
+
+                        return new GetThumbnailResult.Success(new GraphThumbnail(ms, contentType, contentLength));
+                    }
+
+                    retryAfter = ParseRetryAfter(response.Headers.RetryAfter);
+                    rawRetryAfter = response.Headers.TryGetValues("Retry-After", out var values)
+                        ? string.Join(",", values)
+                        : "<absent>";
+                }
+            }
+            finally
+            {
+                ThumbnailGate.Release();
+            }
+
+            // Throttled: the permit is released while waiting so that other requests are not blocked by the delay.
+            if (attempt >= MaxThumbnailRetries)
+            {
+                _logger.LogWarning(
+                    "Graph thumbnail request throttled for drive {DriveId} item {FileId} after {Attempts} attempts. Retry-After header: {RawRetryAfter}, parsed: {RetryAfter}",
+                    driveId, fileId, attempt + 1, rawRetryAfter, retryAfter);
                 return new GetThumbnailResult.Throttled(retryAfter);
             }
 
-            if (!response.IsSuccessStatusCode)
-            {
-                var ex = new HttpRequestException($"Graph returned {(int)response.StatusCode} for thumbnail");
-                _logger.LogWarning(ex, "Graph thumbnail request returned {StatusCode} for drive {DriveId} item {FileId}", (int)response.StatusCode, driveId, fileId);
-                return new GetThumbnailResult.UpstreamError(ex);
-            }
+            var delay = retryAfter ?? DefaultRetryDelay;
+            if (delay > MaxRetryDelay)
+                delay = MaxRetryDelay;
 
-            var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
-            var contentLength = response.Content.Headers.ContentLength;
-
-            var ms = new MemoryStream();
-            await response.Content.CopyToAsync(ms, cancellationToken);
-            ms.Position = 0;
-
-            return new GetThumbnailResult.Success(new GraphThumbnail(ms, contentType, contentLength));
+            _logger.LogWarning(
+                "Graph thumbnail request throttled for drive {DriveId} item {FileId} (attempt {Attempt}). Retry-After header: {RawRetryAfter}, parsed: {RetryAfter}. Retrying in {Delay}",
+                driveId, fileId, attempt + 1, rawRetryAfter, retryAfter, delay);
+            await _delay(delay, cancellationToken);
         }
+    }
+
+    internal static TimeSpan? ParseRetryAfter(RetryConditionHeaderValue? header)
+    {
+        if (header is null)
+            return null;
+
+        if (header.Delta.HasValue)
+            return header.Delta.Value < TimeSpan.Zero ? TimeSpan.Zero : header.Delta.Value;
+
+        if (header.Date.HasValue)
+        {
+            var wait = header.Date.Value - DateTimeOffset.UtcNow;
+            return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
+        }
+
+        return null;
     }
 
     private static GraphPhotoItem? MapItem(GraphDeltaItem item, string driveId)

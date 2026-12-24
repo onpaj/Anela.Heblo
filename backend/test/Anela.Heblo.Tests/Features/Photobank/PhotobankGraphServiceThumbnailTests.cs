@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using Anela.Heblo.Adapters.Microsoft365.Photobank;
 using Anela.Heblo.Application.Features.Photobank.Services;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Identity.Web;
 using Moq;
@@ -18,7 +19,9 @@ public sealed class PhotobankGraphServiceThumbnailTests
 
     private static PhotobankGraphService CreateService(
         Mock<HttpMessageHandler> handlerMock,
-        Mock<ITokenAcquisition> tokenMock)
+        Mock<ITokenAcquisition> tokenMock,
+        ILogger<PhotobankGraphService>? logger = null,
+        Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         tokenMock
             .Setup(t => t.GetAccessTokenForAppAsync(It.IsAny<string>(), null, null))
@@ -37,7 +40,8 @@ public sealed class PhotobankGraphServiceThumbnailTests
         return new PhotobankGraphService(
             tokenMock.Object,
             factoryMock.Object,
-            NullLogger<PhotobankGraphService>.Instance);
+            logger ?? NullLogger<PhotobankGraphService>.Instance,
+            delay ?? ((_, _) => Task.CompletedTask));
     }
 
     [Fact]
@@ -230,5 +234,155 @@ public sealed class PhotobankGraphServiceThumbnailTests
 
         // Assert
         result.Should().BeOfType<GetThumbnailResult.UpstreamError>();
+    }
+
+    private static Mock<HttpMessageHandler> SequenceHandler(Func<int, HttpResponseMessage> responseForCall, out Func<int> callCount)
+    {
+        var calls = 0;
+        var handlerMock = new Mock<HttpMessageHandler>();
+        handlerMock
+            .Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Returns(() => Task.FromResult(responseForCall(Interlocked.Increment(ref calls))));
+        callCount = () => calls;
+        return handlerMock;
+    }
+
+    private static HttpResponseMessage Throttle(string? retryAfter)
+    {
+        var r = new HttpResponseMessage((HttpStatusCode)429);
+        if (retryAfter != null)
+            r.Headers.TryAddWithoutValidation("Retry-After", retryAfter);
+        return r;
+    }
+
+    private static HttpResponseMessage Ok() => new(HttpStatusCode.OK)
+    {
+        Content = new ByteArrayContent(new byte[] { 1, 2, 3 })
+    };
+
+    private sealed class ListLogger : ILogger<PhotobankGraphService>
+    {
+        public List<string> Messages { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Messages) Messages.Add($"{logLevel}: {formatter(state, exception)}");
+        }
+    }
+
+    [Fact]
+    public async Task GetThumbnailAsync_Retries429ThenReturnsThumbnail_HonouringDeltaRetryAfter()
+    {
+        var handler = SequenceHandler(n => n == 1 ? Throttle("2") : Ok(), out var calls);
+        var delays = new List<TimeSpan>();
+        var service = CreateService(handler, new Mock<ITokenAcquisition>(), delay: (d, _) => { delays.Add(d); return Task.CompletedTask; });
+
+        var result = await service.GetThumbnailAsync(DriveId, FileId, ThumbnailSize.Medium);
+
+        result.Should().BeOfType<GetThumbnailResult.Success>();
+        calls().Should().Be(2);
+        delays.Should().ContainSingle().Which.Should().Be(TimeSpan.FromSeconds(2));
+    }
+
+    [Fact]
+    public async Task GetThumbnailAsync_Retries429_HonouringHttpDateRetryAfter()
+    {
+        var date = DateTimeOffset.UtcNow.AddSeconds(3).ToString("R");
+        var handler = SequenceHandler(n => n == 1 ? Throttle(date) : Ok(), out _);
+        var delays = new List<TimeSpan>();
+        var service = CreateService(handler, new Mock<ITokenAcquisition>(), delay: (d, _) => { delays.Add(d); return Task.CompletedTask; });
+
+        var result = await service.GetThumbnailAsync(DriveId, FileId, ThumbnailSize.Medium);
+
+        result.Should().BeOfType<GetThumbnailResult.Success>();
+        var d = delays.Should().ContainSingle().Subject;
+        d.Should().BeGreaterThan(TimeSpan.FromSeconds(1)).And.BeLessThanOrEqualTo(TimeSpan.FromSeconds(3));
+    }
+
+    [Fact]
+    public async Task GetThumbnailAsync_CapsRetryDelay()
+    {
+        var handler = SequenceHandler(n => n == 1 ? Throttle("120") : Ok(), out _);
+        var delays = new List<TimeSpan>();
+        var service = CreateService(handler, new Mock<ITokenAcquisition>(), delay: (d, _) => { delays.Add(d); return Task.CompletedTask; });
+
+        await service.GetThumbnailAsync(DriveId, FileId, ThumbnailSize.Medium);
+
+        delays.Should().ContainSingle().Which.Should().Be(PhotobankGraphService.MaxRetryDelay);
+    }
+
+    [Fact]
+    public async Task GetThumbnailAsync_UsesDefaultDelay_WhenRetryAfterAbsent()
+    {
+        var handler = SequenceHandler(n => n == 1 ? Throttle(null) : Ok(), out _);
+        var delays = new List<TimeSpan>();
+        var service = CreateService(handler, new Mock<ITokenAcquisition>(), delay: (d, _) => { delays.Add(d); return Task.CompletedTask; });
+
+        await service.GetThumbnailAsync(DriveId, FileId, ThumbnailSize.Medium);
+
+        delays.Should().ContainSingle().Which.Should().Be(PhotobankGraphService.DefaultRetryDelay);
+    }
+
+    [Fact]
+    public async Task GetThumbnailAsync_ReturnsThrottled_WhenRepeated429ExceedsRetryBound()
+    {
+        var handler = SequenceHandler(_ => Throttle("1"), out var calls);
+        var service = CreateService(handler, new Mock<ITokenAcquisition>());
+
+        var result = await service.GetThumbnailAsync(DriveId, FileId, ThumbnailSize.Medium);
+
+        result.Should().BeOfType<GetThumbnailResult.Throttled>().Which.RetryAfter.Should().Be(TimeSpan.FromSeconds(1));
+        calls().Should().Be(PhotobankGraphService.MaxThumbnailRetries + 1);
+    }
+
+    [Theory]
+    [InlineData("30", "30")]
+    [InlineData(null, "<absent>")]
+    public async Task GetThumbnailAsync_LogsRawRetryAfterOrAbsence_WhenThrottled(string? header, string expectedInLog)
+    {
+        var handler = SequenceHandler(_ => Throttle(header), out _);
+        var logger = new ListLogger();
+        var service = CreateService(handler, new Mock<ITokenAcquisition>(), logger);
+
+        await service.GetThumbnailAsync(DriveId, FileId, ThumbnailSize.Medium);
+
+        logger.Messages.Should().Contain(m => m.Contains($"Retry-After header: {expectedInLog},"));
+    }
+
+    [Fact]
+    public async Task GetThumbnailAsync_NeverExceedsConcurrencyLimit_AcrossServiceInstances()
+    {
+        var current = 0;
+        var max = 0;
+        var handlerMock = new Mock<HttpMessageHandler>();
+        handlerMock
+            .Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Returns(async () =>
+            {
+                var now = Interlocked.Increment(ref current);
+                int seen;
+                while ((seen = Volatile.Read(ref max)) < now && Interlocked.CompareExchange(ref max, now, seen) != seen) { }
+                await Task.Delay(30);
+                Interlocked.Decrement(ref current);
+                return Ok();
+            });
+
+        var tasks = Enumerable.Range(0, PhotobankGraphService.MaxConcurrentThumbnailRequests * 4)
+            .Select(_ => CreateService(handlerMock, new Mock<ITokenAcquisition>())
+                .GetThumbnailAsync(DriveId, FileId, ThumbnailSize.Medium))
+            .ToArray();
+        await Task.WhenAll(tasks);
+
+        max.Should().BeGreaterThan(1);
+        max.Should().BeLessThanOrEqualTo(PhotobankGraphService.MaxConcurrentThumbnailRequests);
     }
 }
