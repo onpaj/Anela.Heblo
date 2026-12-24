@@ -35,7 +35,9 @@ No CRUD: the module has no user-editable data. The city list is configuration
 (`WeatherForecast:Cities` in `appsettings.json`).
 
 ## Data owned
-None in the database. One in-memory cache entry, `OpenMeteo_Forecast` (180 min).
+None in the database. Two in-memory cache entries: `OpenMeteo_Forecast` (fresh, lifetime
+`CacheDurationMinutes`, default 180) and `OpenMeteo_Forecast_LastKnownGood` (lifetime
+`StaleCacheDurationMinutes`, default 1440, never shorter than the fresh lifetime).
 
 ## External systems
 - **Open-Meteo** (`https://api.open-meteo.com/v1/forecast`), read-only, public API without a
