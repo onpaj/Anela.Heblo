@@ -57,7 +57,8 @@ public class MeetingTranscriptRepositorySearchIntegrationTests : IAsyncLifetime
                 "ReviewedAt"      timestamp    NULL,
                 "ReviewedByUser"  varchar(200) NULL,
                 "Participants"    jsonb        NOT NULL DEFAULT '[]',
-                "AccessLevel"     varchar(20)  NOT NULL DEFAULT 'Private'
+                "AccessLevel"     varchar(20)  NOT NULL DEFAULT 'Private',
+                "ExtractionFailureCount" integer NOT NULL DEFAULT 0
             );
 
             CREATE UNIQUE INDEX IF NOT EXISTS "UX_MeetingTranscripts_PlaudRecordingId"

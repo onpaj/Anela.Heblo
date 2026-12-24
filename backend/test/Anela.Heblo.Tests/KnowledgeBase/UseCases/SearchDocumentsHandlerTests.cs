@@ -1,6 +1,9 @@
+using System.ClientModel;
+using System.ClientModel.Primitives;
 using Anela.Heblo.Application.Features.KnowledgeBase;
 using Anela.Heblo.Application.Features.KnowledgeBase.Services;
 using Anela.Heblo.Application.Features.KnowledgeBase.UseCases.SearchDocuments;
+using Anela.Heblo.Application.Shared;
 using Anela.Heblo.Application.Shared.Rag;
 using Anela.Heblo.Domain.Features.KnowledgeBase;
 using Microsoft.Extensions.AI;
@@ -198,6 +201,65 @@ public class SearchDocumentsHandlerTests
         _expander.Verify(
             e => e.ExpandAsync(rawQuery, It.IsAny<RagQueryExpansionConfig>(), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Theory]
+    [InlineData(429)]
+    [InlineData(500)]
+    [InlineData(503)]
+    public async Task Handle_EmbeddingGeneratorThrowsClientResultException_ReturnsAiUnavailable(int status)
+    {
+        _expander
+            .Setup(e => e.ExpandAsync(It.IsAny<string>(), It.IsAny<RagQueryExpansionConfig>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string q, RagQueryExpansionConfig _, CancellationToken _) => RagExpansionResult.Untagged(q));
+
+        var pipelineResponse = new Mock<PipelineResponse>();
+        pipelineResponse.SetupGet(r => r.Status).Returns(status);
+        _embeddingGenerator
+            .Setup(s => s.GenerateAsync(
+                It.IsAny<IEnumerable<string>>(),
+                It.IsAny<EmbeddingGenerationOptions?>(),
+                default))
+            .ThrowsAsync(new ClientResultException(pipelineResponse.Object));
+
+        var result = await CreateHandler().Handle(
+            new SearchDocumentsRequest { Query = "test query", TopK = 5 },
+            default);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorCodes.KnowledgeBaseAiUnavailable, result.ErrorCode);
+        Assert.Empty(result.Chunks);
+        _embeddingGenerator.Verify(
+            s => s.GenerateAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<EmbeddingGenerationOptions?>(), default),
+            Times.Once);
+        _repository.Verify(
+            r => r.SearchSimilarAsync(It.IsAny<float[]>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(499)]
+    public async Task Handle_EmbeddingGeneratorThrowsClientResultExceptionOther4xx_IsNotMappedToAiUnavailable(int status)
+    {
+        _expander
+            .Setup(e => e.ExpandAsync(It.IsAny<string>(), It.IsAny<RagQueryExpansionConfig>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string q, RagQueryExpansionConfig _, CancellationToken _) => RagExpansionResult.Untagged(q));
+
+        var pipelineResponse = new Mock<PipelineResponse>();
+        pipelineResponse.SetupGet(r => r.Status).Returns(status);
+        _embeddingGenerator
+            .Setup(s => s.GenerateAsync(
+                It.IsAny<IEnumerable<string>>(),
+                It.IsAny<EmbeddingGenerationOptions?>(),
+                default))
+            .ThrowsAsync(new ClientResultException(pipelineResponse.Object));
+
+        // Config errors (bad API key etc.) are not an outage: they must stay visible, not be mapped to 2004.
+        await Assert.ThrowsAsync<ClientResultException>(() => CreateHandler().Handle(
+            new SearchDocumentsRequest { Query = "test query", TopK = 5 },
+            default));
     }
 
     [Theory]

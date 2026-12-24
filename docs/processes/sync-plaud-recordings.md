@@ -55,7 +55,9 @@ Polling run (`PlaudPollingJob` → MediatR `IngestPlaudRecordingRequest` per rec
    with one Warning `Plaud recent: skipped line {n}: {reason}` (shape only — never id, name or date).
 2. For each recording (`IngestPlaudRecordingHandler`):
    1. Skip if `public."MeetingTranscripts"` already has that recording — matched by the 32-hex
-      part, so bare and prefixed stored ids are the same recording.
+      part, so bare and prefixed stored ids are the same recording. An `ExtractionFailed` marker
+      (see the Retries bullet under Logic & formulas) below `MeetingTasks:MaxExtractionAttempts` is not skipped; at/above the cap it is skipped
+      with no Plaud or Claude call.
    2. Skip if `public."DeletedPlaudRecordings"` has it (same hex matching; a user deleted the meeting — never re-import).
    3. `plaud file <cli-id>` (`<cli-id>` = prefixed id as is; legacy bare id gets `of_`) — skip ("not yet generated") unless both `transcript` and `summary`
       report `available`.
@@ -74,8 +76,9 @@ Manual re-import (`ReimportMeetingTranscriptHandler`) on an existing meeting:
 `plaud recent --days N` (N = days since the recording, 1–365) to re-read the recording name →
 overwrite `RawTranscript`, `Summary`, `Subject` (name, else headline, else unchanged) and
 `Participants` → re-run extraction → **delete all `Pending` tasks** and insert the new ones.
-`Approved` and `Rejected` tasks (incl. their Planner link) are kept. Status and access are
-not changed.
+`Approved` and `Rejected` tasks (incl. their Planner link) are kept. Access is not changed;
+status is not changed either, except that a successful re-import moves an `ExtractionFailed`
+marker to `PendingReview` and resets its failure count.
 
 ## Logic & formulas
 - **Subject** = recording name set in Plaud; if empty, the summary headline.
@@ -91,8 +94,11 @@ not changed.
   task has an empty title. Participants are trimmed and de-duplicated case-insensitively.
   Zero tasks is a valid result (logged as a warning).
 - **Retries**: up to 3 Claude calls. All 3 invalid → `MeetingTaskExtractionFailedException`
-  → the recording is **not stored** (polling: counted as failed, retried on the next run;
-  re-import: returns error `Exception`). A transport error (HTTP/timeout) on the **3rd** call
+  → polling stores a **failure marker**: a `MeetingTranscripts` row with status `ExtractionFailed`
+  (summary + transcript kept, no tasks, `ExtractionFailureCount` incremented) and logs one Warning when the cap is
+  reached; the recording is then skipped by later runs (counted as failed in the run that fails it). Re-import on the
+  marker re-runs extraction and, on success, sets status `PendingReview` and resets the count; on failure it
+  returns error `Exception` and leaves the marker. A transport error (HTTP/timeout) on the **3rd** call
   instead returns an empty result → the meeting is stored with no tasks and no participants.
 - **Assignee e-mail**: Claude's `assigneeEmail` if given; otherwise `meeting-users.json` lookup
   of the `assignee` name — exact case-insensitive match on display name or alias, and for
@@ -105,6 +111,7 @@ not changed.
 |---|---|---|
 | Recurring job `plaud-polling` enabled | off (`DefaultIsEnabled = false`) | Master switch, Recurring Jobs page |
 | `MeetingTasks:MaxRecordingAgeDays` | 7 | Polling look-back window in days |
+| `MeetingTasks:MaxExtractionAttempts` | 1 | Max automatic extraction attempts per recording (content/parse failures only). 1 = no automatic retry after the first failed run; use re-import |
 | `MeetingTasks:UpstreamFailureAlertThreshold` | 12 | Consecutive polling runs failing on a Plaud upstream 5xx before an Error is logged (and again at every multiple); `<= 0` disables the escalation |
 | `MeetingTasks:UserDirectoryPath` | `meeting-users.json` (21 users in repo) | People list for assignee matching; relative to the app directory, read once at start |
 | `Plaud:CliExecutablePath` | `plaud` | Plaud CLI (`npm install -g @plaud-ai/cli` in the Dockerfile) |
@@ -125,12 +132,10 @@ not changed.
   5-minute run (issue #4002) — GitHub issue #4002 — 2026-10-20.
 
 ## Known quirks
-- **A recording whose extraction fails is retried on every run for 7 days.** Nothing is stored
-  on failure, so each 5-minute run repeats the CLI calls and up to 3 Claude calls. With one
-  Hangfire worker and no `DisableConcurrentExecution`, slow runs pile up and delay every other
-  job — on 2026-09-29 manual picking-list prints waited 12–15 min and staff reported
-  "printing does not work". After 7 days the recording silently drops out of the window and
-  is never imported; re-import cannot rescue it because no meeting row exists.
+- **A recording whose extraction fails is kept as an `ExtractionFailed` marker** (since #4809) and is
+  not retried automatically beyond `MaxExtractionAttempts` (default 1), so it no longer repeats
+  CLI and Claude calls every 5 minutes. It is listed in Meeting tasks with status "Extrakce selhala"
+  and can be fixed with re-import. Transport/upstream failures create no marker and are retried on the next run.
 - **Transport failure on the last attempt stores the meeting with zero tasks** and no
   participants; it is never re-extracted automatically. Use re-import.
 - **Plaud auth recovery goes through Key Vault, not the App Service env var.** KV overrides the

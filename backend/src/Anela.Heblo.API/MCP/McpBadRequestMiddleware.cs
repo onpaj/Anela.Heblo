@@ -15,9 +15,11 @@ namespace Anela.Heblo.API.MCP;
 /// 2. After passing through the pipeline, if a well-formed request still gets
 ///    a 400, log User-Agent, Accept, and Origin so we can identify the client
 ///    (issue #593 — suggested action 1).
-/// Additionally, if the downstream pipeline throws (so no status code is ever
-/// written by this middleware), a structured warning with the exception type
-/// is logged and the exception is rethrown unchanged (issue #4082).
+/// Additionally, if the downstream pipeline throws, a structured warning with
+/// the exception type is logged and the exception is rethrown unchanged
+/// (issue #4082). The one exception is a JsonException on POST /mcp before the
+/// response has started (empty, non-JSON or truncated body): it is answered
+/// with a 400 JSON-RPC parse error (-32700) instead of being rethrown (issue #4830).
 /// </summary>
 public class McpBadRequestMiddleware
 {
@@ -31,6 +33,9 @@ public class McpBadRequestMiddleware
     private static readonly EventId GetBadRequestEvent = new(5931, "McpBadRequest");
     private static readonly EventId PostBadRequestEvent = new(5932, "McpBadRequest");
     private static readonly EventId RequestExceptionEvent = new(5933, "McpRequestException");
+
+    private const string ParseErrorResponse =
+        "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}";
 
     private readonly RequestDelegate _next;
     private readonly ILogger<McpBadRequestMiddleware> _logger;
@@ -163,10 +168,29 @@ public class McpBadRequestMiddleware
         // while still letting the MCP SDK read the request normally.
         context.Request.EnableBuffering();
 
-        await InvokeNextLoggingExceptionsAsync(context, start);
+        try
+        {
+            await _next(context);
+        }
+        catch (JsonException) when (!context.Response.HasStarted)
+        {
+            // Empty, non-JSON or truncated request body: the client's fault, not a server error.
+            // Respond with a JSON-RPC 2.0 Parse error (-32700, id null) without exception details.
+            // The request body is never logged; the 400 is logged below as event 5932.
+            context.Response.Clear();
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync(ParseErrorResponse, context.RequestAborted);
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && context.RequestAborted.IsCancellationRequested))
+        {
+            LogMcpRequestException(context, ex.GetType().Name, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            throw;
+        }
 
-        // Log structured diagnostics for POST requests that get 400, without
-        // touching the response — the MCP SDK's own validation stands as-is.
+        // Log structured diagnostics for POST requests that get 400. The 400 may come
+        // from the MCP SDK's own validation (left as-is) or from the parse-error
+        // handler above; either way the response is not touched here.
         if (context.Response.StatusCode == StatusCodes.Status400BadRequest)
         {
             var rpcMethod = await TryReadJsonRpcMethodAsync(context.Request);

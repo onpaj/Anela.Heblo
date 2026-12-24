@@ -12,7 +12,7 @@ namespace Anela.Heblo.Application.Features.Reporting.Data;
 /// </summary>
 public sealed class NpgsqlReportingDataReader : IReportingDataReader
 {
-    private static readonly TimeSpan DefaultStatementTimeout = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan DefaultStatementTimeout = TimeSpan.FromSeconds(10);
     private const string QueryCanceled = "57014";
     private const string UndefinedTable = "42P01";
     private const string InvalidSchema = "3F000";

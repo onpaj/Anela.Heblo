@@ -72,8 +72,8 @@ Plain CRUD / on-demand actions (no own doc), all under `api/meeting-tasks` and r
 All in `public` schema of the Heblo DB:
 - `MeetingTranscripts` — one Plaud recording: `PlaudRecordingId` (unique; legacy and `of_` recordings are stored as bare 32-hex, other prefixes such as `f_` in full — see `sync-plaud-recordings.md`),
   `PlaudCreatedAt` (date), `Subject`, `Summary` (Markdown), `RawTranscript`, `Participants`
-  (jsonb list of names), `Status` (`PendingReview`/`Approved`/`PartiallyApproved`, stored as
-  text), `ReceivedAt`, `ReviewedAt`, `ReviewedByUser`, `AccessLevel` (text, default `Private`).
+  (jsonb list of names), `Status` (`PendingReview`/`Approved`/`PartiallyApproved`/`ExtractionFailed`, stored as
+  text; `ExtractionFailed` = failure marker with no tasks, created by polling when extraction fails, see `sync-plaud-recordings.md`), `ExtractionFailureCount` (int, default 0; reset on successful extraction or re-import), `ReceivedAt`, `ReviewedAt`, `ReviewedByUser`, `AccessLevel` (text, default `Private`).
 - `ProposedTasks` — one proposed action item: title, description, `Assignee` (name as spoken),
   `AssigneeEmail`, `DueDate`, `Status` (`Pending`/`Approved`/`Rejected`), `ExternalTaskId`
   (Planner task id once sent), `IsManuallyAdded`. Cascade-deleted with the meeting.

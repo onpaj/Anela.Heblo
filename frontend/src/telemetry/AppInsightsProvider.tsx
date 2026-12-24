@@ -12,7 +12,14 @@ export function AppInsightsProvider({ children }: AppInsightsProviderProps) {
 
   useEffect(() => {
     startNewTelemetryOperation(location.pathname);
-    getAppInsights()?.trackPageView({ name: location.pathname });
+    // Pass uri explicitly: without it the SDK records window.location.href,
+    // including the URL fragment (e.g. #code=... / #error=... from auth redirects).
+    getAppInsights()?.trackPageView({
+      name: location.pathname,
+      uri: location.pathname + location.search,
+    });
+    // Page views are intentionally keyed on pathname only (unchanged behaviour).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
   return (

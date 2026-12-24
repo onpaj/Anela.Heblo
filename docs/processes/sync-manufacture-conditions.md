@@ -11,7 +11,7 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/Manufacture/ManufactureOrderConditionsReading.cs
   - backend/src/Anela.Heblo.Persistence/Manufacture/ManufactureOrderConditionsReadingConfiguration.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.HomeAssistant/**
-verified_at: "91ca3507d"
+verified_at: "c3a5412af"
 related:
   - flow-manufacture-order
   - flow-manufacture-pdfs
@@ -47,7 +47,7 @@ No scheduled job; reads are cached 5 min in memory.
 
 ## Logic & formulas
 - Units: °C and % relative humidity, as Home Assistant reports them; no conversion.
-- Sensors (repo config): inside `sensor.temp17_vytobna_temperature` / `sensor.temp17_vytobna_humidity`,
+- Sensors (repo config): inside `sensor.temp17_vyrobna_temperature` / `sensor.temp17_vyrobna_humidity`,
   outside `sensor.d32_kurnik_kurnik_venku_teplota` / `sensor.d32_kurnik_kurnik_venku_vlhkost`.
 - Retries: per sensor up to `RetryCount` (2) on 5xx, network errors and timeouts, exponential
   back-off from 200 ms (max 2 s), per-attempt timeout `RequestTimeoutSeconds`.
@@ -73,7 +73,14 @@ No scheduled job; reads are cached 5 min in memory.
 | `HomeAssistant:LiveSnapshotMaxAgeMinutes` | 15 (class default) | Health-check freshness |
 
 ## Runtime facts
-None.
+- The inside entity ids were renamed in Home Assistant on 2026-11-02 (typo `vytobna` → `vyrobna`, same
+  device), so the old ids returned 404 on every read until the config was corrected (#4624). A renamed
+  or removed entity shows up as 404 warnings and a permanent **Partial** source.
+- Checked in Home Assistant 2026-12-23: the inside sensor (TEMP17, Zigbee) itself last recorded data on
+  2026-11-02 and reads `unavailable`, so inside values stay empty until the device is back online.
+  The other výrobna sensors (TEMP20, TEMP50) are unavailable too.
+- Home Assistant recorded a constant 22 °C / 80 % for that sensor from 2026-09-25 to 2026-10-03: a stuck
+  reading. Heblo cannot tell a stuck value from a real one and would store it as normal.
 
 ## Known quirks
 - **A Stale reading carries the original measurement time** (`RecordedAt` of the last Live

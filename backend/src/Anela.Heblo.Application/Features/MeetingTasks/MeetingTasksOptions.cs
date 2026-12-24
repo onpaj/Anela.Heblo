@@ -25,6 +25,14 @@ public class MeetingTasksOptions
     public int MaxRecordingAgeDays { get; set; } = 7;
 
     /// <summary>
+    /// Maximum number of automatic task-extraction attempts per recording (one attempt = one polling
+    /// run in which extraction failed on content/parse). Once reached, the recording is kept as an
+    /// ExtractionFailed marker and only retried manually via reimport. Default 1 = no automatic retry.
+    /// </summary>
+    [Range(1, 100)]
+    public int MaxExtractionAttempts { get; set; } = 1;
+
+    /// <summary>
     /// Number of consecutive plaud-polling runs failing with an upstream 5xx after which an
     /// Error is logged (and then repeated every further N runs). 0 disables the escalation.
     /// </summary>

@@ -75,6 +75,8 @@ Source: Microsoft Graph (SharePoint/OneDrive drives), app-only token for scope
 Thumbnails shown in the gallery are not part of this sync: they are fetched live per request
 (`GET /drives/{driveId}/items/{itemId}/thumbnails/0/{medium|large}/content`, cached by the
 browser for a year under `?v=<ModifiedAt>`, so a replaced file gets a fresh thumbnail after the next index).
+Thumbnail calls are throttled-aware: at most 6 run concurrently process-wide and a Graph 429 is retried twice
+honouring `Retry-After` (capped at 5 s) before the API answers 503 (see `module-photobank.md`, Known quirks).
 
 ## Logic & formulas
 - Only items the delta reports are touched; an unchanged photo keeps its row and tags as they

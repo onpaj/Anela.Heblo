@@ -46,6 +46,13 @@ public class QueryReportDatasetHandler : IRequestHandler<QueryReportDatasetReque
         }
         catch (ReportQueryTimeoutException)
         {
+            // Field names only: filter values may contain personal data.
+            _logger.LogWarning(
+                "Reporting query timed out for dataset {Dataset} after {StatementTimeoutSeconds}s. FilterFields={FilterFields} Columns={Columns}",
+                dataset.Id,
+                NpgsqlReportingDataReader.DefaultStatementTimeout.TotalSeconds,
+                request.Filters?.Where(f => f is not null).Select(f => f.Column).Distinct().ToArray() ?? [],
+                request.Columns?.ToArray() ?? []);
             return new QueryReportDatasetResponse(ErrorCodes.ReportingQueryTimeout,
                 new Dictionary<string, string> { ["Dataset"] = dataset.Id });
         }

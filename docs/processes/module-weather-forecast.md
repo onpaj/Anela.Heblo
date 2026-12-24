@@ -35,7 +35,9 @@ No CRUD: the module has no user-editable data. The city list is configuration
 (`WeatherForecast:Cities` in `appsettings.json`).
 
 ## Data owned
-None in the database. One in-memory cache entry, `OpenMeteo_Forecast` (180 min).
+None in the database. Two in-memory cache entries: `OpenMeteo_Forecast` (fresh, lifetime
+`CacheDurationMinutes`, default 180) and `OpenMeteo_Forecast_LastKnownGood` (lifetime
+`StaleCacheDurationMinutes`, default 1440, never shorter than the fresh lifetime).
 
 ## External systems
 - **Open-Meteo** (`https://api.open-meteo.com/v1/forecast`), read-only, public API without a
@@ -49,8 +51,8 @@ None in the database. One in-memory cache entry, `OpenMeteo_Forecast` (180 min).
 
 ## Known quirks
 - Tile description says "5denní" (5-day) but 7 days are fetched and shown.
-- A failed Open-Meteo call is not cached, so an outage is retried on every refresh (5 s
-  timeout each).
+- A failed Open-Meteo call is not cached, but the last successful forecast is served for up to
+  24 h (`StaleCacheDurationMinutes`); the HTTP client retries and has a circuit breaker.
 - An empty `WeatherForecast:Cities` stops the app from starting (options validated on start).
 - The domain interface `IWeatherForecastClient` sits in `Domain/Features/Logistics/Weather`,
   not under a WeatherForecast namespace.

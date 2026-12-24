@@ -98,7 +98,51 @@ class LauncherTests(unittest.TestCase):
         for ok in ("all", "db", "fixtures"):
             self.assertEqual(self.launch(["--steps", ok])[0], 0)
         with self.assertRaises(SystemExit):
-            self.launch(["--steps", "verify"])
+            self.launch(["--steps", "nonsense"])
+
+    def test_verify_step_is_read_only_and_not_part_of_all(self):
+        verify_calls = []
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = run_local.main(["--steps", "verify", "--sslrootcert", "/ca.pem"], env=ENV, reader=lambda v, n: "x",
+                                refresh_main=lambda a: self.fail("copy must not run"),
+                                fixtures_main=lambda a: self.fail("fixtures must not run"),
+                                verify_main=lambda a: verify_calls.append(a) or 0)
+        self.assertEqual((rc, verify_calls), (0, [["--sslrootcert", "/ca.pem"]]))
+        self.assertIn("read-only", out.getvalue())
+
+    def test_verify_options_are_forwarded(self):
+        calls = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = run_local.main(["--steps", "verify", "--summary-file", "s.md", "--api-url", "https://x.test",
+                                 "--tolerance-percent", "1.5", "--tolerance-min-rows", "7"], env=ENV,
+                                verify_main=lambda a: calls.append(a) or 0)
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [["--summary-file", "s.md", "--api-url", "https://x.test",
+                                  "--tolerance-percent", "1.5", "--tolerance-min-rows", "7"]])
+
+    def test_verify_loads_shoptet_token_as_optional_secret(self):
+        env = dict(ENV)
+        env.pop("SHOPTET_TEST_API_TOKEN", None)
+        seen = []
+
+        def reader(vault, name):
+            seen.append(name)
+            if name == "SHOPTET-TEST-API-TOKEN":
+                raise refresh.RefreshError("missing")
+            return "x"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = run_local.main(["--steps", "verify", "--key-vault", "kv"], env=env, reader=reader,
+                                verify_main=lambda a: 0)
+        self.assertEqual(rc, 0)  # a missing optional secret does not fail the launcher
+        self.assertIn("SHOPTET-TEST-API-TOKEN", seen)
+
+    def test_verify_step_rejects_write(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = run_local.main(["--steps", "verify", "--write"], env=ENV, reader=lambda v, n: "x",
+                                verify_main=lambda a: self.fail("must not run"))
+        self.assertEqual(rc, 1)
 
     def test_db_step_does_not_run_fixtures(self):
         rc, calls, _ = self.launch(["--steps", "db", "--write"])

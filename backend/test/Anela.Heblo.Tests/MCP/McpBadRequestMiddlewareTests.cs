@@ -775,4 +775,58 @@ public class McpBadRequestMiddlewareTests
             It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
     }
+
+    // ── invalid JSON body (#4830) ─────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("{\"jsonrpc\":\"2.0\",\"method\":")]
+    public async Task PostInvalidJson_Returns400ParseError_LogsOnce5932_NoBodyOrExceptionDetails(string body)
+    {
+        var middleware = CreateMiddleware(_ =>
+            throw new System.Text.Json.JsonException("secret-detail " + body));
+        var context = CreateContext("POST", "/mcp", acceptHeader: "application/json");
+        context.Response.Body = new MemoryStream();
+
+        await middleware.InvokeAsync(context);
+
+        context.Response.StatusCode.Should().Be(400);
+        context.Response.Body.Position = 0;
+        var text = await new StreamReader(context.Response.Body).ReadToEndAsync();
+        text.Should().Contain("-32700").And.NotContain("secret-detail");
+
+        _loggerMock.Verify(
+            x => x.Log(LogLevel.Warning, It.Is<EventId>(e => e.Id == 5932), It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+        _loggerMock.Verify(
+            x => x.Log(It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task PostInvalidJson_ResponseAlreadyStarted_Rethrows()
+    {
+        var middleware = CreateMiddleware(_ => throw new System.Text.Json.JsonException("x"));
+        var context = CreateContext("POST", "/mcp", acceptHeader: "application/json");
+        context.Features.Set<Microsoft.AspNetCore.Http.Features.IHttpResponseFeature>(new StartedResponseFeature());
+
+        await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => middleware.InvokeAsync(context));
+    }
+
+    [Fact]
+    public async Task NonMcpPath_JsonException_StillThrows()
+    {
+        var middleware = CreateMiddleware(_ => throw new System.Text.Json.JsonException("x"));
+        var context = CreateContext("POST", "/api/other");
+
+        await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => middleware.InvokeAsync(context));
+    }
+
+    private sealed class StartedResponseFeature : Microsoft.AspNetCore.Http.Features.HttpResponseFeature
+    {
+        public override bool HasStarted => true;
+    }
 }

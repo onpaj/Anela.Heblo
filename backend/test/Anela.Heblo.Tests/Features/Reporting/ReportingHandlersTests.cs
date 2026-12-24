@@ -186,6 +186,35 @@ public class ReportingHandlersTests
     }
 
     [Fact]
+    public async Task Query_timeout_logs_warning_with_dataset_and_field_names_but_no_filter_values()
+    {
+        Grant(Feature.Reporting_Eshop);
+        _reader.Setup(r => r.QueryAsync(It.IsAny<ReportSqlCommand>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ReportQueryTimeoutException(new Exception("57014")));
+        var logger = new Mock<Microsoft.Extensions.Logging.ILogger<QueryReportDatasetHandler>>();
+        logger.Setup(l => l.IsEnabled(It.IsAny<Microsoft.Extensions.Logging.LogLevel>())).Returns(true);
+
+        var result = await new QueryReportDatasetHandler(_user.Object, _reader.Object, logger.Object)
+            .Handle(new QueryReportDatasetRequest
+            {
+                Dataset = "shoptet.orders_monthly",
+                Columns = ["order_month", "orders"],
+                Filters = [new ReportFilterDto { Column = "channel", Op = "eq", Value = "SECRET-VALUE" }],
+            }, default);
+
+        result.ErrorCode.Should().Be(ErrorCodes.ReportingQueryTimeout);
+        result.Params!["Dataset"].Should().Be("shoptet.orders_monthly");
+        var warning = logger.Invocations.Single(i => i.Method.Name == "Log"
+            && (Microsoft.Extensions.Logging.LogLevel)i.Arguments[0] == Microsoft.Extensions.Logging.LogLevel.Warning);
+        var state = ((IEnumerable<KeyValuePair<string, object?>>)warning.Arguments[2]).ToDictionary(k => k.Key, k => k.Value);
+        state["Dataset"].Should().Be("shoptet.orders_monthly");
+        ((string[])state["FilterFields"]!).Should().Equal("channel");
+        ((string[])state["Columns"]!).Should().Equal("order_month", "orders");
+        state["StatementTimeoutSeconds"].Should().Be(10d);
+        warning.Arguments[2].ToString().Should().NotContain("SECRET-VALUE");
+    }
+
+    [Fact]
     public async Task Query_unknown_dataset_is_not_found_even_without_permissions()
     {
         var result = await new QueryReportDatasetHandler(_user.Object, _reader.Object, NullLogger<QueryReportDatasetHandler>.Instance)

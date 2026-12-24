@@ -114,16 +114,17 @@ public static class ServiceCollectionExtensions
                 failureStatus: HealthStatus.Degraded,
                 tags: new[] { "homeassistant" });
 
-        // Add database health check via the shared NpgsqlDataSource so the probe
-        // reuses the application connection pool instead of opening a fresh connection
-        // on every health-check probe (which caused TaskCanceledException spikes).
+        // Database health check via the shared NpgsqlDataSource (reuses the application pool).
+        // DatabaseHealthCheck has its own bounded timeout and one retry, decoupled from the probe's
+        // request cancellation token, so aborted probes don't produce TaskCanceledException telemetry (#4717).
         var dbConnectionString = configuration.GetConnectionString(InfrastructureConstants.DEFAULT_CONNECTION);
         if (!string.IsNullOrEmpty(dbConnectionString))
         {
-            healthChecksBuilder.AddNpgSql(
-                sp => sp.GetRequiredService<NpgsqlDataSource>(),
-                name: InfrastructureConstants.DATABASE_HEALTH_CHECK,
-                tags: new[] { InfrastructureConstants.DB_TAG, InfrastructureConstants.POSTGRESQL_TAG });
+            healthChecksBuilder.Add(new HealthCheckRegistration(
+                InfrastructureConstants.DATABASE_HEALTH_CHECK,
+                sp => new Anela.Heblo.API.HealthChecks.Database.DatabaseHealthCheck(sp.GetRequiredService<NpgsqlDataSource>()),
+                failureStatus: HealthStatus.Unhealthy,
+                tags: new[] { InfrastructureConstants.DB_TAG, InfrastructureConstants.POSTGRESQL_TAG }));
         }
 
         return services;

@@ -79,6 +79,24 @@ public sealed class GetThumbnailHandlerTests
     }
 
     [Fact]
+    public async Task Handle_ReturnsThrottledWithRetryAfterRoundedUpToOneSecond_WhenRetryAfterIsSubSecond()
+    {
+        // Arrange
+        var locator = new PhotoLocator("driveId", "fileId", DateTime.UtcNow);
+        SetupLocator(locator);
+        _graphServiceMock
+            .Setup(g => g.GetThumbnailAsync(locator.DriveId, locator.SharePointFileId, ThumbnailSize.Medium, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GetThumbnailResult.Throttled(TimeSpan.FromMilliseconds(200)));
+
+        // Act
+        var response = await CreateHandler().Handle(Request(), CancellationToken.None);
+
+        // Assert
+        response.ErrorCode.Should().Be(ErrorCodes.PhotobankThumbnailThrottled);
+        response.RetryAfterSeconds.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Handle_ReturnsThrottledWithoutRetryAfter_WhenRetryAfterNull()
     {
         // Arrange
