@@ -94,9 +94,10 @@ jobs:
         run: |
           IMAGE="${{ env.REGISTRY }}/${DOCKER_USERNAME}/${{ env.IMAGE_NAME }}:${VERSION}"
           echo "$DOCKER_PASSWORD" | docker login "${{ env.REGISTRY }}" -u "$DOCKER_USERNAME" --password-stdin
-          if ! docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
-            echo "::error::Image tag '${VERSION}' was not found on Docker Hub. Nothing was deployed."
-            echo "::error::The 'Build & Push Docker Image' job in ci-feature-branch.yml did not publish it for this commit (CI never ran on this head SHA, failed, or was skipped). Push a commit or re-run CI, wait for the job to be green, then deploy again."
+          if ! OUT=$(timeout 60 docker manifest inspect "$IMAGE" 2>&1); then
+            echo "$OUT"
+            echo "::error::Could not inspect image tag '${VERSION}' on Docker Hub (output above). Nothing was deployed."
+            echo "::error::If the output says the manifest is unknown, the 'Build & Push Docker Image' job in ci-feature-branch.yml did not publish it for this commit (CI never ran on this head SHA, failed, or was skipped). Push a commit or re-run CI, wait for the job to be green, then deploy again."
             exit 1
           fi
           echo "✅ Image exists: ${IMAGE}"
