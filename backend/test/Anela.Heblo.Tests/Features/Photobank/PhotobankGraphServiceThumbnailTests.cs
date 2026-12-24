@@ -385,4 +385,36 @@ public sealed class PhotobankGraphServiceThumbnailTests
         max.Should().BeGreaterThan(1);
         max.Should().BeLessThanOrEqualTo(PhotobankGraphService.MaxConcurrentThumbnailRequests);
     }
+
+    [Fact]
+    public async Task GetThumbnailAsync_ReleasesPermitWhileWaitingToRetry()
+    {
+        var limit = PhotobankGraphService.MaxConcurrentThumbnailRequests;
+        // The first `limit` calls are throttled, every later call succeeds.
+        var handler = SequenceHandler(n => n <= limit ? Throttle("1") : Ok(), out var calls);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task BlockingDelay(TimeSpan _, CancellationToken __) => release.Task;
+
+        var waiting = Enumerable.Range(0, limit)
+            .Select(_ => CreateService(handler, new Mock<ITokenAcquisition>(), delay: BlockingDelay)
+                .GetThumbnailAsync(DriveId, FileId, ThumbnailSize.Medium))
+            .ToArray();
+
+        // Wait until every throttled request has been answered and is sitting in its retry delay.
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (calls() < limit && DateTime.UtcNow < deadline)
+            await Task.Delay(10);
+        calls().Should().Be(limit);
+
+        // A request from another scoped instance must still get through while the others wait.
+        var other = CreateService(handler, new Mock<ITokenAcquisition>())
+            .GetThumbnailAsync(DriveId, FileId, ThumbnailSize.Medium);
+        var finished = await Task.WhenAny(other, Task.Delay(TimeSpan.FromSeconds(5)));
+        finished.Should().BeSameAs(other, "the permit must be released while a throttled request waits to retry");
+        (await other).Should().BeOfType<GetThumbnailResult.Success>();
+
+        release.SetResult();
+        var results = await Task.WhenAll(waiting);
+        results.Should().AllBeOfType<GetThumbnailResult.Success>();
+    }
 }
