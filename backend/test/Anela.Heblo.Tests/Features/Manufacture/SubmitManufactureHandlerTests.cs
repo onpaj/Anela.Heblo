@@ -529,4 +529,81 @@ public class SubmitManufactureHandlerTests
             r => r.UpdateOrderAsync(order, It.IsAny<CancellationToken>()),
             Times.Once);
     }
+
+    [Fact]
+    public async Task PersistDocCodes_WhenOnlyDirectSemiProductOutputCodeSet_StampsDiscardResidueAndLeavesExistingDocsUntouched()
+    {
+        // Arrange — order already carries Doc* values; response has only the direct-output code.
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
+        var expectedNow = fakeTime.GetUtcNow().DateTime;
+        var earlier = new DateTime(2025, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+
+        var handlerWithFakeTime = new SubmitManufactureHandler(
+            _clientMock.Object,
+            _repositoryMock.Object,
+            _transformerMock.Object,
+            _resilienceServiceMock.Object,
+            fakeTime,
+            _loggerMock.Object,
+            Options.Create(new ManufactureErpOptions()));
+
+        var request = BuildRequest();
+        request.ManufactureOrderId = 30;
+
+        var order = new ManufactureOrder
+        {
+            Id = 30,
+            OrderNumber = "MO-030",
+            StateChangedByUser = "test",
+            DocMaterialIssueForSemiProduct = "OLD-MAT",
+            DocMaterialIssueForSemiProductDate = earlier,
+            DocSemiProductReceipt = "OLD-POL",
+            DocSemiProductReceiptDate = earlier,
+            DocSemiProductIssueForProduct = "OLD-POLV",
+            DocSemiProductIssueForProductDate = earlier,
+            DocMaterialIssueForProduct = "OLD-MATV",
+            DocMaterialIssueForProductDate = earlier,
+            DocProductReceipt = "OLD-PRIJEM",
+            DocProductReceiptDate = earlier,
+        };
+
+        _clientMock
+            .Setup(c => c.SubmitManufactureAsync(It.IsAny<SubmitManufactureClientRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubmitManufactureClientResponse
+            {
+                ManufactureId = "MAN-DIRECT-ONLY",
+                DirectSemiProductOutputDocCode = "V-DIRECT-ONLY",
+            });
+
+        _repositoryMock
+            .Setup(r => r.GetOrderByIdAsync(30, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+
+        _repositoryMock
+            .Setup(r => r.UpdateOrderAsync(It.IsAny<ManufactureOrder>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+
+        // Act
+        var result = await handlerWithFakeTime.Handle(request, CancellationToken.None);
+
+        // Assert
+        result.Success.Should().BeTrue();
+        order.ErpDiscardResidueDocumentNumber.Should().Be("V-DIRECT-ONLY");
+        order.ErpDiscardResidueDocumentNumberDate.Should().Be(expectedNow);
+
+        order.DocMaterialIssueForSemiProduct.Should().Be("OLD-MAT");
+        order.DocMaterialIssueForSemiProductDate.Should().Be(earlier);
+        order.DocSemiProductReceipt.Should().Be("OLD-POL");
+        order.DocSemiProductReceiptDate.Should().Be(earlier);
+        order.DocSemiProductIssueForProduct.Should().Be("OLD-POLV");
+        order.DocSemiProductIssueForProductDate.Should().Be(earlier);
+        order.DocMaterialIssueForProduct.Should().Be("OLD-MATV");
+        order.DocMaterialIssueForProductDate.Should().Be(earlier);
+        order.DocProductReceipt.Should().Be("OLD-PRIJEM");
+        order.DocProductReceiptDate.Should().Be(earlier);
+
+        _repositoryMock.Verify(
+            r => r.UpdateOrderAsync(order, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
 }

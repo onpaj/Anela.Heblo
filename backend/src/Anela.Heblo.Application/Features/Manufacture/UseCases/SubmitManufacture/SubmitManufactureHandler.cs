@@ -122,35 +122,13 @@ public class SubmitManufactureHandler : IRequestHandler<SubmitManufactureRequest
 
         var now = _timeProvider.GetUtcNow().DateTime;
 
-        if (clientResponse.MaterialIssueForSemiProductDocCode != null)
-        {
-            order.DocMaterialIssueForSemiProduct = clientResponse.MaterialIssueForSemiProductDocCode;
-            order.DocMaterialIssueForSemiProductDate = now;
-        }
-
-        if (clientResponse.SemiProductReceiptDocCode != null)
-        {
-            order.DocSemiProductReceipt = clientResponse.SemiProductReceiptDocCode;
-            order.DocSemiProductReceiptDate = now;
-        }
-
-        if (clientResponse.SemiProductIssueForProductDocCode != null)
-        {
-            order.DocSemiProductIssueForProduct = clientResponse.SemiProductIssueForProductDocCode;
-            order.DocSemiProductIssueForProductDate = now;
-        }
-
-        if (clientResponse.MaterialIssueForProductDocCode != null)
-        {
-            order.DocMaterialIssueForProduct = clientResponse.MaterialIssueForProductDocCode;
-            order.DocMaterialIssueForProductDate = now;
-        }
-
-        if (clientResponse.ProductReceiptDocCode != null)
-        {
-            order.DocProductReceipt = clientResponse.ProductReceiptDocCode;
-            order.DocProductReceiptDate = now;
-        }
+        order.ApplyErpDocuments(
+            stampedAtUtc: now,
+            docMaterialIssueForSemiProduct: clientResponse.MaterialIssueForSemiProductDocCode,
+            docSemiProductReceipt: clientResponse.SemiProductReceiptDocCode,
+            docSemiProductIssueForProduct: clientResponse.SemiProductIssueForProductDocCode,
+            docMaterialIssueForProduct: clientResponse.MaterialIssueForProductDocCode,
+            docProductReceipt: clientResponse.ProductReceiptDocCode);
 
         if (clientResponse.DirectSemiProductOutputDocCode != null)
         {
