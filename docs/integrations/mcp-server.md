@@ -119,7 +119,7 @@ public class CatalogTools
 | Staging | `https://heblo.stg.anela.cz/mcp` |
 | Local | `https://localhost:5001/mcp` |
 
-Transport: SSE (Server-Sent Events)  
+Transport: stateless streamable HTTP (POST only, no `Mcp-Session-Id`; the `GET /mcp` SSE stream is not available). See [Stateless HTTP transport](#stateless-http-transport-decision-4591).  
 SDK: [modelcontextprotocol/csharp-sdk](https://github.com/modelcontextprotocol/csharp-sdk)
 
 ## Client Setup
@@ -131,7 +131,7 @@ Add to `claude_desktop_config.json` (or equivalent MCP client config):
   "mcpServers": {
     "anela-heblo": {
       "url": "https://heblo.anela.cz/mcp",
-      "transport": "sse",
+      "transport": "http",
       "authentication": {
         "type": "bearer",
         "token": "YOUR_ENTRA_ID_TOKEN"
@@ -168,9 +168,10 @@ For local development use `https://localhost:5001/mcp`.
 | `McpSessionIdPresent` | bool | `false` if header absent or empty |
 | `McpSessionIdPrefix` | string | First 8 chars of `Mcp-Session-Id`, or `"(missing)"` |
 | `RemoteIp` | string | `Connection.RemoteIpAddress`, or `"(unknown)"`. May be the Azure Front Door IP until `ForwardedHeaders` middleware is wired — tracked separately. |
+| `JsonRpcMethod` | string | JSON-RPC `method` of the rejected request (name only, cut at 100 characters), or `"(unknown)"` when it cannot be read. Emitted on GET and POST bad-request events. |
 | `ElapsedMs` | double | Request duration |
 
-**Not logged** (PII / secret hygiene): request body content, full `Mcp-Session-Id`, `Authorization`, `Cookie`, `X-Api-Key`.
+**Not logged** (PII / secret hygiene): request body content (except the JSON-RPC method name; the body is read up to 64 KB), full `Mcp-Session-Id`, `Authorization`, `Cookie`, `X-Api-Key`.
 
 **Canonical Kusto query**
 
@@ -225,6 +226,30 @@ traces
 | where customDimensions.EventId in ("5932", "5933")
 | summarize count() by tostring(customDimensions.UserAgent), tostring(customDimensions.McpSessionIdPresent)
 ```
+
+## Stateless HTTP transport (decision, #4591)
+
+`McpModule` configures `.WithHttpTransport(o => o.Stateless = true)`.
+
+**Why:** in the default stateful mode the SDK rejects every non-`initialize` POST that has no
+`Mcp-Session-Id` with 400. ~49 % of `POST /mcp` were such requests (clients like the Claude
+agent SDK do not keep a session between calls). In stateless mode every POST is self-contained.
+
+**Trade-offs:**
+- No server-to-client features: sampling, elicitation, unsolicited notifications and the
+  `GET /mcp` SSE stream are unavailable. None of the current MCP tool classes use them (verified
+  when the decision was made); a tool needing them requires revisiting this decision.
+- No `Mcp-Session-Id` is issued, and `DELETE /mcp` session termination is not applicable.
+- Rate limiting is unaffected: the `mcp-agent` policy on `MapMcp` is an ASP.NET Core middleware
+  partitioned by the authenticated principal (service-principal object id), not by MCP session.
+  In stateless mode each POST is one request and counts as one permit (stateful mode counted the
+  same way per HTTP request), so the per-principal limit (`Ads:AgentRateLimitPerMinute`) still applies.
+  Clients that now succeed instead of failing with 400 will count toward the limit.
+
+**Diagnostics:** the bad-request log (EventId 5932) now includes `JsonRpcMethod` (method name only,
+never params/arguments; `(unknown)` if the body is missing or unparsable).
+
+Test: `McpStatelessTransportTests` (session-less POST returns 200).
 
 ## Tests
 

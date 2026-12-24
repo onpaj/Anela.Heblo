@@ -13,7 +13,9 @@ public static class McpModule
     public static IServiceCollection AddMcpServices(this IServiceCollection services)
     {
         services.AddMcpServer()
-            .WithHttpTransport()
+            // Stateless: every POST is self-contained, no Mcp-Session-Id required (#4591).
+            // Clients such as Claude agent SDK send non-initialize POSTs without a session id.
+            .WithHttpTransport(o => o.Stateless = true)
             .WithTools<CatalogMcpTools>()
             .WithTools<ManufactureOrderMcpTools>()
             .WithTools<ManufactureBatchMcpTools>()
