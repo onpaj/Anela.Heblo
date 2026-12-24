@@ -74,7 +74,10 @@ On demand, no schedule:
    reply is embedded with no tags (tags can be lost, the answer never is). Smartsupp, Article
    and Leaflet use plain-text prompts, so their tags are always empty.
 2. **Embed** the expanded text with OpenAI `text-embedding-3-large`, 1536 dims. A transient
-   error returns an empty result (→ "nothing found" answer), not an error.
+   network/timeout error returns an empty result (→ "nothing found" answer), not an error. An
+   OpenAI `ClientResultException` with status 429 (e.g. `insufficient_quota`) or 5xx returns
+   `Success = false` with `KnowledgeBaseAiUnavailable` (2004); `Ask` passes it on without
+   calling the chat model. No retry is added.
 3. **Vector search** (`KnowledgeBaseRepository.SearchSimilarAsync`, raw SQL, 120 s timeout):
    top `topK` rows of `public."KnowledgeBaseChunks"` joined to `KnowledgeBaseDocuments`, ordered
    by cosine distance `"Embedding" <=> @embedding`; `Score = 1 − distance`. All chunks are
@@ -157,7 +160,8 @@ On demand, no schedule:
 - Tag stats: count of rows per tag for each kind (Problem, Product, RecommendedProduct) in the
   Prague-day range, grouped in memory over the three projected arrays.
 - Errors: Claude network/timeout/cancel/disposed → `Success = false`,
-  `KnowledgeBaseAiUnavailable` (503); such answers are not logged.
+  `KnowledgeBaseAiUnavailable` (503); such answers are not logged. The same code (2004) is
+  returned when OpenAI (embedding or chat) answers 429 or 5xx.
 
 ## Configuration
 | Key | Repo default | Meaning |
