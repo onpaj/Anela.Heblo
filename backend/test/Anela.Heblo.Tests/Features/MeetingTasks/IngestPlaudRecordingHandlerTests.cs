@@ -1,8 +1,10 @@
+using Anela.Heblo.Application.Features.MeetingTasks;
 using Anela.Heblo.Application.Features.MeetingTasks.Services;
 using Anela.Heblo.Application.Features.MeetingTasks.UseCases.IngestPlaudRecording;
 using Anela.Heblo.Domain.Features.MeetingTasks;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Moq;
 
 
@@ -16,6 +18,7 @@ public sealed class IngestPlaudRecordingHandlerTests
     private readonly Mock<IMeetingUserDirectory> _mockDirectory;
     private readonly Mock<ILogger<IngestPlaudRecordingHandler>> _mockLogger;
     private readonly IngestPlaudRecordingHandler _handler;
+    private readonly IOptions<MeetingTasksOptions> _options = Options.Create(new MeetingTasksOptions());
 
     public IngestPlaudRecordingHandlerTests()
     {
@@ -30,6 +33,7 @@ public sealed class IngestPlaudRecordingHandlerTests
             _mockPlaudClient.Object,
             _mockExtractor.Object,
             _mockDirectory.Object,
+            _options,
             _mockLogger.Object);
     }
 
@@ -57,8 +61,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+            .Setup(r => r.GetByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MeetingTranscript?)null);
 
         _mockPlaudClient
             .Setup(c => c.GetFileDetailAsync(recordingId, It.IsAny<CancellationToken>()))
@@ -122,8 +126,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         var known = new List<MeetingTranscript>();
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => known.Any(t => t.PlaudRecordingId == recordingId));
+            .Setup(r => r.GetByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => known.FirstOrDefault(t => t.PlaudRecordingId == recordingId));
         _mockRepository
             .Setup(r => r.AddAsync(It.IsAny<MeetingTranscript>(), It.IsAny<CancellationToken>()))
             .Callback<MeetingTranscript, CancellationToken>((t, _) => known.Add(t))
@@ -169,8 +173,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
+            .Setup(r => r.GetByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MeetingTranscript { Status = MeetingTranscriptStatus.PendingReview });
 
         // Act
         var response = await _handler.Handle(request, CancellationToken.None);
@@ -209,8 +213,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+            .Setup(r => r.GetByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MeetingTranscript?)null);
 
         _mockPlaudClient
             .Setup(c => c.GetFileDetailAsync(recordingId, It.IsAny<CancellationToken>()))
@@ -261,8 +265,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+            .Setup(r => r.GetByPlaudIdAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MeetingTranscript?)null);
         _mockPlaudClient
             .Setup(c => c.GetFileDetailAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlaudFileDetail { TranscriptAvailable = true, SummaryAvailable = true, AudioAvailable = true });
@@ -311,8 +315,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+            .Setup(r => r.GetByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MeetingTranscript?)null);
 
         _mockPlaudClient
             .Setup(c => c.GetFileDetailAsync(recordingId, It.IsAny<CancellationToken>()))
@@ -346,8 +350,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+            .Setup(r => r.GetByPlaudIdAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MeetingTranscript?)null);
         _mockPlaudClient
             .Setup(c => c.GetFileDetailAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlaudFileDetail { TranscriptAvailable = true, SummaryAvailable = true, AudioAvailable = true });
@@ -390,8 +394,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+            .Setup(r => r.GetByPlaudIdAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MeetingTranscript?)null);
         _mockPlaudClient
             .Setup(c => c.GetFileDetailAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlaudFileDetail { TranscriptAvailable = true, SummaryAvailable = true, AudioAvailable = true });
@@ -434,8 +438,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+            .Setup(r => r.GetByPlaudIdAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MeetingTranscript?)null);
         _mockPlaudClient
             .Setup(c => c.GetFileDetailAsync(request.PlaudRecordingId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlaudFileDetail { TranscriptAvailable = true, SummaryAvailable = true, AudioAvailable = true });
@@ -484,8 +488,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+            .Setup(r => r.GetByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MeetingTranscript?)null);
 
         _mockRepository
             .Setup(r => r.IsPlaudRecordingDeletedAsync(recordingId, It.IsAny<CancellationToken>()))
@@ -514,9 +518,13 @@ public sealed class IngestPlaudRecordingHandlerTests
         response.Success.Should().BeFalse();
         response.Skipped.Should().BeFalse();
 
+        // A failure marker (stub transcript) is persisted instead of a normal transcript
         _mockRepository.Verify(
-            r => r.AddAsync(It.IsAny<MeetingTranscript>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+            r => r.AddAsync(
+                It.Is<MeetingTranscript>(t => t.Status == MeetingTranscriptStatus.ExtractionFailed
+                    && t.ExtractionFailureCount == 1 && t.Tasks.Count == 0),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -532,8 +540,8 @@ public sealed class IngestPlaudRecordingHandlerTests
         };
 
         _mockRepository
-            .Setup(r => r.ExistsByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+            .Setup(r => r.GetByPlaudIdAsync(recordingId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MeetingTranscript?)null);
         _mockRepository
             .Setup(r => r.IsPlaudRecordingDeletedAsync(recordingId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);

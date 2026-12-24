@@ -1,10 +1,12 @@
 using Anela.Heblo.Application.Features.Configuration;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Anela.Heblo.API.Controllers;
 
 [ApiController]
+[AllowAnonymous]
 [Route("api/[controller]")]
 public class ConfigurationController : ControllerBase
 {

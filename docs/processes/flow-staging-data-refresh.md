@@ -6,7 +6,7 @@ summary: Monthly (and on-demand) refresh of the Heblo staging environment — an
 owns:
   - scripts/staging-refresh/**
   - .github/workflows/staging-data-refresh.yml
-verified_at: "443b46541"
+verified_at: "9d6b5ea32"
 related: []
 ---
 

@@ -11,6 +11,7 @@ namespace Anela.Heblo.Adapters.OpenMeteo;
 public class OpenMeteoWeatherForecastClient : IWeatherForecastClient
 {
     public const string CacheKey = "OpenMeteo_Forecast";
+    public const string LastKnownGoodCacheKey = "OpenMeteo_Forecast_LastKnownGood";
 
     private readonly HttpClient _httpClient;
     private readonly WeatherForecastOptions _options;
@@ -36,6 +37,23 @@ public class OpenMeteoWeatherForecastClient : IWeatherForecastClient
         if (_cache.TryGetValue(CacheKey, out IReadOnlyList<CityForecast>? cached) && cached is not null)
             return cached;
 
+        try
+        {
+            return await FetchAndCacheAsync(cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested
+                                   && _cache.TryGetValue(LastKnownGoodCacheKey, out IReadOnlyList<CityForecast>? stale)
+                                   && stale is not null)
+        {
+            _logger.LogWarning(ex,
+                "Open-Meteo is unavailable; serving last-known-good weather forecast ({CityCount} cities)",
+                stale.Count);
+            return stale;
+        }
+    }
+
+    private async Task<IReadOnlyList<CityForecast>> FetchAndCacheAsync(CancellationToken cancellationToken)
+    {
         var lats = string.Join(",", _options.Cities.Select(c => c.Latitude.ToString(CultureInfo.InvariantCulture)));
         var lons = string.Join(",", _options.Cities.Select(c => c.Longitude.ToString(CultureInfo.InvariantCulture)));
         var url = $"/v1/forecast?latitude={lats}&longitude={lons}&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=7&timezone=Europe%2FPrague";
@@ -79,6 +97,8 @@ public class OpenMeteoWeatherForecastClient : IWeatherForecastClient
 
         _cache.Set(CacheKey, (IReadOnlyList<CityForecast>)forecasts,
             TimeSpan.FromMinutes(_options.CacheDurationMinutes));
+        _cache.Set(LastKnownGoodCacheKey, (IReadOnlyList<CityForecast>)forecasts,
+            TimeSpan.FromMinutes(Math.Max(_options.StaleCacheDurationMinutes, _options.CacheDurationMinutes)));
 
         return forecasts;
     }

@@ -201,4 +201,87 @@ public class OpenMeteoWeatherForecastClientTests
             .Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*inconsistent lengths*");
     }
+
+    private static Mock<HttpMessageHandler> SetupFailingHandler(HttpStatusCode status = HttpStatusCode.ServiceUnavailable)
+    {
+        var mock = new Mock<HttpMessageHandler>();
+        mock.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() => new HttpResponseMessage { StatusCode = status });
+        return mock;
+    }
+
+    [Fact]
+    public async Task GetForecastAsync_FreshExpiredAndUpstreamFails_ReturnsLastKnownGood()
+    {
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var okClient = CreateClient(SetupOkHandler(TwoCityThreeDayJson), cache: cache);
+        var original = await okClient.GetForecastAsync(CancellationToken.None);
+
+        // Simulate expiry of the fresh entry only; the last-known-good entry survives.
+        cache.Remove(OpenMeteoWeatherForecastClient.CacheKey);
+        var failingClient = CreateClient(SetupFailingHandler(), cache: cache);
+
+        var result = await failingClient.GetForecastAsync(CancellationToken.None);
+
+        result.Should().BeSameAs(original);
+    }
+
+    [Fact]
+    public async Task GetForecastAsync_UpstreamTimeout_ReturnsLastKnownGood()
+    {
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var original = await CreateClient(SetupOkHandler(TwoCityThreeDayJson), cache: cache)
+            .GetForecastAsync(CancellationToken.None);
+        cache.Remove(OpenMeteoWeatherForecastClient.CacheKey);
+
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ThrowsAsync(new TaskCanceledException("timeout"));
+
+        var result = await CreateClient(handler, cache: cache).GetForecastAsync(CancellationToken.None);
+
+        result.Should().BeSameAs(original);
+    }
+
+    [Fact]
+    public async Task GetForecastAsync_FreshCacheValid_DoesNotCallUpstreamAndReturnsFresh()
+    {
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var okHandler = SetupOkHandler(TwoCityThreeDayJson);
+        var client = CreateClient(okHandler, cache: cache);
+        var first = await client.GetForecastAsync(CancellationToken.None);
+
+        var second = await client.GetForecastAsync(CancellationToken.None);
+
+        second.Should().BeSameAs(first);
+        okHandler.Protected().Verify("SendAsync", Times.Once(),
+            ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetForecastAsync_NoLastKnownGoodAndUpstreamFails_Throws()
+    {
+        var client = CreateClient(SetupFailingHandler());
+
+        await client.Invoking(c => c.GetForecastAsync(CancellationToken.None))
+            .Should().ThrowAsync<HttpRequestException>();
+    }
+
+    [Fact]
+    public async Task GetForecastAsync_SuccessfulFetch_StoresLastKnownGoodEntry()
+    {
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        await CreateClient(SetupOkHandler(TwoCityThreeDayJson), cache: cache)
+            .GetForecastAsync(CancellationToken.None);
+
+        cache.TryGetValue(OpenMeteoWeatherForecastClient.LastKnownGoodCacheKey, out _).Should().BeTrue();
+    }
 }

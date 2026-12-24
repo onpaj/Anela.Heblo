@@ -2,6 +2,7 @@ using Anela.Heblo.Application.Features.MeetingTasks.Services;
 using Anela.Heblo.Domain.Features.MeetingTasks;
 using MediatR;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Anela.Heblo.Application.Features.MeetingTasks.UseCases.IngestPlaudRecording;
 
@@ -11,6 +12,7 @@ public sealed class IngestPlaudRecordingHandler : IRequestHandler<IngestPlaudRec
     private readonly IPlaudClient _plaudClient;
     private readonly IMeetingTaskExtractor _extractor;
     private readonly IMeetingUserDirectory _userDirectory;
+    private readonly IOptions<MeetingTasksOptions> _options;
     private readonly ILogger<IngestPlaudRecordingHandler> _logger;
 
     public IngestPlaudRecordingHandler(
@@ -18,12 +20,14 @@ public sealed class IngestPlaudRecordingHandler : IRequestHandler<IngestPlaudRec
         IPlaudClient plaudClient,
         IMeetingTaskExtractor extractor,
         IMeetingUserDirectory userDirectory,
+        IOptions<MeetingTasksOptions> options,
         ILogger<IngestPlaudRecordingHandler> logger)
     {
         _repository = repository;
         _plaudClient = plaudClient;
         _extractor = extractor;
         _userDirectory = userDirectory;
+        _options = options;
         _logger = logger;
     }
 
@@ -32,9 +36,13 @@ public sealed class IngestPlaudRecordingHandler : IRequestHandler<IngestPlaudRec
         CancellationToken cancellationToken)
     {
         // Check if recording already exists (idempotency)
-        var exists = await _repository.ExistsByPlaudIdAsync(request.PlaudRecordingId, cancellationToken);
-        if (exists)
+        var existing = await _repository.GetByPlaudIdAsync(request.PlaudRecordingId, cancellationToken);
+        var maxAttempts = Math.Max(1, _options.Value.MaxExtractionAttempts);
+        if (existing is not null
+            && (existing.Status != MeetingTranscriptStatus.ExtractionFailed
+                || existing.ExtractionFailureCount >= maxAttempts))
         {
+            // Includes ExtractionFailed markers at/above the cap: skipped cheaply, no Plaud/Claude calls.
             _logger.LogDebug("Recording {RecordingId} already ingested, skipping", request.PlaudRecordingId);
             return new IngestPlaudRecordingResponse { Skipped = true };
         }
@@ -72,6 +80,9 @@ public sealed class IngestPlaudRecordingHandler : IRequestHandler<IngestPlaudRec
                 "Failed to extract tasks for recording {RecordingId} after {AttemptCount} attempts",
                 request.PlaudRecordingId,
                 ex.AttemptCount);
+
+            await RecordExtractionFailureAsync(
+                existing, request, summaryResult.MarkdownContent, transcript, maxAttempts, cancellationToken);
             return new IngestPlaudRecordingResponse { Success = false };
         }
 
@@ -79,6 +90,23 @@ public sealed class IngestPlaudRecordingHandler : IRequestHandler<IngestPlaudRec
         var subject = !string.IsNullOrWhiteSpace(request.Name)
             ? request.Name
             : summaryResult.Headline;
+
+        if (existing is not null)
+        {
+            // Automatic retry of a failure marker (MaxExtractionAttempts > 1) succeeded: fill the marker in.
+            existing.Subject = subject;
+            existing.Summary = summaryResult.MarkdownContent;
+            existing.RawTranscript = transcript;
+            existing.Status = MeetingTranscriptStatus.PendingReview;
+            existing.ExtractionFailureCount = 0;
+            existing.Participants = extraction.Participants;
+            existing.Tasks = extraction.Tasks.Select(t => NewProposedTask(existing.Id, t)).ToList();
+            await _repository.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation(
+                "Ingested recording {RecordingId} on retry with {TaskCount} tasks",
+                request.PlaudRecordingId, existing.Tasks.Count);
+            return new IngestPlaudRecordingResponse { Success = true, TranscriptId = existing.Id };
+        }
 
         // Create MeetingTranscript entity
         var transcriptId = Guid.NewGuid();
@@ -93,20 +121,7 @@ public sealed class IngestPlaudRecordingHandler : IRequestHandler<IngestPlaudRec
             Status = MeetingTranscriptStatus.PendingReview,
             ReceivedAt = DateTime.UtcNow,
             Participants = extraction.Participants,
-            Tasks = extraction.Tasks
-                .Select(t => new ProposedTask
-                {
-                    Id = Guid.NewGuid(),
-                    MeetingTranscriptId = transcriptId,
-                    Title = t.Title,
-                    Description = t.Description,
-                    Assignee = t.Assignee,
-                    AssigneeEmail = ResolveAssigneeEmail(t),
-                    DueDate = t.DueDate,
-                    Status = ProposedTaskStatus.Pending,
-                    IsManuallyAdded = false
-                })
-                .ToList()
+            Tasks = extraction.Tasks.Select(t => NewProposedTask(transcriptId, t)).ToList()
         };
 
         // Persist the entity
@@ -121,6 +136,57 @@ public sealed class IngestPlaudRecordingHandler : IRequestHandler<IngestPlaudRec
             entity.Tasks.Count);
 
         return new IngestPlaudRecordingResponse { Success = true, TranscriptId = entity.Id };
+    }
+
+    private ProposedTask NewProposedTask(Guid transcriptId, ExtractedTask t) => new()
+    {
+        Id = Guid.NewGuid(),
+        MeetingTranscriptId = transcriptId,
+        Title = t.Title,
+        Description = t.Description,
+        Assignee = t.Assignee,
+        AssigneeEmail = ResolveAssigneeEmail(t),
+        DueDate = t.DueDate,
+        Status = ProposedTaskStatus.Pending,
+        IsManuallyAdded = false
+    };
+
+    private async Task RecordExtractionFailureAsync(
+        MeetingTranscript? existing,
+        IngestPlaudRecordingRequest request,
+        string summary,
+        string transcript,
+        int maxAttempts,
+        CancellationToken cancellationToken)
+    {
+        var marker = existing;
+        if (marker is null)
+        {
+            // Stub transcript: keeps the recording discoverable (list + reimport) and stops re-ingestion.
+            marker = new MeetingTranscript
+            {
+                Id = Guid.NewGuid(),
+                PlaudRecordingId = request.PlaudRecordingId,
+                PlaudCreatedAt = request.PlaudCreatedAt,
+                Subject = !string.IsNullOrWhiteSpace(request.Name) ? request.Name : request.PlaudRecordingId,
+                Summary = summary,
+                RawTranscript = transcript,
+                Status = MeetingTranscriptStatus.ExtractionFailed,
+                ReceivedAt = DateTime.UtcNow,
+                ExtractionFailureCount = 0
+            };
+            await _repository.AddAsync(marker, cancellationToken);
+        }
+
+        marker.ExtractionFailureCount++;
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        if (marker.ExtractionFailureCount >= maxAttempts)
+        {
+            _logger.LogWarning(
+                "Recording {RecordingId} marked as ExtractionFailed after {Failures} failed run(s); it will not be retried automatically (use reimport)",
+                request.PlaudRecordingId, marker.ExtractionFailureCount);
+        }
     }
 
     private string? ResolveAssigneeEmail(ExtractedTask task)

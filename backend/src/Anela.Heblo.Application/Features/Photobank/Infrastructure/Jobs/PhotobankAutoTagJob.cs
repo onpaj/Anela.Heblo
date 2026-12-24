@@ -119,7 +119,7 @@ public class PhotobankAutoTagJob : IRecurringJob
                     new ChatMessage(ChatRole.System, systemPrompt),
                     new ChatMessage(ChatRole.User, userPrompt),
                 ],
-                new ChatOptions { ModelId = _options.Model },
+                new ChatOptions { ModelId = _options.Model, MaxOutputTokens = _options.MaxOutputTokens },
                 ct);
         }
         catch (Exception ex)
@@ -129,16 +129,60 @@ public class PhotobankAutoTagJob : IRecurringJob
         }
 
         var raw = response.Text ?? string.Empty;
+
+        if (response.FinishReason == ChatFinishReason.Length)
+        {
+            _logger.LogWarning(
+                "LLM response for batch of {Count} photos was truncated (finish reason: {FinishReason}, max output tokens: {MaxOutputTokens}).",
+                batch.Count, response.FinishReason, _options.MaxOutputTokens);
+        }
+        else
+        {
+            _logger.LogInformation(
+                "LLM response for batch of {Count} photos finished with reason {FinishReason}.",
+                batch.Count, response.FinishReason?.Value ?? "unknown");
+        }
+
         var fallback = new AutoTagLlmPayload { Results = [] };
         var parsed = JsonResponseParser.ParseOrFallback(raw, fallback, _logger);
 
-        foreach (var result in parsed.Results ?? [])
+        if (ReferenceEquals(parsed, fallback) || parsed.Results is null)
         {
+            // Unparseable (e.g. truncated) response: leave the whole batch unstamped so it is retried on the next run.
+            _logger.LogWarning(
+                "Could not parse LLM response for batch of {Count} photos (finish reason: {FinishReason}); batch left unstamped for retry.",
+                batch.Count, response.FinishReason?.Value ?? "unknown");
+            return;
+        }
+
+        var answeredIds = new HashSet<int>();
+        foreach (var result in parsed.Results)
+        {
+            if (batchIdSet.Contains(result.Id))
+            {
+                answeredIds.Add(result.Id);
+            }
+
             await ApplyTagsForPhotoAsync(result, batchIdSet, tagsByName, ct);
         }
 
         await _photoTagRepository.SaveChangesAsync(ct);
-        await _autoTagRepository.StampAutoTaggedAtAsync(batchIds, DateTime.UtcNow, ct);
+
+        // Stamp only photos the model actually answered for (an entry with empty tags counts as answered).
+        // Photos missing from the response stay pending and are retried on the next run.
+        var stampIds = batchIds.Where(answeredIds.Contains).ToList();
+        if (stampIds.Count < batchIds.Count)
+        {
+            _logger.LogWarning(
+                "LLM response covered {Answered} of {Total} photos; {Missing} left unstamped for retry.",
+                stampIds.Count, batchIds.Count, batchIds.Count - stampIds.Count);
+        }
+
+        if (stampIds.Count > 0)
+        {
+            await _autoTagRepository.StampAutoTaggedAtAsync(stampIds, DateTime.UtcNow, ct);
+        }
+
         _cache.Invalidate();
     }
 

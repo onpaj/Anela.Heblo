@@ -1,10 +1,12 @@
 using Anela.Heblo.Application.Features.WeatherForecast.UseCases.GetWeatherForecast;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Anela.Heblo.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/weather-forecast")]
 public class WeatherForecastController : BaseApiController
 {

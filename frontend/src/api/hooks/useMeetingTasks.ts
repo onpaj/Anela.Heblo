@@ -6,7 +6,7 @@ import { getAuthenticatedApiClient, QUERY_KEYS } from "../client";
 // --- DTOs ---
 
 export type ProposedTaskStatus = "Pending" | "Approved" | "Rejected";
-export type TranscriptStatus = "PendingReview" | "Approved" | "PartiallyApproved";
+export type TranscriptStatus = "PendingReview" | "Approved" | "PartiallyApproved" | "ExtractionFailed";
 
 export interface ProposedTaskDto {
   id: string;
