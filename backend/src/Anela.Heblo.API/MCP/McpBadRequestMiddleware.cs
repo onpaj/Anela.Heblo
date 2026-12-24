@@ -15,9 +15,11 @@ namespace Anela.Heblo.API.MCP;
 /// 2. After passing through the pipeline, if a well-formed request still gets
 ///    a 400, log User-Agent, Accept, and Origin so we can identify the client
 ///    (issue #593 — suggested action 1).
-/// Additionally, if the downstream pipeline throws (so no status code is ever
-/// written by this middleware), a structured warning with the exception type
-/// is logged and the exception is rethrown unchanged (issue #4082).
+/// Additionally, if the downstream pipeline throws, a structured warning with
+/// the exception type is logged and the exception is rethrown unchanged
+/// (issue #4082). The one exception is a JsonException on POST /mcp before the
+/// response has started (empty, non-JSON or truncated body): it is answered
+/// with a 400 JSON-RPC parse error (-32700) instead of being rethrown (issue #4830).
 /// </summary>
 public class McpBadRequestMiddleware
 {
@@ -180,8 +182,9 @@ public class McpBadRequestMiddleware
             throw;
         }
 
-        // Log structured diagnostics for POST requests that get 400, without
-        // touching the response — the MCP SDK's own validation stands as-is.
+        // Log structured diagnostics for POST requests that get 400. The 400 may come
+        // from the MCP SDK's own validation (left as-is) or from the parse-error
+        // handler above; either way the response is not touched here.
         if (context.Response.StatusCode == StatusCodes.Status400BadRequest)
         {
             LogBadMcpRequest(context, PostBadRequestEvent, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
