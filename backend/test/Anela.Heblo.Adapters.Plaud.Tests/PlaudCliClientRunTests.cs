@@ -361,6 +361,28 @@ public sealed class PlaudCliClientRunTests
     }
 
     [SkippableFact]
+    public async Task RunCli_WhenCliReportsUnreachable_ThrowsPlaudUpstreamUnavailableExceptionWithoutStatusOrRefresh()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");
+
+        var (client, dir, refresher) = await CreateShimClientAsync(
+            "- Fetching recordings from the last 7 days...\n✗ [UNREACHABLE] Cannot reach Plaud servers. Check your network.\nTypeError: fetch failed | cause: ConnectTimeoutError: Connect Timeout Error (attempted addresses: 104.18.7.192:443, 104.18.6.192:443, timeout: 10000ms) (UND_ERR_CONNECT_TIMEOUT)\n");
+        try
+        {
+            Func<Task> act = () => client.ListRecentAsync(7);
+
+            var thrown = await act.Should().ThrowAsync<PlaudUpstreamUnavailableException>();
+            thrown.Which.StatusCode.Should().BeNull();
+            thrown.Which.Message.Should().Contain("[UNREACHABLE]");
+            refresher.RefreshCallCount.Should().Be(0);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [SkippableFact]
     public async Task RunCli_WhenCliReportsAuthFailed_StillThrowsPlaudAuthExpiredException()
     {
         Skip.If(OperatingSystem.IsWindows(), "Shim script requires bash");

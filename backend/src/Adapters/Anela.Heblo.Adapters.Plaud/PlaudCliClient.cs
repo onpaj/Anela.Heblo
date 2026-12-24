@@ -29,6 +29,13 @@ public sealed class PlaudCliClient : IPlaudClient
         return match.Success && int.TryParse(match.Groups[1].Value, out status);
     }
 
+    /// <summary>
+    /// Detects that the CLI could not reach Plaud at all ("[UNREACHABLE] Cannot reach Plaud servers", exit code 3),
+    /// e.g. a connect timeout. There is no HTTP status in this case.
+    /// </summary>
+    public static bool IsUnreachable(string? stderr) =>
+        !string.IsNullOrEmpty(stderr) && stderr.Contains("[UNREACHABLE]", StringComparison.Ordinal);
+
     public PlaudCliClient(ILogger<PlaudCliClient> logger, IOptions<PlaudOptions> options, IPlaudTokenRefresher tokenRefresher)
     {
         _logger = logger;
@@ -181,6 +188,12 @@ public sealed class PlaudCliClient : IPlaudClient
                 {
                     _logger.LogWarning("Plaud CLI upstream error {Status}: {Error}", upstreamStatus, trimmed);
                     throw new PlaudUpstreamUnavailableException(upstreamStatus, message);
+                }
+                // Reached only for a non-zero exit code; the marker text is matched (not the exit code itself) on purpose.
+                if (IsUnreachable(trimmed))
+                {
+                    _logger.LogWarning("Plaud CLI could not reach Plaud (exit code {ExitCode}): {Error}", process.ExitCode, trimmed);
+                    throw new PlaudUpstreamUnavailableException(message);
                 }
                 _logger.LogError("Plaud CLI exited with code {ExitCode}: {Error}", process.ExitCode, error);
                 throw new InvalidOperationException(message);

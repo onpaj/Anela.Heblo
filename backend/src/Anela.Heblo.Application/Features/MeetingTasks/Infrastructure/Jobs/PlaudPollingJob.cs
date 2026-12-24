@@ -123,9 +123,18 @@ public class PlaudPollingJob : IRecurringJob
     private void HandleUpstreamFailure(PlaudUpstreamUnavailableException ex)
     {
         var count = _tracker.RecordUpstreamFailure();
-        _logger.LogWarning(
-            "Plaud upstream unavailable (HTTP {Status}); will retry on next tick. Consecutive failed runs: {Count}",
-            ex.StatusCode, count);
+        if (ex.StatusCode is { } status)
+        {
+            _logger.LogWarning(
+                "Plaud upstream unavailable (HTTP {Status}); will retry on next tick. Consecutive failed runs: {Count}",
+                status, count);
+        }
+        else
+        {
+            _logger.LogWarning(
+                "Plaud upstream unreachable (no HTTP response); will retry on next tick. Consecutive failed runs: {Count}",
+                count);
+        }
 
         var threshold = _options.Value.UpstreamFailureAlertThreshold;
         if (threshold > 0 && count % threshold == 0)

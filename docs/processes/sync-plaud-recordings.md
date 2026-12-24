@@ -18,7 +18,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/MeetingTasks/MeetingTasksOptions.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Plaud/**
   - backend/src/Anela.Heblo.API/meeting-users.json
-verified_at: "46bf2256"
+verified_at: "d0797500"
 related:
   - feed-meeting-tasks-to-planner
 ---
@@ -112,7 +112,7 @@ marker to `PendingReview` and resets its failure count.
 | Recurring job `plaud-polling` enabled | off (`DefaultIsEnabled = false`) | Master switch, Recurring Jobs page |
 | `MeetingTasks:MaxRecordingAgeDays` | 7 | Polling look-back window in days |
 | `MeetingTasks:MaxExtractionAttempts` | 1 | Max automatic extraction attempts per recording (content/parse failures only). 1 = no automatic retry after the first failed run; use re-import |
-| `MeetingTasks:UpstreamFailureAlertThreshold` | 12 | Consecutive polling runs failing on a Plaud upstream 5xx before an Error is logged (and again at every multiple); `<= 0` disables the escalation |
+| `MeetingTasks:UpstreamFailureAlertThreshold` | 12 | Consecutive polling runs failing on a Plaud upstream 5xx or an unreachable Plaud (`[UNREACHABLE]`, e.g. connect timeout) before an Error is logged (and again at every multiple); `<= 0` disables the escalation |
 | `MeetingTasks:UserDirectoryPath` | `meeting-users.json` (21 users in repo) | People list for assignee matching; relative to the app directory, read once at start |
 | `Plaud:CliExecutablePath` | `plaud` | Plaud CLI (`npm install -g @plaud-ai/cli` in the Dockerfile) |
 | `Plaud:ProcessTimeoutSeconds` | 60 | Per CLI call; on timeout the process tree is killed |
@@ -147,15 +147,16 @@ marker to `PendingReview` and resets its failure count.
   `docs/integrations/plaud-token-auto-refresh.md` (agent memory `gotcha_plaud_token_kv_wins`).
 - **Failure counters undercount**: an exception from a Plaud CLI call for one recording is
   logged and skipped but not added to the run's `failed` count. A failure of the initial
-  `plaud recent` call other than a Plaud upstream 5xx (see next bullet) fails the whole run
+  `plaud recent` call other than a Plaud upstream 5xx or unreachable Plaud (see next bullet) fails the whole run
   (Hangfire Failed, no retry).
-- **Plaud upstream 5xx does not fail the run.** A CLI `API error: 5xx` is raised as
-  `PlaudUpstreamUnavailableException`; `PlaudPollingJob` logs a Warning, ends the run as
+- **Plaud upstream 5xx or unreachable Plaud does not fail the run.** A CLI `API error: 5xx`, or a
+  non-zero exit with `[UNREACHABLE]` output (exit code 3, e.g. connect timeout), is raised as
+  `PlaudUpstreamUnavailableException` (no HTTP status for unreachable); `PlaudPollingJob` logs a Warning, ends the run as
   Succeeded and retries on the next tick. A consecutive-failure counter
   (`PlaudPollingHealthTracker`) logs an Error once per multiple of
   `MeetingTasks:UpstreamFailureAlertThreshold` consecutive failing runs and resets on the next
   successful list. The counter is in-memory and resets on app restart. Auth failures
-  (`PlaudAuthExpiredException`) and other CLI errors still fail the run.
+  (`PlaudAuthExpiredException`) and other CLI errors (neither 5xx nor unreachable) still fail the run.
 - **Re-import can duplicate tasks**: it keeps Approved/Rejected tasks and adds a fresh
   extraction, which usually proposes the same items again as Pending. A task that was sent to
   Planner and later switched back to Pending is deleted by re-import (its Planner task stays).
