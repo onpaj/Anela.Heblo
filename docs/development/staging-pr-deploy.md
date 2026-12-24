@@ -23,7 +23,7 @@ gh pr checks <PR> --watch
 ```
 
 The image tag is `staging-PR<PR>-<first 7 chars of the PR head SHA>`, e.g. `staging-PR4724-43aae0c`.
-A deploy started before that job finishes fails because the tag does not exist yet.
+A deploy started before that job finishes fails in the step **Verify image exists on Docker Hub** because the tag does not exist yet. The same failure means CI never published the tag for that head SHA (CI did not run on it, failed, or the build job was skipped): push a commit or re-run CI.
 
 ## 2. Trigger the deploy
 
@@ -32,8 +32,7 @@ gh workflow run deploy-staging-manual.yml -R onpaj/Anela.Heblo -f pr_number=<PR>
 ```
 
 (Alternative: `-f branch_name=<branch>` — use only one of the two inputs.)
-The workflow resolves the PR head SHA, points `heblo-test` at the image, restarts it, waits for
-`/health` and comments the deployed version on the PR.
+The workflow resolves the PR head SHA, points `heblo-test` at the image, restarts it, waits until `/health/ready` returns 200 **and** `/api/configuration` reports the expected version (the run fails otherwise) and comments the deployed version on the PR.
 
 ## 3. Wait for it to finish
 
