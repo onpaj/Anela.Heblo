@@ -50,8 +50,9 @@ public class FlexiStockClient : IErpStockClient
     {
         try
         {
-            var stockToDate = await _stockClient
-                .GetAsync(date, warehouseId: warehouseId, cancellationToken: cancellationToken);
+            var stockToDate = await Guard(
+                _stockClient.GetAsync(date, warehouseId: warehouseId, cancellationToken: cancellationToken),
+                date, warehouseId);
 
             var stock = _mapper.Map<List<ErpStock>>(stockToDate);
             return stock;
@@ -82,6 +83,40 @@ public class FlexiStockClient : IErpStockClient
         }
     }
 
+    /// <summary>
+    /// The FlexiBee SDK does not surface a failed stav-skladu-k-datu response (e.g. HTTP 500) as an HTTP error:
+    /// it yields no data (null) or throws ArgumentNullException ("source"). Translate that into
+    /// <see cref="HttpRequestException"/> so the retry policy applies. Null is deliberately NOT converted to an
+    /// empty list, which would overwrite cached ERP stock with nothing.
+    /// </summary>
+    private async Task<T> Guard<T>(Task<T> call, DateTime date, int warehouseId) where T : class?
+    {
+        T? result;
+        try
+        {
+            result = await call;
+        }
+        catch (ArgumentNullException ex) when (ex.ParamName == "source")
+        {
+            throw CreateFailedResponseException(warehouseId, date, ex);
+        }
+
+        return result ?? throw CreateFailedResponseException(warehouseId, date, null);
+    }
+
+    private HttpRequestException CreateFailedResponseException(int warehouseId, DateTime date, Exception? inner)
+    {
+        // The SDK hides the real status; a response without data means FlexiBee answered with an error (seen: 500).
+        var ex = new HttpRequestException(
+            $"FlexiBee stav-skladu-k-datu returned no data (failed response, likely HTTP 500). WarehouseId: {warehouseId}, Date: {date:yyyy-MM-dd}",
+            inner,
+            HttpStatusCode.InternalServerError);
+        _logger.LogError(ex,
+            "FlexiBee stav-skladu-k-datu failed without usable response. WarehouseId: {WarehouseId}, Date: {Date}",
+            warehouseId, date);
+        return ex;
+    }
+
     private Task<IReadOnlyList<ErpStock>> ListByWarehouse(int warehouseId, ProductType productType,
         CancellationToken cancellationToken)
     {
@@ -93,8 +128,9 @@ public class FlexiStockClient : IErpStockClient
     {
         try
         {
-            var stockToDate = await _stockClient
-                .GetAsync(_timeProvider.GetUtcNow().Date, warehouseId: warehouseId, cancellationToken: cancellationToken);
+            var stockToDate = await Guard(
+                _stockClient.GetAsync(_timeProvider.GetUtcNow().Date, warehouseId: warehouseId, cancellationToken: cancellationToken),
+                _timeProvider.GetUtcNow().Date, warehouseId);
 
             var productTypeIds = productTypes.Select(i => (int?)i).ToList();
             var filteredStockToDate = stockToDate.Where(w => productTypeIds.Contains(w.ProductTypeId));

@@ -16,7 +16,7 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/Purchase/Infrastructure/PurchaseCatalogSourceAdapter.cs
   - backend/src/Anela.Heblo.Application/Features/Manufacture/Infrastructure/ManufactureCatalogSourceAdapter.cs
   - backend/src/Anela.Heblo.Application/Features/Catalog/Infrastructure/CatalogManufactureCatalogSourceAdapter.cs
-verified_at: "0b7b902c9"
+verified_at: "544ed3a3a"
 related: [calc-catalog-merge, feed-stock-up, flow-stock-taking]
 ---
 
@@ -54,7 +54,10 @@ ERP stock and lots directly in the caches (see `flow-stock-taking`).
    **20** (semi-products) keeping SemiProduct, warehouse **4** (ZBOZI) keeping Product and
    Goods. Union, drop names containing "archiv". Each row carries code, name, suffix, type id,
    stock, average stock price, MOQ, lots/expiration flags, volume, weight, note, supplier.
-   Called through `CatalogResilienceService`.
+   Called through `CatalogResilienceService`. When Flexi answers HTTP 500, the SDK returns null
+   (or throws `ArgumentNullException("source")`); `FlexiStockClient` translates both to
+   `HttpRequestException` (status 500) so the resilience retry applies. Null is never turned into
+   an empty list, so the cached ERP stock is not overwritten.
 2. **E-shop stock** (`ShoptetStockClient.ListAsync`): `GET /api/stocks/{Shoptet:StockId}/supplies?itemsPerPage=1000&page=N`
    (Shoptet REST, private API token), all pages. Per variant: `code`, `amount` -> `Stock`
    (free stock, net of open-order `claim`; null -> 0), `location` -> `Location`. Name, image,

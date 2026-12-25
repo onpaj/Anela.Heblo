@@ -45,6 +45,36 @@ public sealed class CatalogStockRefreshServiceTests
     }
 
     [Fact]
+    public async Task RefreshErpStockData_WhenErpFailsWithHttpError_ThrowsAndKeepsCachedStock()
+    {
+        // Arrange: cache already holds stock from an earlier successful refresh
+        _cacheStore.SetErpStockData(new List<ErpStock> { new ErpStock { ProductCode = "P001", Stock = 100 } });
+
+        var erpStockClientMock = new Mock<IErpStockClient>();
+        erpStockClientMock.Setup(c => c.ListAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("FlexiBee 500", null, System.Net.HttpStatusCode.InternalServerError));
+
+        var resilienceServiceMock = new Mock<ICatalogResilienceService>();
+        resilienceServiceMock.Setup(r => r.ExecuteWithResilienceAsync(
+                It.IsAny<Func<CancellationToken, Task<List<ErpStock>>>>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<List<ErpStock>>> func, string name, CancellationToken ct) =>
+                func(ct));
+
+        var service = CreateService(
+            erpStockClient: erpStockClientMock.Object,
+            resilienceService: resilienceServiceMock.Object);
+
+        // Act
+        var act = async () => await service.RefreshErpStockData(CancellationToken.None);
+
+        // Assert
+        await act.Should().ThrowAsync<HttpRequestException>();
+        _cacheStore.GetErpStockData().Should().ContainSingle().Which.Stock.Should().Be(100m);
+    }
+
+    [Fact]
     public async Task RefreshErpStockData_WritesToCacheStore()
     {
         // Arrange
