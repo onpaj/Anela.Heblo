@@ -39,12 +39,36 @@ namespace Anela.Heblo.Tests.Marketing
                 .Returns((MarketingActionType t) => t.ToString());
         }
 
+        private sealed class MethodGuardHandler : DelegatingHandler
+        {
+            private readonly bool _allowGet;
+
+            public MethodGuardHandler(HttpMessageHandler inner, bool allowGet) : base(inner)
+            {
+                _allowGet = allowGet;
+            }
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            {
+                var isRead = request.Method == HttpMethod.Get;
+                if (isRead != _allowGet)
+                {
+                    throw new InvalidOperationException(
+                        $"{request.Method} sent through the wrong Graph client (read client must serve only GET).");
+                }
+                return base.SendAsync(request, ct);
+            }
+        }
+
         private OutlookCalendarSyncService CreateService(FakeHttpMessageHandler handler)
         {
-            var httpClient = new HttpClient(handler);
+            // Distinct clients: reads must use MicrosoftGraphRead, writes must use the shared
+            // MicrosoftGraph client. A swap fails the guard handler below.
+            var sharedClient = new HttpClient(new MethodGuardHandler(handler, allowGet: false));
+            var readClient = new HttpClient(new MethodGuardHandler(handler, allowGet: true));
             var factory = new Mock<IHttpClientFactory>();
-            factory.Setup(f => f.CreateClient("MicrosoftGraph")).Returns(httpClient);
-            factory.Setup(f => f.CreateClient("MicrosoftGraphRead")).Returns(httpClient);
+            factory.Setup(f => f.CreateClient("MicrosoftGraph")).Returns(sharedClient);
+            factory.Setup(f => f.CreateClient("MicrosoftGraphRead")).Returns(readClient);
 
             var options = Options.Create(new MarketingCalendarOptions
             {

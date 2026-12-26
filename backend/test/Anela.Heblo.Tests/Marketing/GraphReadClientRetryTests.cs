@@ -2,6 +2,7 @@ using System.Net;
 using Anela.Heblo.Adapters.Microsoft365;
 using Anela.Heblo.Application.Features.Marketing.Configuration;
 using Anela.Heblo.Application.Features.Marketing.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -41,8 +42,8 @@ public class GraphReadClientRetryTests
             o.MaxRetryAttempts = 3;
             o.BaseDelay = TimeSpan.FromMilliseconds(1);
         });
-        services.AddHttpClient("MicrosoftGraph", _ => { });
-        services.AddGraphReadClient();
+        // Production registration (no mock-auth keys => production branch); only the primary handler is replaced.
+        services.AddMicrosoft365Adapter(new ConfigurationBuilder().Build());
         services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => handler);
         return services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient(name);
     }
@@ -127,8 +128,7 @@ public class GraphReadClientRetryTests
             o.MaxRetryAttempts = 3;
             o.BaseDelay = TimeSpan.FromMilliseconds(1);
         });
-        services.AddHttpClient("MicrosoftGraph", _ => { });
-        services.AddGraphReadClient();
+        services.AddMicrosoft365Adapter(new ConfigurationBuilder().Build());
         services.AddHttpClient("MicrosoftGraphRead").ConfigurePrimaryHttpMessageHandler(() => handler);
         var factory = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>();
 

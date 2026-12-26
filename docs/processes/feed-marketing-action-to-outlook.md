@@ -15,7 +15,7 @@ owns:
   - backend/src/Adapters/Anela.Heblo.Adapters.Microsoft365/OutlookCalendarSyncService.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Microsoft365/Microsoft365AdapterServiceCollectionExtensions.cs
   - backend/src/Anela.Heblo.Domain/Features/Marketing/MarketingAction.cs
-verified_at: "b39cecadf"
+verified_at: "bedfc9e90"
 related:
   - sync-marketing-calendar
 ---
@@ -74,6 +74,7 @@ Event body sent to Graph:
 - **All-day flag in Heblo**: on create/edit `IsAllDay` = both start and end are exactly midnight
   (`ComputeIsAllDay`); an action with no end date is never all-day. Move (drag & drop) keeps
   the existing flag.
+- **No retry on writes**: create/update/delete go through the shared `MicrosoftGraph` HTTP client, which deliberately has no retry handler so a non-idempotent write is never replayed. Only the read calls of `sync-marketing-calendar` use the retrying `MicrosoftGraphRead` client.
 - **Error mapping**: Graph 403 or missing consent (`MsalUiRequiredException`) →
   `MarketingCalendarAccessDenied`; any other Graph failure → `MarketingCalendarSyncFailed`;
   Heblo saves nothing in either case. On delete, Graph 404 is treated as "already gone" and
