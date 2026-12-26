@@ -26,11 +26,12 @@ public static class Microsoft365AdapterServiceCollectionExtensions
         else
         {
             services.AddScoped<IOutlookCalendarSync, OutlookCalendarSyncService>();
-            services.AddHttpClient("MicrosoftGraph", _ => { })
+            services.AddHttpClient(GraphHttpClients.Default, _ => { })
                 .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
                 {
                     AllowAutoRedirect = true,
                 });
+            services.AddGraphReadClient();
             services.AddScoped<IPhotobankGraphService, PhotobankGraphService>();
 
             // Note: GraphServiceClient must be registered in the API layer via Microsoft.Identity.Web's AddMicrosoftGraph()

@@ -44,6 +44,7 @@ namespace Anela.Heblo.Tests.Marketing
             var httpClient = new HttpClient(handler);
             var factory = new Mock<IHttpClientFactory>();
             factory.Setup(f => f.CreateClient("MicrosoftGraph")).Returns(httpClient);
+            factory.Setup(f => f.CreateClient("MicrosoftGraphRead")).Returns(httpClient);
 
             var options = Options.Create(new MarketingCalendarOptions
             {
