@@ -15444,6 +15444,44 @@ export class ApiClient {
         return Promise.resolve<SearchSuppliersResponse>(null as any);
     }
 
+    terminalProduct_GetProductCard(code: string | undefined): Promise<GetTerminalProductCardResponse> {
+        let url_ = this.baseUrl + "/api/terminal/product/card?";
+        if (code === null)
+            throw new Error("The parameter 'code' cannot be null.");
+        else if (code !== undefined)
+            url_ += "code=" + encodeURIComponent("" + code) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processTerminalProduct_GetProductCard(_response);
+        });
+    }
+
+    protected processTerminalProduct_GetProductCard(response: Response): Promise<GetTerminalProductCardResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetTerminalProductCardResponse.fromJS(resultData200);
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<GetTerminalProductCardResponse>(null as any);
+    }
+
     transportBox_GetTransportBoxes(skip: number | undefined, take: number | undefined, code: string | null | undefined, state: string | null | undefined, productCode: string | null | undefined, sortBy: string | null | undefined, sortDescending: boolean | undefined): Promise<GetTransportBoxesResponse> {
         let url_ = this.baseUrl + "/api/transport-boxes?";
         if (skip === null)
@@ -51371,6 +51409,71 @@ export interface ISupplierDto {
     email?: string | undefined;
     phone?: string | undefined;
     url?: string | undefined;
+}
+
+export class GetTerminalProductCardResponse extends BaseResponse implements IGetTerminalProductCardResponse {
+    productCode?: string;
+    productName?: string;
+    image?: string | undefined;
+    warehouseStock?: number;
+    eshopStock?: number;
+    reserve?: number;
+    transport?: number;
+    quarantine?: number;
+    lastStockTaking?: Date | undefined;
+
+    constructor(data?: IGetTerminalProductCardResponse) {
+        super(data);
+    }
+
+    override init(_data?: any) {
+        super.init(_data);
+        if (_data) {
+            this.productCode = _data["productCode"];
+            this.productName = _data["productName"];
+            this.image = _data["image"];
+            this.warehouseStock = _data["warehouseStock"];
+            this.eshopStock = _data["eshopStock"];
+            this.reserve = _data["reserve"];
+            this.transport = _data["transport"];
+            this.quarantine = _data["quarantine"];
+            this.lastStockTaking = _data["lastStockTaking"] ? new Date(_data["lastStockTaking"].toString()) : <any>undefined;
+        }
+    }
+
+    static override fromJS(data: any): GetTerminalProductCardResponse {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetTerminalProductCardResponse();
+        result.init(data);
+        return result;
+    }
+
+    override toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["productCode"] = this.productCode;
+        data["productName"] = this.productName;
+        data["image"] = this.image;
+        data["warehouseStock"] = this.warehouseStock;
+        data["eshopStock"] = this.eshopStock;
+        data["reserve"] = this.reserve;
+        data["transport"] = this.transport;
+        data["quarantine"] = this.quarantine;
+        data["lastStockTaking"] = this.lastStockTaking ? this.lastStockTaking.toISOString() : <any>undefined;
+        super.toJSON(data);
+        return data;
+    }
+}
+
+export interface IGetTerminalProductCardResponse extends IBaseResponse {
+    productCode?: string;
+    productName?: string;
+    image?: string | undefined;
+    warehouseStock?: number;
+    eshopStock?: number;
+    reserve?: number;
+    transport?: number;
+    quarantine?: number;
+    lastStockTaking?: Date | undefined;
 }
 
 export class GetTransportBoxesResponse extends BaseResponse implements IGetTransportBoxesResponse {

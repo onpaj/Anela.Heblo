@@ -100,6 +100,7 @@ import PoLinePickStep from "./components/terminal/lot-identification/PoLinePickS
 import ReceiveScreen from "./components/terminal/lot-identification/ReceiveScreen";
 import FinishPoStep from "./components/terminal/lot-identification/FinishPoStep";
 import LabelIdentificationScreen from "./components/terminal/label-identification/LabelIdentificationScreen";
+import ProductScanScreen from "./components/terminal/product-scan/ProductScanScreen";
 import ReprintLabelScreen from "./components/terminal/reprint-label/ReprintLabelScreen";
 import BaleniLayout from "./components/baleni/BaleniLayout";
 import BaleniHome from "./components/baleni/BaleniHome";
@@ -392,6 +393,7 @@ function App() {
                         <Route path="box-check" element={<TransportBoxCheck />} />
                         <Route path="box-fill" element={<BoxFillWorkflow />} />
                         <Route path="receive" element={<TransportBoxReceive />} />
+                        <Route path="product" element={<ProductScanScreen />} />
                         <Route path="stocktake" element={<ComingSoonPage title="Inventura" />} />
                         <Route path="lot-identification">
                           <Route index element={<LotIdentificationHome />} />

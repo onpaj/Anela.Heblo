@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Package, ClipboardList, Tag, PackageSearch, PackagePlus, ScanText, Printer } from 'lucide-react';
+import { Package, ClipboardList, Tag, PackageSearch, PackagePlus, ScanText, Printer, ScanBarcode } from 'lucide-react';
 import { useScreenView } from '../../telemetry/useScreenView';
 import { useScanScreen } from './shell/useScanScreen';
 import { useTransportBoxByCodeQuery } from '../../api/hooks/useTransportBoxes';
@@ -29,6 +29,14 @@ const WORKFLOWS: WorkflowTile[] = [
     description: 'Naskenujte box, přidejte produkty a odešlete do přepravy',
     href: '/terminal/box-fill',
     icon: PackagePlus,
+    comingSoon: false,
+  },
+  {
+    id: 'product-scan',
+    title: 'Produkt',
+    description: 'Naskenujte štítek produktu: sklad, rezerva a inventura',
+    href: '/terminal/product',
+    icon: ScanBarcode,
     comingSoon: false,
   },
   {
