@@ -14,6 +14,8 @@ owns:
   - backend/src/Anela.Heblo.Application/Features/Marketing/UseCases/ImportFromOutlook/**
   - backend/src/Anela.Heblo.Application/Features/Marketing/Contracts/ImportFromOutlookRequest.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Microsoft365/OutlookCalendarSyncService.cs
+  - backend/src/Adapters/Anela.Heblo.Adapters.Microsoft365/GraphHttpClients.cs
+  - backend/src/Adapters/Anela.Heblo.Adapters.Microsoft365/GraphHttpClients.cs
   - backend/src/Anela.Heblo.Persistence/Marketing/MarketingActionRepository.cs
 verified_at: "84e75d593"
 related:
@@ -51,6 +53,12 @@ this sync. The opposite direction (Heblo edits pushed to Outlook) is `feed-marke
    with header `Prefer: outlook.timezone="UTC"`, following `@odata.nextLink` pages. Authenticated
    with an **app-only** token (`https://graph.microsoft.com/.default`), so it works from Hangfire
    with no user signed in.
+   Reads (this call and the orphan check in step 4) go through the dedicated read-only HTTP client
+   `MicrosoftGraphRead`, which retries **only GET/HEAD** on transient **502/503/504** — up to 3
+   retries with exponential backoff and jitter (base 2 s), honouring `Retry-After` (capped at 30 s).
+   If retries are exhausted the last response is turned into `OutlookCalendarSyncException`, so the run
+   fails as before. The shared `MicrosoftGraph` client (create/update/delete and the other Graph
+   consumers) deliberately has **no** retry, so non-idempotent writes are never replayed.
 2. **Match** event ids against `public."MarketingActions"."OutlookEventId"` (case-insensitive),
    **including soft-deleted rows**.
 3. **Per event** (errors are caught per event and reported as Failed; the run continues):

@@ -140,7 +140,7 @@ namespace Anela.Heblo.Adapters.Microsoft365
             _logger.LogDebug("Listing Outlook events from {From} to {To} in mailbox {Mailbox}", fromUtc, toUtc, _options.GroupId);
 
             var token = await _tokenAcquisition.GetAccessTokenForAppAsync(GraphScope);
-            using var client = _httpClientFactory.CreateClient("MicrosoftGraph");
+            using var client = _httpClientFactory.CreateClient(GraphHttpClients.ReadOnly);
 
             var calendarViewBase = string.Format(CalendarViewBaseUrl, Uri.EscapeDataString(_options.GroupId));
             var url = $"{calendarViewBase}?startDateTime={fromUtc:O}&endDateTime={toUtc:O}&$select={EventSelect}";
@@ -174,7 +174,7 @@ namespace Anela.Heblo.Adapters.Microsoft365
             _logger.LogDebug("Fetching Outlook event {EventId} in mailbox {Mailbox}", outlookEventId, _options.GroupId);
 
             var token = await _tokenAcquisition.GetAccessTokenForAppAsync(GraphScope);
-            using var client = _httpClientFactory.CreateClient("MicrosoftGraph");
+            using var client = _httpClientFactory.CreateClient(GraphHttpClients.ReadOnly);
 
             var url = $"{BuildBaseUrl()}/{Uri.EscapeDataString(outlookEventId)}?$select={EventSelect}";
             var request = CreateReadRequest(url, token);

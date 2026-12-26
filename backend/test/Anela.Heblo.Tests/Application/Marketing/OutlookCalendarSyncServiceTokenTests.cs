@@ -164,7 +164,7 @@ public class OutlookCalendarSyncServiceTokenTests
                 It.IsAny<string?>(),
                 It.IsAny<TokenAcquisitionOptions?>()))
             .ReturnsAsync("app-token");
-        _httpClientFactory.Setup(x => x.CreateClient("MicrosoftGraph"))
+        _httpClientFactory.Setup(x => x.CreateClient("MicrosoftGraphRead"))
             .Returns(BuildHttpClient(HttpStatusCode.OK, @"{""value"":[]}"));
 
         var service = BuildService();
