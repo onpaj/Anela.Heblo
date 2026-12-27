@@ -8,6 +8,7 @@ namespace Anela.Heblo.Persistence.Infrastructure.Resilience;
 public static class TransientErrorClassifier
 {
     private const string ConnectionExceptionPrefix = "08";
+    private const string StatementTimeoutSqlState = "57014";
     private static readonly HashSet<string> TransientOperatorIntervention = new()
     {
         "57P01",
@@ -30,6 +31,23 @@ public static class TransientErrorClassifier
         }
 
         return IsTransientCore(exception);
+    }
+
+    /// <summary>
+    /// True when the failure is a timeout: a Polly per-attempt timeout, a client-side command timeout or a server-side
+    /// statement timeout (SQLSTATE 57014 query_canceled). Retrying these piles load on a database that is already stalled.
+    /// </summary>
+    public static bool IsTimeout(Exception? exception)
+    {
+        return exception switch
+        {
+            null => false,
+            PostgresException pg when pg.SqlState == StatementTimeoutSqlState => true,
+            TimeoutRejectedException => true,
+            TimeoutException => true,
+            { InnerException: { } inner } => IsTimeout(inner),
+            _ => false,
+        };
     }
 
     public static bool IsNonTransientLogical(Exception exception)

@@ -531,7 +531,7 @@ public class FinancialAnalysisServiceTests
         // Act
         await service4.RefreshFinancialDataAsync(startDate: null, endDate: null);
 
-        // Assert — each of the 3 months triggers 2 ledger calls (debit + credit) and 1 stock call
+        // Assert — the whole range triggers 2 ledger calls (debit + credit); each of the 3 months triggers 1 stock call
         _ledgerServiceMock.Verify(
             x => x.GetLedgerItems(
                 It.IsAny<DateTime>(),
@@ -540,8 +540,8 @@ public class FinancialAnalysisServiceTests
                 It.IsAny<IEnumerable<string>?>(),
                 It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()),
-            Times.Exactly(6),
-            "ledger should be called twice per month (debit + credit) × 3 months = 6 total calls");
+            Times.Exactly(2),
+            "the 3 consecutive months are read live in one debit + credit query pair, not one pair per month");
 
         _stockValueServiceMock.Verify(
             x => x.GetStockValueChangesAsync(
