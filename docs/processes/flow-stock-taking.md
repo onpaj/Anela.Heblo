@@ -14,7 +14,10 @@ owns:
   - backend/src/Anela.Heblo.Domain/Features/Catalog/Stock/IStockTakingRepository.cs
   - backend/src/Anela.Heblo.Persistence/Logistics/StockTaking/**
   - backend/src/Anela.Heblo.API/Controllers/StockTakingController.cs
-verified_at: "8161c408c"
+  - backend/src/Anela.Heblo.Application/Features/Catalog/UseCases/GetTerminalProductCard/**
+  - backend/src/Anela.Heblo.API/Controllers/TerminalProductController.cs
+  - frontend/src/components/terminal/product-scan/**
+verified_at: "bedfc9e90"
 related: [sync-catalog-stock, sync-catalog-master-data, feed-stock-up, calc-catalog-merge]
 ---
 
@@ -29,6 +32,22 @@ Page: **Zásoby produktů** `/logistics/inventory` → product row → inventory
 `GET /api/StockTaking/history`. Permission: Manufacture_MaterialInventory (write to submit).
 
 ## Trigger
+**Terminal entry point (floor):** tile **Produkt** (`/terminal/product`). The worker scans the
+product label; `GET /api/terminal/product/card?code=` (Warehouse_Logistics) resolves the scanned
+value — a product code, or a URL carrying it (`code`/`productCode`/`product`/`sku` query value, else the last
+path segment); matching is case-insensitive. The catalog has no EAN field, so EAN labels are not
+resolvable. Unknown value → Czech "Produkt s kódem … nebyl nalezen". The card shows warehouse
+stock (`Stock.WarehouseStock`, not `Available`), reserve, transport, quarantine and the last stock
+taking (date, days ago). Tapping reserve / transport / quarantine lists the transport boxes
+(state Reserve / InTransit / Quarantine) holding the product (existing
+`GET /api/transport-boxes?state=&productCode=`, exact product match applied client-side), and a box
+opens the Terminal box detail. The **Inventura** button (only with
+`manufacture.material_inventory.write`) opens a quantity sheet and posts to the same
+`POST /api/StockTaking/submit`; soft = counted quantity equals the current **e-shop** stock. The
+card is refetched afterwards. The sheet shows and compares against the e-shop stock, as the
+desktop modal does, which differs from the card's warehouse figure for ERP-primary products.
+
+**Desktop:**
 User action: the worker enters the counted quantity in the inventory modal and confirms.
 Frontend sends `POST /api/StockTaking/submit` with `productCode`, `targetAmount` and
 `softStockTaking` = true when the entered quantity equals the current e-shop stock shown
