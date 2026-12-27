@@ -95,10 +95,10 @@ const ProductScanScreen: React.FC = () => {
     if (!card) return;
     try {
       await submitStockTaking.mutateAsync({
-        productCode: card.productCode,
+        productCode: card.productCode ?? scannedCode ?? "",
         targetAmount: counted,
         // Same rule as the desktop modal: soft when the count confirms the current e-shop stock.
-        softStockTaking: counted === round2(card.eshopStock),
+        softStockTaking: counted === round2(card.eshopStock ?? 0),
       });
       setSheetOpen(false);
       submitStockTaking.reset();
@@ -146,14 +146,14 @@ const ProductScanScreen: React.FC = () => {
             <img src={card.image} alt={card.productName} className="mx-auto h-40 object-contain rounded-xl bg-white" />
           )}
           <p className="text-xl font-semibold text-neutral-slate dark:text-graphite-text" data-testid="product-name">{card.productName}</p>
-          <Figure big label="Sklad" value={card.warehouseStock} testId="product-warehouse-stock" />
+          <Figure big label="Sklad" value={card.warehouseStock ?? 0} testId="product-warehouse-stock" />
           <div className="grid grid-cols-2 gap-3">
-            <Figure label="Rezerva" value={card.reserve} testId="product-reserve"
+            <Figure label="Rezerva" value={card.reserve ?? 0} testId="product-reserve"
               onClick={() => setView({ kind: 'boxes', state: 'Reserve' })} />
-            <Figure label="V přepravě" value={card.transport} testId="product-transport"
+            <Figure label="V přepravě" value={card.transport ?? 0} testId="product-transport"
               onClick={() => setView({ kind: 'boxes', state: 'InTransit' })} />
           </div>
-          <Figure label="Karanténa" value={card.quarantine} testId="product-quarantine"
+          <Figure label="Karanténa" value={card.quarantine ?? 0} testId="product-quarantine"
             onClick={() => setView({ kind: 'boxes', state: 'Quarantine' })} />
           <div data-testid="product-last-stock-taking" className="bg-white dark:bg-graphite-surface border border-border-light dark:border-graphite-border rounded-xl p-4">
             <span className="text-sm text-neutral-gray dark:text-graphite-muted">Poslední inventura</span>
@@ -173,7 +173,7 @@ const ProductScanScreen: React.FC = () => {
           </h2>
           {view.kind === 'boxes' && (
             <ProductBoxList
-              productCode={card.productCode}
+              productCode={card.productCode ?? ""}
               state={view.state}
               onSelectBox={(code) => setView({ kind: 'box', state: view.state, code })}
             />
@@ -184,9 +184,9 @@ const ProductScanScreen: React.FC = () => {
 
       {sheetOpen && card && (
         <StockTakingSheet
-          productCode={card.productCode}
-          productName={card.productName}
-          currentStock={round2(card.eshopStock)}
+          productCode={card.productCode ?? ""}
+          productName={card.productName ?? ""}
+          currentStock={round2(card.eshopStock ?? 0)}
           isSubmitting={submitStockTaking.isPending}
           error={submitStockTaking.error ? getTerminalErrorMessage(submitStockTaking.error) : null}
           onConfirm={handleStockTaking}
