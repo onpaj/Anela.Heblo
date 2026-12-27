@@ -8,7 +8,7 @@ owns:
   - backend/src/Anela.Heblo.Persistence.Analytics/**
   - backend/tools/Anela.Heblo.FlexiAnalyticsBackfill/**
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/FlexiAdapterServiceCollectionExtensions.cs
-verified_at: "d5389d9d3"
+verified_at: "6ee1e32b6"
 related: []
 ---
 
@@ -259,7 +259,7 @@ the reconcile does not wait: it skips with a `FlexiLedger.ReconcileSkipped` warn
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/FlexiAnalyticsSyncOptions.cs` — config defaults
 - `backend/src/Adapters/Anela.Heblo.Adapters.Flexi/FlexiAdapterServiceCollectionExtensions.cs` — connection-string-gated registration
 - `backend/src/Anela.Heblo.Persistence.Analytics/AnalyticsDbContext.cs` — tables, columns, schema pin
-- `backend/src/Anela.Heblo.Persistence.Analytics/AnalyticsPersistenceModule.cs` — own data source and resilience pipeline
+- `backend/src/Anela.Heblo.Persistence.Analytics/AnalyticsPersistenceModule.cs` — own data source and resilience pipeline (statement timeouts are not retried; connection errors still are)
 - `backend/src/Anela.Heblo.Persistence.Analytics/Sql/flexi_raw_read_views.sql` — views, payroll predicate, grants
 - `backend/tools/Anela.Heblo.FlexiAnalyticsBackfill/Program.cs` — backfill / `--incremental` / `--reconcile` runner
 - `docs/architecture/metabase.md` — operations, grant model, cut-over notes

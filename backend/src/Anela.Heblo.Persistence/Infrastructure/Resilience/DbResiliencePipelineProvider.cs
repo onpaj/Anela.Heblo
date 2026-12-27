@@ -26,7 +26,8 @@ public sealed class DbResiliencePipelineProvider : IDbResiliencePipelineProvider
     {
         var retry = new RetryStrategyOptions
         {
-            ShouldHandle = new PredicateBuilder().Handle<Exception>(TransientErrorClassifier.IsTransient),
+            ShouldHandle = new PredicateBuilder().Handle<Exception>(
+                ex => TransientErrorClassifier.IsTransient(ex) && (options.RetryOnTimeout || !TransientErrorClassifier.IsTimeout(ex))),
             MaxRetryAttempts = options.MaxRetryAttempts,
             Delay = options.BaseDelay,
             MaxDelay = options.MaxRetryDelay,

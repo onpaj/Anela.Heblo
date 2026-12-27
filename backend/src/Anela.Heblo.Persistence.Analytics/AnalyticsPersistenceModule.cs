@@ -28,11 +28,12 @@ public static class AnalyticsPersistenceModule
         // AnalyticsDbContext backs LedgerSyncService.UpsertBatchAsync (and siblings), which SaveChangesAsync's
         // up to FlexiAnalyticsSyncOptions.BatchSize=500 rows in a single call and can legitimately run past
         // the Database:Resilience-configured, request-serving pipeline's short per-attempt timeout. It gets
-        // its own pipeline here, keeping DbResilienceOptions' un-tuned defaults, staying isolated from that
+        // its own pipeline here, keeping DbResilienceOptions' un-tuned defaults (except RetryOnTimeout, off so a stalled database is not hit again), staying isolated from that
         // config section instead of sharing the singleton IDbResiliencePipelineProvider.
         services.AddKeyedSingleton<IDbResiliencePipelineProvider>("analytics", (sp, _) =>
             new DbResiliencePipelineProvider(
-                Options.Create(new DbResilienceOptions()),
+                // Reads (FinancialOverview warm-up) must not retry timeouts 3x at 10 s against a stalled database.
+                Options.Create(new DbResilienceOptions { RetryOnTimeout = false }),
                 sp.GetRequiredService<DbResilienceMetrics>(),
                 sp.GetService<ILogger<DbResiliencePipelineProvider>>()
                     ?? NullLogger<DbResiliencePipelineProvider>.Instance));

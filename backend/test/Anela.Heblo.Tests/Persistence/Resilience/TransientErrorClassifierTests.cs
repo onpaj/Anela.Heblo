@@ -124,6 +124,22 @@ public class TransientErrorClassifierTests
         TransientErrorClassifier.IsTransient(update).Should().BeFalse();
     }
 
+    [Fact]
+    public void IsTimeout_ReturnsTrue_ForStatementTimeoutTimeoutRejectedAndWrappedTimeout()
+    {
+        TransientErrorClassifier.IsTimeout(CreatePostgresException("57014")).Should().BeTrue();
+        TransientErrorClassifier.IsTimeout(new TimeoutRejectedException("t")).Should().BeTrue();
+        TransientErrorClassifier.IsTimeout(new InvalidOperationException("x", new TimeoutException())).Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsTimeout_ReturnsFalse_ForOtherErrors()
+    {
+        TransientErrorClassifier.IsTimeout(CreatePostgresException("57P03")).Should().BeFalse();
+        TransientErrorClassifier.IsTimeout(new SocketException()).Should().BeFalse();
+        TransientErrorClassifier.IsTimeout(null).Should().BeFalse();
+    }
+
     private static PostgresException CreatePostgresException(string sqlState)
     {
         return new PostgresException(

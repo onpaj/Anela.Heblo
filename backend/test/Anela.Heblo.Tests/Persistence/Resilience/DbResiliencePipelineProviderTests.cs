@@ -31,6 +31,64 @@ public class DbResiliencePipelineProviderTests
     }
 
     [Fact]
+    public async Task Pipeline_DoesNotRetryTimeoutRejected_WhenRetryOnTimeoutDisabled()
+    {
+        var (provider, _) = CreateProvider(
+            maxAttempts: 3, totalBudget: TimeSpan.FromMilliseconds(50), retryOnTimeout: false);
+        var calls = 0;
+
+        var ex = await Record.ExceptionAsync(async () =>
+        {
+            await provider.Pipeline.ExecuteAsync(async ct =>
+            {
+                calls++;
+                await Task.Delay(TimeSpan.FromSeconds(1), ct);
+                return 0;
+            });
+        });
+
+        ex.Should().BeOfType<TimeoutRejectedException>();
+        calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Pipeline_DoesNotRetryStatementTimeout57014_WhenRetryOnTimeoutDisabled()
+    {
+        var (provider, _) = CreateProvider(maxAttempts: 3, retryOnTimeout: false);
+        var calls = 0;
+
+        var ex = await Record.ExceptionAsync(async () =>
+        {
+            await provider.Pipeline.ExecuteAsync(_ =>
+            {
+                calls++;
+                throw new TimeoutException("command timeout", new PostgresException("canceled", "ERROR", "ERROR", "57014"));
+            });
+        });
+
+        ex.Should().BeOfType<TimeoutException>();
+        calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Pipeline_StillRetriesConnectionErrors_WhenRetryOnTimeoutDisabled()
+    {
+        var (provider, _) = CreateProvider(maxAttempts: 3, retryOnTimeout: false);
+        var calls = 0;
+
+        await Record.ExceptionAsync(async () =>
+        {
+            await provider.Pipeline.ExecuteAsync(_ =>
+            {
+                calls++;
+                throw new PostgresException("down", "ERROR", "ERROR", "57P03");
+            });
+        });
+
+        calls.Should().Be(4);
+    }
+
+    [Fact]
     public async Task Pipeline_DoesNotRetry_OnUniqueViolation()
     {
         var (provider, _) = CreateProvider(maxAttempts: 3);
@@ -199,7 +257,8 @@ public class DbResiliencePipelineProviderTests
         int maxAttempts,
         TimeSpan? baseDelay = null,
         TimeSpan? maxDelay = null,
-        TimeSpan? totalBudget = null)
+        TimeSpan? totalBudget = null,
+        bool retryOnTimeout = true)
     {
         var options = Options.Create(new DbResilienceOptions
         {
@@ -207,6 +266,7 @@ public class DbResiliencePipelineProviderTests
             BaseDelay = baseDelay ?? TimeSpan.FromMilliseconds(1),
             MaxRetryDelay = maxDelay ?? TimeSpan.FromMilliseconds(10),
             TotalTimeBudget = totalBudget ?? TimeSpan.FromSeconds(10),
+            RetryOnTimeout = retryOnTimeout,
         });
 
         var metrics = new DbResilienceMetrics(new TestMeterFactory());

@@ -18,4 +18,10 @@ public sealed class DbResilienceOptions
     /// delay, not TotalTimeBudget alone.
     /// </summary>
     public TimeSpan TotalTimeBudget { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// When false, timeouts (see <see cref="TransientErrorClassifier.IsTimeout"/>) are not retried: the first one fails
+    /// the call. Other transient errors (connection loss, failover) are still retried. Defaults to true.
+    /// </summary>
+    public bool RetryOnTimeout { get; init; } = true;
 }

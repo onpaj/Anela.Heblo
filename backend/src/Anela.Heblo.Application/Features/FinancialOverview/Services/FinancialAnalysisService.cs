@@ -2,6 +2,7 @@ using Anela.Heblo.Application.Features.FinancialOverview;
 using Anela.Heblo.Application.Features.FinancialOverview.Model;
 using Anela.Heblo.Domain.Accounting.Ledger;
 using Anela.Heblo.Domain.Features.FinancialOverview;
+using Anela.Heblo.Persistence.Infrastructure.Resilience;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -330,20 +331,34 @@ public class FinancialAnalysisService : IFinancialAnalysisService
 
             _logger.LogInformation("Starting financial analysis data refresh from {StartDate} to {EndDate}", startDate, endDate);
 
-            // Load financial data month by month sequentially from newest to oldest
-            // to avoid overloading the target system
-            var currentDate = endDate.Value;
+            // Month keys newest to oldest.
+            var monthKeys = new List<MonthYearKey>();
+            for (var currentDate = endDate.Value; currentDate >= startDate; currentDate = new DateTime(currentDate.Year, currentDate.Month, 1).AddMonths(-1))
+                monthKeys.Add(new MonthYearKey(currentDate.Year, currentDate.Month));
 
-            while (currentDate >= startDate)
+            if (monthKeys.Count == 0)
+                return;
+
+            // One aggregation over the whole range (the synced ledger is read with a single query) instead of one
+            // query set per month; this avoids piling ~30 queries on a database that is already slow.
+            var rangeEnd = new DateTime(monthKeys[0].Year, monthKeys[0].Month, DateTime.DaysInMonth(monthKeys[0].Year, monthKeys[0].Month));
+            Dictionary<MonthYearKey, (decimal Income, decimal Expenses)> totals;
+            try
             {
-                var monthStart = new DateTime(currentDate.Year, currentDate.Month, 1);
+                totals = await GetMonthTotalsAsync(monthKeys, rangeEnd, null, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Failed to refresh financial analysis data: reading monthly totals failed");
+                return;
+            }
+
+            // Stock changes stay per month, sequentially from newest to oldest, to avoid overloading the target system.
+            foreach (var key in monthKeys)
+            {
+                var monthStart = new DateTime(key.Year, key.Month, 1);
                 var monthEnd = monthStart.AddMonths(1).AddDays(-1);
-
-                // Process sequentially to avoid system overload
-                await RefreshMonthlyDataAsync(monthStart, monthEnd, cancellationToken);
-
-                // Move to previous month
-                currentDate = new DateTime(currentDate.Year, currentDate.Month, 1).AddMonths(-1);
+                await RefreshMonthlyDataAsync(key, monthStart, monthEnd, totals[key], cancellationToken);
             }
 
             // Cache the last refresh time
@@ -390,27 +405,19 @@ public class FinancialAnalysisService : IFinancialAnalysisService
     }
 
     private async Task RefreshMonthlyDataAsync(
+        MonthYearKey key,
         DateTime monthStart,
         DateTime monthEnd,
+        (decimal Income, decimal Expenses) monthTotals,
         CancellationToken cancellationToken)
     {
         try
         {
-            var key = new MonthYearKey(monthStart.Year, monthStart.Month);
-
             _logger.LogDebug("Refreshing data for {Year}-{Month:D2}", key.Year, key.Month);
 
-            // Completed month: read from the synced ledger, live ERP only as a gap fallback.
-            var totalsTask = GetMonthTotalsAsync(
-                new[] { key }, monthEnd, null, cancellationToken);
-
-            var stockChangesTask = _stockValueService.GetStockValueChangesAsync(
+            var (income, expenses) = monthTotals;
+            var stockChanges = await _stockValueService.GetStockValueChangesAsync(
                 monthStart, monthEnd, cancellationToken);
-
-            await Task.WhenAll(totalsTask, stockChangesTask);
-
-            var (income, expenses) = (await totalsTask)[key];
-            var stockChanges = await stockChangesTask;
 
             // Cache the monthly financial data
             var monthlyData = new MonthlyFinancialData
@@ -652,6 +659,8 @@ public class FinancialAnalysisService : IFinancialAnalysisService
         var covered = new HashSet<MonthYearKey>();
         // Why a completed month is not trusted to the synced ledger (reconciliation check), per month; used in the warning.
         var untrustedReasons = new Dictionary<MonthYearKey, string>();
+        // Set when reading the synced ledger failed (timeout or other error), so the warning names the real cause.
+        string? readFailureReason = null;
         if (_ledgerTotalsReader != null && completed.Count > 0)
         {
             try
@@ -691,8 +700,12 @@ public class FinancialAnalysisService : IFinancialAnalysisService
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Reading completed months from the synced ledger failed, falling back to live ERP data");
+                readFailureReason = TransientErrorClassifier.IsTimeout(ex)
+                    ? "synced ledger read timed out"
+                    : $"synced ledger read failed ({ex.GetType().Name})";
                 result.Clear();
                 covered.Clear();
+                untrustedReasons.Clear();
             }
 
             var gaps = completed.Where(m => !covered.Contains(m)).ToList();
@@ -702,7 +715,7 @@ public class FinancialAnalysisService : IFinancialAnalysisService
                     "Synced ledger is missing, not fully synced or not reconciled for {GapCount} completed month(s) ({Gaps}); reading them live from the ERP",
                     gaps.Count,
                     string.Join("; ", gaps.Select(g =>
-                        $"{g.Year}-{g.Month:D2}: {(untrustedReasons.TryGetValue(g, out var reason) ? reason : "no synced rows or ledger sync not past the month end")}")));
+                        $"{g.Year}-{g.Month:D2}: {(untrustedReasons.TryGetValue(g, out var reason) ? reason : readFailureReason ?? "no synced rows or ledger sync not past the month end")}")));
             }
         }
 

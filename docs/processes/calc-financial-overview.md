@@ -10,7 +10,7 @@ owns:
   - backend/src/Anela.Heblo.API/Controllers/FinancialOverviewController.cs
   - backend/src/Adapters/Anela.Heblo.Adapters.Flexi/Analytics/LedgerMonthlyTotalsReader.cs
   - backend/src/Anela.Heblo.Domain/Accounting/Ledger/ILedgerMonthlyTotalsReader.cs
-verified_at: "d5389d9d3"
+verified_at: "bedfc9e90"
 related: [calc-margins, sync-flexi-analytics]
 ---
 
@@ -69,8 +69,10 @@ Sources:
 Cache warm-up (`RefreshFinancialDataAsync`):
 1. Window = the last `MonthsToCache` **completed** months, ending on the last day of the previous
    month (UTC).
-2. Month by month, newest first, sequentially: completed-month income/expenses from the synced ledger
-   (live on a sync gap or for an untrusted month, see "Trusted month") and the live stock change for that month, in parallel.
+2. Income/expenses of the whole window are read **once**: one `ledger_entry` aggregation (`GetDailyTotalsAsync`, one
+   reconciliation-check query and one watermark query for the whole range), live on a sync gap or for an untrusted
+   month (see "Trusted month"; consecutive live months share one debit/credit query pair). Then, month by month, newest
+   first, sequentially: the live stock change for that month. The analytics DB does not retry timeouts (below).
 3. Writes `IMemoryCache` entries, 24 h expiry:
    `financial_monthly_data_{year}_{month}` (`MonthlyFinancialData`: income, expenses),
    `financial_stock_data_{year}_{month}` (`MonthlyStockChange`), and `financial_last_refresh`.
@@ -126,8 +128,8 @@ account) **and** the ledger sync watermark (`flexi_raw.sync_state`, entity `ledg
 run ingested changes) is at or after the start of the next month **and** the month is *trusted* (below). Otherwise
 (history before `InitialBackfillFrom`, sync never succeeded, failed or cancelled run that left the watermark behind,
 the night sync not yet run after month end, untrusted reconciliation) the month is read live from FlexiBee and one
-warning per overview request (the comparison and the cache warm-up read month by month, so they log one warning per month read, each listing that month), `Synced ledger is missing, not fully synced or not reconciled for N completed month(s)
-(YYYY-MM: reason; …)`, is logged. If reading `ledger_entry` throws, all completed months fall back to live with a warning.
+warning per overview request (the comparison reads month by month, so it logs one warning per month read, each listing that month; the cache warm-up logs one warning for the whole window), `Synced ledger is missing, not fully synced or not reconciled for N completed month(s)
+(YYYY-MM: reason; …)`, is logged. If reading `ledger_entry` throws, all completed months fall back to live with a warning whose reason is `synced ledger read timed out` (timeout: Polly per-attempt timeout, command timeout or SQLSTATE 57014) or `synced ledger read failed (<exception type>)`. The analytics DbContext does not retry timeouts (`DbResilienceOptions.RetryOnTimeout=false`; connection errors are still retried), so a stalled DB is hit once, not 4× at 10 s.
 
 **Trusted month (#4771)**: the latest `flexi_raw.ledger_month_check` row of the month (written by the ledger
 reconciliation, `sync-flexi-analytics`) must have status `OK` or `REPAIRED` and `checked_at` not older than
@@ -197,7 +199,7 @@ years. The **Buvol** cost centre is excluded by default once the department list
 - **A failed stock-to-date call reads as 0.** `GetWarehouseStockValueAsync` catches every
   exception and returns 0 for that warehouse/date, so a Flexi timeout shows as a swing of the whole
   warehouse value in one month — and the warm-up caches it for 24 h.
-- **A failed month shows as zero.** The warm-up logs and skips a month whose ledger query fails;
+- **A failed month shows as zero.** The warm-up logs and skips a month whose stock query fails, and skips the whole refresh (no `financial_last_refresh`) when reading the income/expense totals fails;
   the cached path then returns income 0 / expenses 0 for it instead of falling back to live data
   (it only falls back when *no* month is cached).
 - **Day-1 stock movements may be lost.** Month change = value(last day) − value(1st). If
