@@ -54,13 +54,18 @@ public class FinancialAnalysisServiceLedgerWarmupTests
         _reader.Setup(r => r.GetMonthChecksAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Enumerable.Range(1, Months).Select(i => new LedgerMonthCheckResult
             {
-                Month = FirstOfPreviousMonth(i), Status = LedgerMonthCheckResult.StatusOk, CheckedAt = DateTimeOffset.UtcNow,
+                Month = FirstOfPreviousMonth(i),
+                Status = LedgerMonthCheckResult.StatusOk,
+                CheckedAt = DateTimeOffset.UtcNow,
             }).ToList());
         _reader.Setup(r => r.GetSyncedUpToAsync(It.IsAny<CancellationToken>())).ReturnsAsync(DateTimeOffset.UtcNow);
         _reader.Setup(r => r.GetDailyTotalsAsync(It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Enumerable.Range(1, Months).Select(i => new LedgerDailyTotals
             {
-                Date = FirstOfPreviousMonth(i), CreditClass6 = 100m * i, DebitClass5 = 10m * i, RowCount = 1,
+                Date = FirstOfPreviousMonth(i),
+                CreditClass6 = 100m * i,
+                DebitClass5 = 10m * i,
+                RowCount = 1,
             }).ToList());
 
         await CreateService().RefreshFinancialDataAsync(null, null);
