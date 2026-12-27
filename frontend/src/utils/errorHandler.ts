@@ -14,7 +14,12 @@ function formatMessage(
 
   let message = template;
   Object.entries(params).forEach(([key, value]) => {
-    message = message.replace(new RegExp(`\\{${key}\\}`, "g"), value);
+    // Supports both i18next-style `{{key}}` and single-brace `{key}` placeholders.
+    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    message = message.replace(
+      new RegExp(`\\{\\{${escapedKey}\\}\\}|\\{${escapedKey}\\}`, "g"),
+      () => String(value),
+    );
   });
   return message;
 }

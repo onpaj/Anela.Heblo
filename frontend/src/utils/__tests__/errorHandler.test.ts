@@ -12,6 +12,35 @@ import {
 } from "../errorHandler";
 
 describe("errorHandler", () => {
+  describe("getErrorMessage placeholder styles", () => {
+    it("renders {{param}} templates without leftover braces", () => {
+      expect(
+        getErrorMessage("ProductNotFound", { productCode: "NOPE999" }),
+      ).toBe("Produkt s kódem NOPE999 nebyl nalezen");
+    });
+
+    it("still renders single-brace {param} templates", () => {
+      expect(getErrorMessage("TransportBoxNotFound", { id: "42" })).toBe(
+        "Přepravní box nenalezen (ID: 42)",
+      );
+    });
+
+    it("renders several {{param}} values", () => {
+      expect(
+        getErrorMessage("InvalidJournalTitle", { minLength: "3", maxLength: "50" }),
+      ).toBe("Neplatný titulek deníku - musí mít 3-50 znaků");
+      expect(
+        getErrorMessage("BulkTagLimitExceeded", { Count: "900", Limit: "500" }),
+      ).toBe("Filtr odpovídá příliš mnoha fotkám (900). Upřesněte filtry (max 500).");
+    });
+
+    it("leaves placeholders without a supplied param unchanged", () => {
+      expect(getErrorMessage("ProductNotFound", { other: "x" })).toBe(
+        "Produkt s kódem {{productCode}} nebyl nalezen",
+      );
+    });
+  });
+
   describe("getErrorMessage", () => {
     it("should return localized message for known error code", () => {
       const message = getErrorMessage(ErrorCodes.ValidationError);
