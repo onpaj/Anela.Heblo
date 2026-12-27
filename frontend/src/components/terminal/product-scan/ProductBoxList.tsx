@@ -12,7 +12,7 @@ interface ProductBoxListProps {
   onSelectBox: (boxCode: string) => void;
 }
 
-// A reserve/transport/quarantine drill-down never needs more than a page of boxes per product.
+// The backend filter is a substring match; if more boxes match than fit one page, show a notice.
 const PAGE_SIZE = 100;
 
 const ProductBoxList: React.FC<ProductBoxListProps> = ({ productCode, state, onSelectBox }) => {
@@ -36,12 +36,19 @@ const ProductBoxList: React.FC<ProductBoxListProps> = ({ productCode, state, onS
     }))
     .filter((r) => r.matches);
 
-  if (rows.length === 0) {
+  const truncated = (data?.totalCount ?? 0) > (data?.items?.length ?? 0);
+
+  if (rows.length === 0 && !truncated) {
     return <p data-testid="product-box-empty" className="text-center py-6 text-neutral-gray dark:text-graphite-muted">Žádné boxy s tímto produktem</p>;
   }
 
   return (
     <div className="space-y-3" data-testid="product-box-list">
+      {truncated && (
+        <p data-testid="product-box-truncated" className="text-sm text-center text-amber-700 dark:text-amber-400">
+          Zobrazeno prvních {data?.items?.length} boxů z {data?.totalCount}; seznam může být neúplný.
+        </p>
+      )}
       {rows.map(({ box, amount }) => (
         <button
           key={box.id}
@@ -56,7 +63,7 @@ const ProductBoxList: React.FC<ProductBoxListProps> = ({ productCode, state, onS
           </div>
           <div className="flex flex-col items-end gap-1">
             <span className="text-xl font-bold text-neutral-slate dark:text-graphite-text">{amount} ks</span>
-            <TransportBoxStateBadge state={box.state} size="sm" />
+            <TransportBoxStateBadge state={box.state ?? ""} size="sm" />
           </div>
         </button>
       ))}

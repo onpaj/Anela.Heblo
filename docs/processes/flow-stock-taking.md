@@ -34,7 +34,7 @@ Page: **Zásoby produktů** `/logistics/inventory` → product row → inventory
 ## Trigger
 **Terminal entry point (floor):** tile **Produkt** (`/terminal/product`). The worker scans the
 product label; `GET /api/terminal/product/card?code=` (Warehouse_Logistics) resolves the scanned
-value — a product code, or a URL carrying it (`?code=`/`?productCode=` query value, else the last
+value — a product code, or a URL carrying it (`code`/`productCode`/`product`/`sku` query value, else the last
 path segment); matching is case-insensitive. The catalog has no EAN field, so EAN labels are not
 resolvable. Unknown value → Czech "Produkt s kódem … nebyl nalezen". The card shows warehouse
 stock (`Stock.WarehouseStock`, not `Available`), reserve, transport, quarantine and the last stock
